@@ -28,23 +28,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.localchat.ChatViewModel
+import app.localchat.Line
 import app.localchat.R
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(vm: ChatViewModel, onOpenSettings: () -> Unit) {
+fun ChatScreen(vm: ChatViewModel, onOpen: (String) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = { ChatDrawer(vm, onClose = { scope.launch { drawer.close() } }, onOpenSettings) },
+        drawerContent = { ChatDrawer(vm, onClose = { scope.launch { drawer.close() } }, onOpen) },
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { ModelPicker(vm.config.model, vm.models, vm::selectModel) },
+                    title = { ModelPicker(vm.current?.model ?: vm.config.model, vm.models.takeIf { vm.current == null }.orEmpty(), vm::selectModel) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(painterResource(R.drawable.ic_menu), "Chats")
@@ -66,7 +67,7 @@ fun ChatScreen(vm: ChatViewModel, onOpenSettings: () -> Unit) {
                 )
             },
         ) { padding ->
-            if (vm.current.messages.isEmpty()) Greeting(Modifier.padding(padding)) else Messages(vm, padding)
+            if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding)) else Messages(vm, padding)
         }
     }
 }
@@ -74,22 +75,23 @@ fun ChatScreen(vm: ChatViewModel, onOpenSettings: () -> Unit) {
 @Composable
 private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
     val list = rememberLazyListState()
-    LaunchedEffect(vm.current.messages.size, vm.current.messages.last().content.length) {
-        list.scrollToItem(vm.current.messages.lastIndex, Int.MAX_VALUE)
+    val shown = if (vm.busy && vm.lines.last().role == "user") vm.lines + Line("assistant", "…") else vm.lines
+    LaunchedEffect(shown.size, shown.last().text.length) {
+        list.scrollToItem(shown.lastIndex, Int.MAX_VALUE)
     }
     LazyColumn(
         state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        items(vm.current.messages) { MessageItem(it, thinking = vm.busy && it.content.isEmpty()) }
+        items(shown) { MessageItem(it) }
     }
 }
 
 @Composable
-private fun Greeting(modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun Greeting(agent: String?, modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Text(
-        "How can I help you today?",
+        agent?.let { "What should $it do?" } ?: "How can I help you today?",
         style = MaterialTheme.typography.headlineMedium,
         fontFamily = FontFamily.Serif,
         color = MaterialTheme.colorScheme.onBackground,

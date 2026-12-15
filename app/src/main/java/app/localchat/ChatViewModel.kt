@@ -6,88 +6,107 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.UUID
 
-/** Holds what the screen shows and turns user actions into calls to Api, Settings and Store. */
+/**
+ * Holds what the screen shows and turns user actions into server calls.
+ * Chats live on the server: the phone keeps only the server address, key and chosen model.
+ */
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
-    private val store = Store(app)
-    private var reply: Job? = null
+    private var watch: Job? = null
 
     var config by mutableStateOf(settings.load()); private set
     var models by mutableStateOf(emptyList<String>()); private set
-    var conversations by mutableStateOf(store.list()); private set
-    var current by mutableStateOf(emptyConversation()); private set
+    var chats by mutableStateOf(emptyList<Chat>()); private set
+    var current by mutableStateOf<Chat?>(null); private set
+    var lines by mutableStateOf(emptyList<Line>()); private set
+    var agent by mutableStateOf<Agent?>(null); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
 
     init {
-        loadModels()
+        refresh()
     }
 
     fun saveConfig(baseUrl: String, apiKey: String) {
         updateConfig(config.copy(baseUrl = baseUrl.trim(), apiKey = apiKey.trim()))
-        loadModels()
+        refresh()
     }
 
     fun selectModel(model: String) = updateConfig(config.copy(model = model))
 
-    fun loadModels() {
+    /** Reloads the model list and the chat list from the server. */
+    fun refresh() {
         if (config.baseUrl.isBlank()) return
-        viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { Api.models(config) } }
-                .onSuccess { models = it; error = null; pickDefaultModel() }
-                .onFailure { error = describe(it) }
+        attempt {
+            models = Models.installed(config)
+            if (config.model !in models) models.firstOrNull()?.let(::selectModel)
+            chats = Chats.list(config)
         }
+    }
+
+    /** Starts a fresh chat; with an agent, the first message goes to that saved agent. */
+    fun newChat(agent: Agent? = null) {
+        watch?.cancel()
+        this.agent = agent
+        current = null
+        lines = emptyList()
+        busy = false
+    }
+
+    fun open(chat: Chat) {
+        newChat()
+        current = chat
+        attempt { lines = Chats.lines(config, chat.id) }
+        follow(chat) {}
+    }
+
+    fun delete(chat: Chat) = attempt {
+        Chats.delete(config, chat.id)
+        if (current?.id == chat.id) newChat()
+        chats = Chats.list(config)
     }
 
     fun send(text: String) {
-        current = current.titledFrom(text).plus(Message("user", text.trim()))
-        val history = current.messages
-        current = current.plus(Message("assistant", ""))
+        lines = lines + Line("user", text.trim())
         busy = true
-        error = null
-        reply = viewModelScope.launch {
-            Api.chat(config, history)
-                .catch { error = describe(it) }
-                .onCompletion { busy = false; persist() }
-                .collect { current = current.appendToLast(it) }
+        attempt {
+            val chat = current ?: Chats.create(config, agent?.id).also { current = it }
+            if (watch?.isActive == true) Chats.send(config, chat.id, text) else follow(chat) { Chats.send(config, chat.id, text) }
         }
     }
 
-    fun stop() = reply?.cancel()
+    fun stop() = current?.let { chat -> attempt { Chats.stop(config, chat.id) } }
 
-    fun newChat() = switchTo(emptyConversation())
-
-    fun open(conversation: Conversation) = switchTo(conversation)
-
-    fun delete(conversation: Conversation) = viewModelScope.launch {
-        if (current.id == conversation.id) switchTo(emptyConversation()).join()
-        store.delete(conversation.id)
-        conversations = store.list()
+    /** Listens to a chat's live events; [onOpen] runs once listening, so its reply is never missed. */
+    private fun follow(chat: Chat, onOpen: suspend () -> Unit) {
+        watch?.cancel()
+        watch = viewModelScope.launch {
+            Chats.events(config, chat.id, onOpen)
+                .catch { error = describe(it); busy = false }
+                .collect(::apply)
+        }
     }
 
-    /** Lets a running reply finish saving before another conversation is shown. */
-    private fun switchTo(conversation: Conversation) = viewModelScope.launch {
-        reply?.cancelAndJoin()
-        current = conversation
+    private fun apply(event: ChatEvent) {
+        when (event.kind) {
+            "turn_start" -> busy = true
+            "text" -> lines = lines.extend("assistant", event.text)
+            "reasoning" -> lines = lines.extend("reasoning", event.text)
+            "tool_start" -> lines = lines + Line("tool", event.text)
+            "error" -> error = event.text
+            "turn_end", "cleared", "compacted" -> current?.let(::reload)
+        }
     }
 
-    private fun persist() {
-        if (current.messages.isEmpty()) return
-        store.save(current)
-        conversations = store.list()
-    }
-
-    private fun pickDefaultModel() {
-        if (config.model !in models) models.firstOrNull()?.let(::selectModel)
+    /** At the end of a turn the server's transcript replaces the streamed copy. */
+    private fun reload(chat: Chat) = attempt {
+        lines = Chats.lines(config, chat.id)
+        busy = false
+        chats = Chats.list(config)
     }
 
     private fun updateConfig(newConfig: ServerConfig) {
@@ -95,7 +114,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         settings.save(newConfig)
     }
 
-    private fun emptyConversation() = Conversation(UUID.randomUUID().toString(), "", emptyList())
+    /** Runs a server call, showing its failure instead of crashing. */
+    private fun attempt(block: suspend () -> Unit) = viewModelScope.launch {
+        runCatching { block() }
+            .onSuccess { error = null }
+            .onFailure { error = describe(it); busy = false }
+    }
 
     private fun describe(throwable: Throwable) = throwable.message ?: throwable.javaClass.simpleName
 }
