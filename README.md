@@ -58,6 +58,7 @@ Thinking that a model writes inside its reply is folded into a "Thinking" card y
 When web fetching isn't enough, a chat can use a real browser (Firefox's engine, GeckoView) on the phone. Tap the **globe** at the top of a chat and allow it **for that chat only**; it is off everywhere until you do.
 
 - While it's on, a bubble stays above the message box. It shows what the assistant is doing ("Clicking…", "Typing…"). Tap it to watch the page live: each click and field it types into is outlined in green, and you can tap and type yourself (for example to sign in). Tap **×** on the bubble to close the browser.
+- It can scroll the whole page up or down or straight to the top or bottom, bring a given element into view, and scroll inner areas that have their own scroll bar (chat panes, side lists). Scrolled areas are outlined, and page scrolls show a short note at the side.
 - The model on your server decides each step; the phone carries it out and sends back the page as text, plus a small picture when the model can see images (its capabilities list vision). A turn stops after 25 steps.
 - Each chat gets its own private browser: its own cookies and sign-ins, nothing kept on disk, nothing shared with other chats. Up to 3 chats can have it open at once; a 4th is asked to close one first.
 - The browser runs in a separate process. Closing it in the last chat that uses it ends that process, so the engine is fully unloaded.
