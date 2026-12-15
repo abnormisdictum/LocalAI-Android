@@ -1,5 +1,22 @@
 package app.localchat.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+import androidx.compose.ui.text.input.KeyboardType
+
+import androidx.compose.material.icons.outlined.VisibilityOff
+
+import androidx.compose.material.icons.outlined.Visibility
+
+import androidx.compose.foundation.text.input.TextFieldState
+
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+
+import androidx.compose.foundation.text.input.OutputTransformation
+
+import androidx.compose.foundation.text.KeyboardOptions
+
 import androidx.compose.ui.unit.Dp
 
 import androidx.compose.ui.semantics.semantics
@@ -78,10 +95,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -341,4 +356,41 @@ fun Dot(color: Color, pulsing: Boolean, size: Dp = 8.dp, label: String? = null) 
         rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "glow").value
     } else 1f
     Box(Modifier.size(size).alpha(glow).background(color, CircleShape).semantics { label?.let { contentDescription = it } })
+}
+
+/** A form field with an icon; [lines] above one makes it a multi-line field. */
+@Composable
+fun Field(value: String, onChange: (String) -> Unit, label: String, icon: ImageVector, lines: Int = 1) = OutlinedTextField(
+    value = value,
+    onValueChange = onChange,
+    label = { Text(label) },
+    leadingIcon = { Icon(icon, null) },
+    singleLine = lines == 1,
+    minLines = lines,
+    modifier = Modifier.fillMaxWidth(),
+)
+
+/** A text field that shows dots (keeping line breaks) until the eye icon is tapped. */
+@Composable
+fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleLine: Boolean) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        state = state,
+        label = { Text(label) },
+        leadingIcon = { Icon(icon, null) },
+        trailingIcon = {
+            IconButton(onClick = { shown = !shown }) {
+                Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (shown) "Hide" else "Show")
+            }
+        },
+        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = 3),
+        outputTransformation = if (shown) null else Dots,
+        keyboardOptions = KeyboardOptions(keyboardType = if (singleLine) KeyboardType.Password else KeyboardType.Ascii, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Shows every character but line breaks as a dot. */
+private val Dots = OutputTransformation {
+    (0 until length).filter { charAt(it) != '\n' }.forEach { replace(it, it + 1, "•") }
 }

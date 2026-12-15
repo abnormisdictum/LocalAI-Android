@@ -1,8 +1,10 @@
 package app.localchat.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,19 +39,15 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.localchat.Agent
@@ -238,14 +236,3 @@ private fun DeleteAgent(name: String, onDismiss: () -> Unit, onConfirm: (keepNot
     )
 }
 
-/** A form field with an icon; [lines] above one makes it a multi-line field. */
-@Composable
-fun Field(value: String, onChange: (String) -> Unit, label: String, icon: ImageVector, lines: Int = 1) = OutlinedTextField(
-    value = value,
-    onValueChange = onChange,
-    label = { Text(label) },
-    leadingIcon = { Icon(icon, null) },
-    singleLine = lines == 1,
-    minLines = lines,
-    modifier = Modifier.fillMaxWidth(),
-)
