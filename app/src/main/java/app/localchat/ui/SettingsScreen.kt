@@ -92,10 +92,12 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
                     Hint("Sent with every request, for a reverse proxy that checks a header (for example CF-Access-Client-Id, or Authorization: Basic …). A header here replaces one of the same name, the API key's included.")
                 }
             }
-            if (dock != null) {
+            val access = LocalAccess.current
+            val connections = dev && access.shows(Screens.CONNECTORS)
+            if (dock != null && (access.admin || connections)) {
                 Panel("Server", Icons.Outlined.Tune, "Changes apply to everyone using it.") {
-                    PanelRow("Server settings", "Memory, updates, web access and more.", Icons.Outlined.Tune, onClick = { onOpen(Screens.SERVER_SETTINGS) })
-                    if (dev) PanelRow("Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onClick = { onOpen(Screens.CONNECTORS) })
+                    if (access.admin) PanelRow("Server settings", "Memory, updates, web access and more.", Icons.Outlined.Tune, onClick = { onOpen(Screens.SERVER_SETTINGS) })
+                    if (connections) PanelRow("Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onClick = { onOpen(Screens.CONNECTORS) })
                 }
             }
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {

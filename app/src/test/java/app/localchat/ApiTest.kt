@@ -50,12 +50,24 @@ class ApiTest {
         route("/api/chats/mcp-connectors") { """{"connectors":[{"id":"m1","name":"Search","transport":"http","url":"http://mcp","args":[],"enabled":true}]}""" }
         route("/api/chats/mcp-connectors/m1/test") { """{"ok":true,"tools":["find","read"]}""" }
         route("/api/settings") { """{"threads":4,"watchdog_enabled":true,"vram_budget":"80%","galleries":[{"url":"x"}]}""" }
+        route("/api/auth/status") { """{"authEnabled":true,"user":{"role":"user","permissions":{"agents":true,"collections":true,"connectors":false}}}""" }
+        route("/api/features") { """{"chats":true,"agents":true,"collections":false}""" }
         route("/elsewhere/v1/models", status = 302) { "" }
         start()
     }
     private val config = ServerConfig("http://127.0.0.1:${server.address.port}/", "secret", "llama-3")
 
     @After fun stop() = server.stop(0)
+
+    @Test fun readsWhatTheUserMayDo() = runBlocking {
+        val access = Access.load(config)
+        assertEquals(false, access.admin)
+        assertEquals(listOf(true, false, false), listOf("agents", "collections", "connectors").map(access::can))
+    }
+
+    @Test fun oldServersShowEverything() = runBlocking {
+        assertEquals(Access.FULL, Access.load(config.copy(baseUrl = config.baseUrl + "elsewhere")))
+    }
 
     @Test fun listsInstalledModels() = runBlocking { assertEquals(listOf("llama-3", "qwen"), Models.installed(config)) }
 
