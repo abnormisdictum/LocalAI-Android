@@ -213,26 +213,34 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Listens to a chat's live events; [onOpen] runs once listening, so its reply is never missed. */
     /**
-     * The live stream stays open between turns, so a proxy's idle cut-off, the phone sleeping or a
-     * Wi-Fi switch drops it now and then ("Software caused connection abort"). That is not the
-     * person's problem: reconnect quietly, catch up on anything missed, and speak up only when the
-     * server keeps refusing or a reply is waiting and the connection can't come back.
+     * The live stream stays open between turns, so the phone sleeping or a network switch drops it now
+     * and then ("Software caused connection abort"). That is not the person's problem: reconnect
+     * quietly and resume after the last event received; the server replays what was missed, or says
+     * "resync" when it can't, and only then is the transcript read again. Speak up only when the server
+     * refuses, or a reply is waiting and the connection can't come back.
      */
     private fun follow(chat: Chat, onOpen: suspend () -> Unit) {
         watch?.cancel()
         watch = viewModelScope.launch {
             var opened = false
             var failures = 0
+            var last = ""
             while (true) {
                 val dropped = runCatching {
-                    Chats.events(config, chat.id) {
+                    Chats.events(config, chat.id, after = last) {
                         failures = 0
-                        if (opened) catchUp(chat) else {
-                            opened = true
-                            // Sent once only, even if the stream reconnects later.
-                            runCatching { onOpen() }.onFailure { error = describe(it); busy = false }
+                        when {
+                            !opened -> {
+                                opened = true
+                                // Sent once only, even if the stream reconnects later.
+                                runCatching { onOpen() }.onFailure { error = describe(it); busy = false }
+                            }
+                            last.isEmpty() -> catchUp(chat) // no turn was running: nothing to replay, but one may have run meanwhile
                         }
-                    }.collect(::apply)
+                    }.collect { event ->
+                        if (event.id.isNotEmpty()) last = event.id
+                        if (event.kind == "resync") catchUp(chat) else apply(event)
+                    }
                 }.exceptionOrNull()
                 if (dropped is CancellationException) throw dropped
                 if (dropped is ServerError || ++failures > MAX_RECONNECTS) {
@@ -245,7 +253,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** After a reconnect: the transcript as the server has it, in case events were missed meanwhile. */
+    /** When missed events can't be replayed: the transcript as the server has it. */
     private suspend fun catchUp(chat: Chat) {
         lines = Chats.lines(config, chat.id)
         if (busy && lines.lastOrNull()?.role != "user") busy = false

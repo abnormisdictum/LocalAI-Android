@@ -47,14 +47,21 @@ object Api {
             }.withResponse(BufferedReader::readText)
         }
 
-    /** Server-sent events from [path], as their "data:" payloads. [onOpen] runs once the stream is connected. */
-    fun events(config: ServerConfig, path: String, onOpen: suspend () -> Unit): Flow<String> = flow {
+    /** Server-sent events from [path], each with its id ("" when it has none). [onOpen] runs once the stream is connected. */
+    fun events(config: ServerConfig, path: String, onOpen: suspend () -> Unit): Flow<ServerEvent> = flow {
         val connection = open(config, "GET", path, readTimeout = 0) // stays open between turns
         // Closing the socket is what ends the stream at once when it is no longer wanted.
         currentCoroutineContext().job.invokeOnCompletion { connection.disconnect() }
         connection.withResponse { reader ->
             onOpen()
-            reader.lineSequence().mapNotNull(::sseData).forEach { emit(it) }
+            var id = ""
+            reader.lineSequence().forEach { line ->
+                when {
+                    line.startsWith("id:") -> id = line.removePrefix("id:").trim()
+                    line.startsWith("data:") -> emit(ServerEvent(id, line.removePrefix("data:").trim()))
+                    line.isEmpty() -> id = "" // an id belongs to its own event only
+                }
+            }
         }
     }.flowOn(Dispatchers.IO)
 
@@ -100,10 +107,10 @@ object Api {
     }
 
     private fun HttpURLConnection.errorText() = errorStream?.bufferedReader()?.use { it.readText().take(300) }.orEmpty()
-
-    /** The payload of a server-sent-events "data:" line, or null for any other line. */
-    private fun sseData(line: String) = line.takeIf { it.startsWith("data:") }?.removePrefix("data:")?.trim()
 }
+
+/** One server-sent event: its [id] (for resuming after it) and its JSON [data]. */
+data class ServerEvent(val id: String, val data: String)
 
 /** A reply outside 200 to 299, with the server's status [code] and the start of its error text. */
 class ServerError(val code: Int, detail: String) : IOException("Server replied $code: $detail")
