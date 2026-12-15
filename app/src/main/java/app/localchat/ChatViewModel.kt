@@ -206,6 +206,31 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveChatSettings(settings: ChatSettings) = current?.let { chat -> attempt { ChatEdits.saveSettings(config, chat.id, settings) } }
 
+    /** Sends an edited version of one of your messages; the chat runs again from it. */
+    fun edit(line: Line, text: String) = current?.let { chat ->
+        val at = lines.indexOf(line).takeIf { it >= 0 } ?: return@let
+        lines = lines.take(at) + line.copy(text = text.trim())
+        busy = true
+        attempt { ChatEdits.edit(config, chat.id, line.seq, text.trim()) }
+    }
+
+    /** Writes the last reply again: what came after your last message goes, and a new turn starts. */
+    fun regenerate() = current?.let { chat ->
+        lines = lines.take(lines.indexOfLast { it.role == "user" } + 1)
+        busy = true
+        attempt { ChatEdits.regenerate(config, chat.id) }
+    }
+
+    /** Copies the chat up to [line] into a new chat, and opens it. */
+    fun fork(line: Line) = current?.let { chat ->
+        attempt {
+            val copy = ChatEdits.fork(config, chat.id, line.seq)
+            chats = Chats.list(config)
+            open(copy)
+            notice = "This is a copy of the chat up to that message. The original is unchanged."
+        }
+    }
+
     /** Runs a turn command on the open chat; the live events bring the new reply, and the transcript is read again. */
     fun command(run: suspend (ServerConfig, String) -> Unit) = current?.let { chat ->
         attempt { run(config, chat.id); lines = Chats.lines(config, chat.id) }

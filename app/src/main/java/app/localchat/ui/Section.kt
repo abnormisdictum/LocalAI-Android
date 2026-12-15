@@ -246,13 +246,13 @@ fun ListHeader(text: String) = Text(
 
 /** A dialog asking for one line of text, such as a new name. */
 @Composable
-fun AskText(title: String, label: String, icon: ImageVector, onDone: (String) -> Unit, onDismiss: () -> Unit, initial: String = "", action: String = "Create") {
+fun AskText(title: String, label: String, icon: ImageVector, onDone: (String) -> Unit, onDismiss: () -> Unit, initial: String = "", action: String = "Create", lines: Int = 1) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, null) },
         title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true) },
+        text = { OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = lines == 1, minLines = lines, maxLines = maxOf(lines, 8)) },
         confirmButton = { TextButton(onClick = { onDone(text.trim()) }, enabled = text.isNotBlank()) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

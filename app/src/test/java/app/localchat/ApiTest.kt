@@ -103,7 +103,7 @@ class ApiTest {
     @Test fun chatsLiveOnTheServer() = runBlocking {
         assertEquals(listOf(Chat("c1", "Hi", "llama-3")), Chats.list(config))
         assertEquals("c1", Chats.create(config).id)
-        assertEquals(listOf(Line("user", "hi"), Line("assistant", "Hello")), Chats.lines(config, "c1"))
+        assertEquals(listOf(Line("user", "hi", 1), Line("assistant", "Hello", 3)), Chats.lines(config, "c1"))
     }
 
     @Test fun eventsArriveAfterTheMessageIsSent() = runBlocking {
@@ -112,6 +112,15 @@ class ApiTest {
         assertEquals("search", events[2].text)
         assertEquals(listOf("", "r1.1", "", ""), events.map { it.id }) // an id belongs to its own event only
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
+    }
+
+    @Test fun editsAndForksMessages() = runBlocking {
+        server.route("/api/chats/c1/messages/1/edit") { """{"started":true}""" }
+        server.route("/api/chats/c1/fork") { """{"id":"c2","title":"Hi (fork)","model":"llama-3"}""" }
+        ChatEdits.edit(config, "c1", 1, "hello")
+        assertEquals(Chat("c2", "Hi (fork)", "llama-3"), ChatEdits.fork(config, "c1", 3))
+        assertTrue("POST /api/chats/c1/messages/1/edit {\"text\":\"hello\"}" in seen)
+        assertTrue("POST /api/chats/c1/fork {\"from_seq\":3}" in seen)
     }
 
     @Test fun resumesAfterTheLastEvent() = runBlocking {
