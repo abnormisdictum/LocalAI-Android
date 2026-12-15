@@ -44,9 +44,12 @@ class ApiTest {
         route("/models/delete/my model") { """{"uuid":"j2"}""" }
         route("/models/jobs/j2") { """{"processed":true,"error":"model is in use"}""" }
         route("/api/chats/agents") { """{"agents":[{"id":"a1","name":"Helper","mcp_servers":["connector:m1"],"collections":["docs"]}]}""" }
-        route("/api/collections") { """{"collections":["docs"],"count":1}""" }
+        route("/api/collections") { """{"collections":["docs"],"count":1,"shared":[{"name":"u2/team","title":"team","owner":"Ann","role":"viewer"}],"embedding_model":"emb","embedding_model_installed":false,"search_mode":"semantic"}""" }
         route("/api/collections/docs/upload") { """{"status":"ok"}""" }
-        route("/api/collections/docs/search") { """{"results":[{"content":"passage"}],"count":1}""" }
+        route("/api/collections/docs/search") { """{"results":[{"content":"passage","similarity":0.8,"metadata":{"filename":"a.md"}}],"count":1}""" }
+        route("/api/collections/docs/sources") { """{"sources":[{"url":"https://x.org","update_interval":120,"last_update":"0001-01-01T00:00:00Z"}],"count":1}""" }
+        route("/api/collections/docs/entries/a.md") { """{"content":"text","chunk_count":2}""" }
+        route("/api/collections/docs/reset") { """{"status":"ok"}""" }
         route("/api/chats/mcp-connectors") { """{"connectors":[{"id":"m1","name":"Search","transport":"http","url":"http://mcp","args":[],"enabled":true}]}""" }
         route("/api/chats/mcp-connectors/m1/test") { """{"ok":true,"tools":["find","read"]}""" }
         route("/api/settings") { """{"threads":4,"watchdog_enabled":true,"vram_budget":"80%","galleries":[{"url":"x"}]}""" }
@@ -113,7 +116,16 @@ class ApiTest {
         assertEquals(listOf("docs"), Knowledge.collections(config))
         Knowledge.upload(config, "docs", "notes.txt", "hello".byteInputStream())
         assertTrue(seen.any { it.startsWith("POST /api/collections/docs/upload") && "filename=\"notes.txt\"" in it && "hello" in it })
-        assertEquals(listOf("passage"), Knowledge.search(config, "docs", "hi"))
+        assertEquals(listOf(Passage("passage", "a.md", 0.8)), Knowledge.search(config, "docs", "hi", 3))
+        assertTrue(seen.any { it.startsWith("POST /api/collections/docs/search") && "\"max_results\":3" in it })
+        assertEquals(listOf(WebSource("https://x.org", 120, "")), Knowledge.sources(config, "docs"))
+        assertEquals(EntryContent("text", 2), Knowledge.content(config, "docs", "a.md"))
+        Knowledge.addSource(config, "docs", "https://y.org", 60)
+        assertTrue(seen.any { it.startsWith("POST /api/collections/docs/sources") && "\"update_interval\":60" in it })
+        Knowledge.reset(config, "docs")
+        val library = Knowledge.library(config)
+        assertEquals(listOf(SharedCollection("u2/team", "team", "Ann", "viewer")), library.shared)
+        assertEquals(false, library.embeddingInstalled)
     }
 
     @Test fun connectorsListAndTest() = runBlocking {

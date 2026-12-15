@@ -3,9 +3,24 @@ package app.localchat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
 
-/** A conversation kept on the server. */
-data class Chat(val id: String, val title: String, val model: String)
+/** A conversation kept on the server; [updated] is its last change as ISO-8601 text, when the server says. */
+data class Chat(val id: String, val title: String, val model: String, val updated: String = "")
+
+/** The heading a chat goes under in the side panel, from when it last changed; "Recent" when the server gives no time. */
+fun period(updated: String, today: LocalDate): String {
+    val day = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return "Recent"
+    return when {
+        !day.isBefore(today) -> "Today"
+        day == today.minusDays(1) -> "Yesterday"
+        day.isAfter(today.minusDays(8)) -> "Previous 7 days"
+        day.isAfter(today.minusDays(31)) -> "Previous 30 days"
+        else -> "Older"
+    }
+}
 
 /** One transcript line: role is user, assistant, reasoning, tool or failure. */
 data class Line(val role: String, val text: String)
@@ -50,5 +65,6 @@ object Chats {
         ChatEvent(json.getString("kind"), json.optJSONObject("tool")?.optString("name") ?: json.optString("text"))
     }
 
-    private fun chat(json: JSONObject) = Chat(json.getString("id"), json.optString("title"), json.optString("model"))
+    private fun chat(json: JSONObject) =
+        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated_at").ifBlank { json.optString("created_at") })
 }
