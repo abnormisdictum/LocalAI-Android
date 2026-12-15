@@ -25,10 +25,6 @@
         android:supportsRtl="true"
         tools:targetApi="31">
 
-        <!-- The server console's WebView: no usage reports and no Safe Browsing lookups to Google. -->
-        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
-        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
