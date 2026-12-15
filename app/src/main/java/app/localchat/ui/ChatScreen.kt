@@ -53,12 +53,12 @@ import kotlinx.coroutines.launch
 /** The conversation; the dock shows under the box only on a fresh chat while the keyboard is down. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String) -> Unit) {
+fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = { ChatDrawer(vm, onClose = { scope.launch { drawer.close() } }, onOpen) },
+        drawerContent = { ChatDrawer(vm, onClose = { scope.launch { drawer.close() } }) },
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,

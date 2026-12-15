@@ -34,7 +34,8 @@ The app is a remote control: your chats, agents, documents and models all stay o
   - Tap or hold your own message for its options. A reply has its buttons underneath it.
 - Pick the model from the title bar, or switch the model of an open chat without losing its history.
 - **Chat menu:** rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), regenerate the last reply, clear, compact or delete.
-- Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a search.
+- Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a search and an Agents filter. Hold a chat to rename, duplicate or delete it.
+- Chats name themselves: after the first reply, the chat's own model writes a short title. A name you chose is never replaced, and the rename dialog can suggest one.
 
 ### In-chat browser
 When fetching a page isn't enough, the assistant can use a real web browser on your phone, built on Firefox's engine.

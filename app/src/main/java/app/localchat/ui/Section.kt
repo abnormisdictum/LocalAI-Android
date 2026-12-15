@@ -1,5 +1,13 @@
 package app.localchat.ui
 
+import kotlinx.coroutines.launch
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.material3.CircularProgressIndicator
+
+import androidx.compose.material.icons.outlined.AutoAwesome
+
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -244,15 +252,33 @@ fun ListHeader(text: String) = Text(
     modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
 )
 
-/** A dialog asking for one line of text, such as a new name. */
+/** A dialog asking for one line of text, such as a new name; with [suggest], a button fills it in. */
 @Composable
-fun AskText(title: String, label: String, icon: ImageVector, onDone: (String) -> Unit, onDismiss: () -> Unit, initial: String = "", action: String = "Create", lines: Int = 1) {
+fun AskText(
+    title: String, label: String, icon: ImageVector, onDone: (String) -> Unit, onDismiss: () -> Unit,
+    initial: String = "", action: String = "Create", lines: Int = 1, suggest: (suspend () -> String)? = null,
+) {
     var text by remember { mutableStateOf(initial) }
+    var thinking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, null) },
         title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = lines == 1, minLines = lines, maxLines = maxOf(lines, 8)) },
+        text = {
+            OutlinedTextField(
+                text, { text = it }, label = { Text(label) }, singleLine = lines == 1, minLines = lines, maxLines = maxOf(lines, 8),
+                trailingIcon = suggest?.let { ask ->
+                    {
+                        if (thinking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else IconButton(onClick = {
+                            thinking = true
+                            scope.launch { runCatching { ask() }.getOrNull()?.takeIf(String::isNotEmpty)?.let { text = it }; thinking = false }
+                        }) { Icon(Icons.Outlined.AutoAwesome, "Suggest a name") }
+                    }
+                },
+            )
+        },
         confirmButton = { TextButton(onClick = { onDone(text.trim()) }, enabled = text.isNotBlank()) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

@@ -52,6 +52,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Chats the person has let use the browser, and what it is doing right now (empty when idle). */
     var browserChats by mutableStateOf(emptySet<String>()); private set
+
+    /** Chats this session has already tried to name. */
+    private val titled = mutableSetOf<String>()
     var browserSteps by mutableStateOf(emptyMap<String, String>()); private set
 
     init {
@@ -202,8 +205,39 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         current?.let { chat -> attempt { ChatEdits.switchModel(config, chat.id, model); current = chat.copy(model = model); chats = Chats.list(config) } }
     }
 
-    fun rename(title: String) = current?.let { chat ->
-        attempt { ChatEdits.rename(config, chat.id, title); current = chat.copy(title = title); chats = Chats.list(config) }
+    fun rename(title: String) = current?.let { rename(it, title) }
+
+    fun rename(chat: Chat, title: String) = attempt {
+        ChatEdits.rename(config, chat.id, title)
+        if (current?.id == chat.id) current = current?.copy(title = title)
+        chats = Chats.list(config)
+    }
+
+    /** A title for [chat] written by its model, for the rename dialog. */
+    suspend fun suggestTitle(chat: Chat) = Titles.suggest(config, chat.model.ifBlank { config.model }, Chats.lines(config, chat.id))
+
+    /** Copies a whole chat into a new one, and opens it. */
+    fun duplicate(chat: Chat) = attempt {
+        val copy = ChatEdits.fork(config, chat.id, null)
+        chats = Chats.list(config)
+        open(copy)
+    }
+
+    /** Names a chat after what it is about once its first reply is in; tried once per chat, and never over a name the person chose. */
+    private fun autoTitle(chat: Chat, lines: List<Line>) {
+        val first = lines.firstOrNull { it.role == "user" }?.text ?: return
+        if (chat.id in titled || lines.none { it.role == "assistant" } || !Titles.isPlaceholder(chat.title, first)) return
+        titled += chat.id
+        viewModelScope.launch {
+            runCatching { Titles.suggest(config, chat.model.ifBlank { config.model }, lines) }
+                .getOrNull()?.takeIf(String::isNotEmpty)
+                ?.let { title -> runCatching { ChatEdits.rename(config, chat.id, title) }.onSuccess { renamed(chat, title) } }
+        }
+    }
+
+    private suspend fun renamed(chat: Chat, title: String) {
+        if (current?.id == chat.id) current = current?.copy(title = title)
+        chats = runCatching { Chats.list(config) }.getOrDefault(chats.map { if (it.id == chat.id) it.copy(title = title) else it })
     }
 
     suspend fun chatSettings() = current?.let { ChatEdits.settings(config, it.id) } ?: ChatSettings()
@@ -304,6 +338,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         lines = Chats.lines(config, chat.id)
         busy = false
         chats = Chats.list(config)
+        chats.firstOrNull { it.id == chat.id }?.let { autoTitle(it, lines) }
     }
 
     private fun updateConfig(newConfig: ServerConfig) {

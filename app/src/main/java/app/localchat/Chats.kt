@@ -9,7 +9,8 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /** A conversation kept on the server; [updated] is its last change as ISO-8601 text, when the server says. */
-data class Chat(val id: String, val title: String, val model: String, val updated: String = "")
+/** [agentId] is set when the chat talks to a saved agent. */
+data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "")
 
 /** The heading a chat goes under in the side panel, from when it last changed; "Recent" when the server gives no time. */
 fun period(updated: String, today: LocalDate): String {
@@ -71,7 +72,7 @@ object Chats {
     }
 
     private fun chat(json: JSONObject) =
-        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated").ifBlank { json.optString("created") })
+        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated").ifBlank { json.optString("created") }, json.optString("agent_id"))
 }
 
 /** A chat's own model settings; null or empty means the model's default. */
@@ -122,8 +123,8 @@ object ChatEdits {
     suspend fun edit(config: ServerConfig, id: String, seq: Long, text: String) =
         Api.post(config, path(id, "/messages/$seq/edit"), JSONObject().put("text", text).toString())
 
-    /** Copies the chat up to and including line [seq] into a new chat; the original stays as it is. */
-    suspend fun fork(config: ServerConfig, id: String, seq: Long): Chat = JSONObject(Api.post(config, path(id, "/fork"), JSONObject().put("from_seq", seq).toString())).let {
+    /** Copies the chat up to and including line [seq] (all of it when null) into a new chat; the original stays as it is. */
+    suspend fun fork(config: ServerConfig, id: String, seq: Long?): Chat = JSONObject(Api.post(config, path(id, "/fork"), JSONObject().putOpt("from_seq", seq).toString())).let {
         Chat(it.getString("id"), it.optString("title"), it.optString("model"), it.optString("updated"))
     }
 
