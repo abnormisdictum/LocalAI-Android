@@ -50,6 +50,12 @@ android {
 
     buildFeatures { compose = true }
 
+    // Android's default skips asset folders whose names start with "_", which drops the browser
+    // extensions' _locales folders and makes the engine reject them. Keep everything but hidden and VCS files.
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     // Do not embed the Google-encrypted dependency report in the APK.
     dependenciesInfo {
         includeInApk = false

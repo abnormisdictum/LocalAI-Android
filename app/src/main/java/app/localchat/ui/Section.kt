@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -122,6 +123,20 @@ fun ErrorBanner(text: String) = Surface(
     ListItem(
         leadingContent = { Icon(Icons.Outlined.ErrorOutline, null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
+}
+
+/** A calm note (not an error), such as a browser ad blocker that didn't load. */
+@Composable
+fun NoticeBanner(text: String) = Surface(
+    color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    shape = MaterialTheme.shapes.medium,
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+) {
+    ListItem(
+        leadingContent = { Icon(Icons.Outlined.Info, null) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
 

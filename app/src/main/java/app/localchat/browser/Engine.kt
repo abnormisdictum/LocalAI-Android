@@ -26,6 +26,10 @@ object Engine {
     private var runtime: GeckoRuntime? = null
     private var helper: WebExtension? = null
 
+    /** Extensions that failed to load, each with the reason, for the person (details in developer mode). */
+    var problems = emptyList<String>()
+        private set
+
     /** The chat's tab, opened (and the engine started) on first use. */
     suspend fun tab(context: Context, chat: String): Tab = tabs[chat] ?: run {
         check(tabs.size < MAX_TABS) { "The browser is already open in $MAX_TABS chats. Close one of them first." }
@@ -47,9 +51,11 @@ object Engine {
     private suspend fun start(context: Context) = runtime ?: GeckoRuntime.create(context.applicationContext, settings()).also { engine ->
         runtime = engine
         val extensions = engine.webExtensionController
-        helper = install(extensions, "agent", "agent@localchat.app")
-        install(extensions, "ublock", "uBlock0@raymondhill.net")
-        install(extensions, "decentraleyes", "jid1-BoFifL9Vbdl2zQ@jetpack")
+        helper = runCatching { install(extensions, "agent", "agent@localchat.app") }
+            .getOrElse { throw IllegalStateException(ExtensionCheck.reason(context, "Page helper", "agent", it)) }
+        // The ad blockers are a bonus: if one can't load, the browser still works without it.
+        problems = listOf("uBlock Origin" to "ublock" to "uBlock0@raymondhill.net", "Decentraleyes" to "decentraleyes" to "jid1-BoFifL9Vbdl2zQ@jetpack")
+            .mapNotNull { (named, id) -> runCatching { install(extensions, named.second, id) }.exceptionOrNull()?.let { ExtensionCheck.reason(context, named.first, named.second, it) } }
     }
 
     /** Installs an extension packed into the app, and lets it work in private tabs (all tabs here are private). */

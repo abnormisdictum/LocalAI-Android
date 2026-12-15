@@ -80,6 +80,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
                         busy = vm.busy,
                         canSend = vm.config.model.isNotBlank(),
                         error = vm.error,
+                        notice = vm.notice,
                         onSend = vm::send,
                         onStop = vm::stop,
                     )

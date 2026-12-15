@@ -63,7 +63,7 @@ When web fetching isn't enough, a chat can use a real browser (Firefox's engine,
 - Each chat gets its own private browser: its own cookies and sign-ins, nothing kept on disk, nothing shared with other chats. Up to 3 chats can have it open at once; a 4th is asked to close one first.
 - The browser runs in a separate process. Closing it in the last chat that uses it ends that process, so the engine is fully unloaded.
 - Browser turns run on the phone, so they are not on the server while they happen. When you close the browser, the conversation is saved to the server's chat list (the chat is exported, extended and imported as a new chat, and the old copy removed).
-- uBlock Origin and Decentraleyes are built in, both pinned to a checked download at build time.
+- uBlock Origin and Decentraleyes are built in, both pinned to a checked download at build time. If one can't load, the browser still opens and a note says ad blocking is partly off; with Developer mode on, the note gives the reason (what the app found in its packed files and what the engine said).
 - Phones with 64-bit ARM processors only (nearly all phones from the last years). Passkeys don't work in this browser, because Google Play Services is left out.
 
 Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.

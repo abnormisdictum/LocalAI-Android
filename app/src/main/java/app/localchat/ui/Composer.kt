@@ -27,10 +27,10 @@ import androidx.compose.ui.unit.dp
 
 /** The rounded input box, with a send button that turns into stop while replying. */
 @Composable
-fun Composer(busy: Boolean, canSend: Boolean, error: String?, onSend: (String) -> Unit, onStop: () -> Unit) =
+fun Composer(busy: Boolean, canSend: Boolean, error: String?, onSend: (String) -> Unit, onStop: () -> Unit, notice: String? = null) =
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         var text by rememberSaveable { mutableStateOf("") }
-        error?.let { ErrorBanner(it) }
+        error?.let { ErrorBanner(it) } ?: notice?.let { NoticeBanner(it) }
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,

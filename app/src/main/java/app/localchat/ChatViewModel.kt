@@ -41,6 +41,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
 
+    /** A note that isn't an error (shown until the next action), such as a browser extension that didn't load. */
+    var notice by mutableStateOf<String?>(null); private set
+
     /** Chats the person has let use the browser, and what it is doing right now (empty when idle). */
     var browserChats by mutableStateOf(emptySet<String>()); private set
     var browserSteps by mutableStateOf(emptyMap<String, String>()); private set
@@ -102,6 +105,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun send(text: String) {
+        notice = null
         current?.takeIf { it.id in browserChats }?.let { return browserSend(it, text.trim()) }
         lines = lines + Line("user", text.trim())
         busy = true
@@ -121,12 +125,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * so the conversation has somewhere to be saved. The browser opens straight away.
      */
     fun startBrowser() = attempt {
+        notice = null
         val chat = current ?: Chats.create(config, agent?.id).also { current = it; chats = Chats.list(config) }
         val model = chat.model.ifBlank { config.model }
         val vision = runCatching { Models.detailed(config).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }.getOrDefault(false)
         browsing[chat.id] = Browsing(BrowserAgent.start(lines), vision)
         browserChats = browserChats + chat.id
-        browser.open(chat.id).optString("error").takeIf(String::isNotEmpty)?.let { closeBrowser(chat, save = false); error(it) }
+        val opened = browser.open(chat.id)
+        opened.optString("error").takeIf(String::isNotEmpty)?.let { closeBrowser(chat, save = false); throw BrowserError(it) }
+        // The browser works without an ad blocker that failed to load; say so, with the reason in developer mode.
+        Json.strings(opened.optJSONArray("problems")).takeIf { it.isNotEmpty() }?.let { problems ->
+            notice = listOfNotNull("Ad blocking is partly off in this browser: some blockers couldn't load.", problems.joinToString("\n").takeIf { devMode }).joinToString("\n")
+        }
     }
 
     /** Closes this chat's browser and saves what was said meanwhile to the server's copy of the chat. */
