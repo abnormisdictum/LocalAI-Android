@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +66,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
                         }
                     },
                     actions = {
+                        BrowserButton(vm)
                         IconButton(onClick = { vm.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
                         ChatMenu(vm)
                     },
@@ -73,6 +75,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
             },
             bottomBar = {
                 Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+                    BrowserBubble(vm)
                     Composer(
                         busy = vm.busy,
                         canSend = vm.config.model.isNotBlank(),
@@ -84,7 +87,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
                 }
             },
         ) { padding ->
-            if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding)) else Messages(vm, padding)
+            if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding), browser = vm.current?.id in vm.browserChats) else Messages(vm, padding)
         }
     }
 }
@@ -106,11 +109,11 @@ private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
 }
 
 @Composable
-private fun Greeting(agent: String?, modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun Greeting(agent: String?, modifier: Modifier, browser: Boolean = false) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(if (agent != null) Icons.Outlined.SmartToy else Icons.Outlined.AutoAwesome, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(if (browser) Icons.Outlined.Language else if (agent != null) Icons.Outlined.SmartToy else Icons.Outlined.AutoAwesome, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
-            agent?.let { "What should $it do?" } ?: "How can I help you today?",
+            if (browser) "What should I do on the web?" else agent?.let { "What should $it do?" } ?: "How can I help you today?",
             style = MaterialTheme.typography.headlineMedium,
             fontFamily = FontFamily.Serif,
             color = MaterialTheme.colorScheme.onBackground,

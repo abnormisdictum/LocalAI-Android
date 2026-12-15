@@ -2,6 +2,7 @@ package app.localchat
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -118,6 +119,24 @@ object ChatEdits {
 
     /** Forgets the conversation so far; the chat itself stays. */
     suspend fun clear(config: ServerConfig, id: String) = Api.post(config, path(id, "/clear"))
+
+    /**
+     * Adds lines written on the phone (a browser conversation) to a server chat. The server has no
+     * "add messages" call, so the chat is exported, extended, imported as a new chat, and the old one
+     * deleted only once the new one exists. Returns the new chat.
+     */
+    suspend fun saveLines(config: ServerConfig, chat: Chat, lines: List<Line>, at: String): Chat {
+        val export = JSONObject(Api.get(config, path(chat.id, "/export?format=json")))
+        val saved = JSONObject(Api.post(config, "/api/chats/import", JSONObject().put("chat", appended(export, lines, at)).put("model", chat.model).toString()))
+        Api.delete(config, path(chat.id))
+        return Chat(saved.getString("id"), saved.optString("title").ifBlank { chat.title }, saved.optString("model").ifBlank { chat.model }, at)
+    }
+
+    /** The exported chat with [lines] added at its end, each stamped with [at]. */
+    fun appended(export: JSONObject, lines: List<Line>, at: String): JSONObject = JSONObject(export.toString()).apply {
+        val messages = optJSONArray("messages") ?: JSONArray().also { put("messages", it) }
+        lines.forEach { messages.put(JSONObject().put("role", it.role).put("text", it.text).put("at", at)) }
+    }
 
     /** Shortens the conversation into a summary so longer chats fit the model. */
     suspend fun compact(config: ServerConfig, id: String) = Api.post(config, path(id, "/compact"))

@@ -6,9 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.localchat.browser.BrowserAgent
+import app.localchat.browser.BrowserLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import java.time.Instant
+
+/** A chat whose browser is open: what the model has seen so far, and lines not yet saved to the server. */
+private class Browsing(val messages: JSONArray, val vision: Boolean, var unsaved: List<Line> = emptyList())
 
 /**
  * Holds what the screen shows and turns user actions into server calls.
@@ -17,6 +25,9 @@ import kotlinx.coroutines.launch
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
     private var watch: Job? = null
+    private val browserTurns = mutableMapOf<String, Job>()
+    private val browser = BrowserLink(app)
+    private val browsing = mutableMapOf<String, Browsing>()
 
     var config by mutableStateOf(settings.load()); private set
     var thinkTags by mutableStateOf(settings.loadThinkTags()); private set
@@ -29,6 +40,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var agent by mutableStateOf<Agent?>(null); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+
+    /** Chats the person has let use the browser, and what it is doing right now (empty when idle). */
+    var browserChats by mutableStateOf(emptySet<String>()); private set
+    var browserSteps by mutableStateOf(emptyMap<String, String>()); private set
 
     init {
         refresh()
@@ -74,17 +89,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun open(chat: Chat) {
         newChat()
         current = chat
-        attempt { lines = Chats.lines(config, chat.id) }
+        busy = browserTurns[chat.id]?.isActive == true
+        attempt { lines = Chats.lines(config, chat.id) + browsing[chat.id]?.unsaved.orEmpty() }
         follow(chat) {}
     }
 
     fun delete(chat: Chat) = attempt {
+        if (chat.id in browserChats) closeBrowser(chat, save = false)
         Chats.delete(config, chat.id)
         if (current?.id == chat.id) newChat()
         chats = Chats.list(config)
     }
 
     fun send(text: String) {
+        current?.takeIf { it.id in browserChats }?.let { return browserSend(it, text.trim()) }
         lines = lines + Line("user", text.trim())
         busy = true
         attempt {
@@ -93,7 +111,73 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun stop() = current?.let { chat -> attempt { Chats.stop(config, chat.id) } }
+    fun stop() {
+        current?.let { browserTurns[it.id] }?.takeIf { it.isActive }?.let { return it.cancel() }
+        current?.let { chat -> attempt { Chats.stop(config, chat.id) } }
+    }
+
+    /**
+     * Lets this chat use the browser, as the person allowed. A new chat is first created on the server,
+     * so the conversation has somewhere to be saved. The browser opens straight away.
+     */
+    fun startBrowser() = attempt {
+        val chat = current ?: Chats.create(config, agent?.id).also { current = it; chats = Chats.list(config) }
+        val model = chat.model.ifBlank { config.model }
+        val vision = runCatching { Models.detailed(config).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }.getOrDefault(false)
+        browsing[chat.id] = Browsing(BrowserAgent.start(lines), vision)
+        browserChats = browserChats + chat.id
+        browser.open(chat.id).optString("error").takeIf(String::isNotEmpty)?.let { closeBrowser(chat, save = false); error(it) }
+    }
+
+    /** Closes this chat's browser and saves what was said meanwhile to the server's copy of the chat. */
+    fun closeBrowser() = current?.let { closeBrowser(it, save = true) }
+
+    private fun closeBrowser(chat: Chat, save: Boolean) {
+        browserTurns.remove(chat.id)?.cancel()
+        val state = browsing.remove(chat.id) ?: return
+        browserChats = browserChats - chat.id
+        browser.close(chat.id, last = browserChats.isEmpty())
+        if (save && state.unsaved.isNotEmpty()) attempt {
+            val saved = ChatEdits.saveLines(config, chat, state.unsaved, Instant.now().toString())
+            chats = Chats.list(config)
+            if (current?.id == chat.id) open(saved)
+        }
+    }
+
+    /** One browser turn, run on the phone: the server's model reads the page and says what to do next. */
+    private fun browserSend(chat: Chat, text: String) {
+        val state = browsing.getValue(chat.id)
+        val mark = state.messages.length()
+        state.messages.put(BrowserAgent.message("user", text))
+        addLine(chat, Line("user", text))
+        busy = true
+        browserTurns[chat.id] = viewModelScope.launch {
+            runCatching {
+                BrowserAgent.turn(
+                    config, chat.model.ifBlank { config.model }, state.messages, state.vision,
+                    act = { tool, args -> browser.act(chat.id, tool, args) },
+                    onStep = { browserSteps = browserSteps + (chat.id to it) },
+                    onLine = { addLine(chat, it) },
+                )
+            }.onSuccess { addLine(chat, Line("assistant", it)) }.onFailure {
+                // A half-finished exchange would confuse the model next time: keep only the question.
+                while (state.messages.length() > mark + 1) state.messages.remove(state.messages.length() - 1)
+                if (it !is CancellationException) error = describe(it)
+            }
+            if (current?.id == chat.id) busy = false
+            browserSteps = browserSteps - chat.id
+        }
+    }
+
+    private fun addLine(chat: Chat, line: Line) {
+        browsing[chat.id]?.let { it.unsaved += line }
+        if (current?.id == chat.id) lines = lines + line
+    }
+
+    override fun onCleared() {
+        browserChats.forEach { browser.close(it, last = false) }
+        if (browserChats.isNotEmpty()) browser.close("", last = true)
+    }
 
     /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
     fun chooseModel(model: String) {

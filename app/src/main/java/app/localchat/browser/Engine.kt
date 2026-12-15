@@ -1,0 +1,77 @@
+package app.localchat.browser
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Firefox's engine, started once in the browser's own process, with one sealed-off tab per chat.
+ * Everything here runs on that process's main thread, as GeckoView requires.
+ */
+object Engine {
+    /** How many chats may have a browser open at once; each tab costs memory. */
+    const val MAX_TABS = 3
+
+    /** Open tabs by chat id; the live view watches this. */
+    val tabs = mutableStateMapOf<String, Tab>()
+
+    private var runtime: GeckoRuntime? = null
+    private var helper: WebExtension? = null
+
+    /** The chat's tab, opened (and the engine started) on first use. */
+    suspend fun tab(context: Context, chat: String): Tab = tabs[chat] ?: run {
+        check(tabs.size < MAX_TABS) { "The browser is already open in $MAX_TABS chats. Close one of them first." }
+        val engine = start(context)
+        Tab(context, engine, chat, helper!!).also { tabs[chat] = it }
+    }
+
+    /** Closes one chat's tab; its cookies and pages are gone with it. */
+    fun close(chat: String) = tabs.remove(chat)?.close()
+
+    /** Closes every tab and stops the engine. */
+    fun shutdown() {
+        tabs.values.forEach(Tab::close)
+        tabs.clear()
+        runtime?.shutdown()
+        runtime = null
+    }
+
+    private suspend fun start(context: Context) = runtime ?: GeckoRuntime.create(context.applicationContext, settings()).also { engine ->
+        runtime = engine
+        val extensions = engine.webExtensionController
+        helper = install(extensions, "agent", "agent@localchat.app")
+        install(extensions, "ublock", "uBlock0@raymondhill.net")
+        install(extensions, "decentraleyes", "jid1-BoFifL9Vbdl2zQ@jetpack")
+    }
+
+    /** Installs an extension packed into the app, and lets it work in private tabs (all tabs here are private). */
+    private suspend fun install(extensions: WebExtensionController, folder: String, id: String) =
+        extensions.setAllowedInPrivateBrowsing(extensions.ensureBuiltIn("resource://android/assets/extensions/$folder/", id).await(), true).await()
+
+    /** No remote debugging, no saved passwords, no Google Safe Browsing lookups, strict tracking protection. */
+    private fun settings() = GeckoRuntimeSettings.Builder()
+        .remoteDebuggingEnabled(false)
+        .consoleOutput(false)
+        .loginAutofillEnabled(false)
+        .aboutConfigEnabled(false)
+        .contentBlocking(
+            ContentBlocking.Settings.Builder()
+                .antiTracking(ContentBlocking.AntiTracking.STRICT)
+                .safeBrowsing(ContentBlocking.SafeBrowsing.NONE)
+                .build(),
+        )
+        .build()
+}
+
+/** Waits for a GeckoView result without blocking the thread. */
+suspend fun <T> GeckoResult<T>.await(): T = suspendCancellableCoroutine { waiting ->
+    accept({ waiting.resume(it as T) }, { waiting.resumeWithException(it ?: IllegalStateException("Browser error")) })
+}
