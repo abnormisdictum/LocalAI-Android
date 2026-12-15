@@ -35,6 +35,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - Pick the model from the title bar, or switch the model of an open chat without losing its history.
 - **Chat menu:** rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), regenerate the last reply, clear, compact or delete.
 - Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a search and an Agents filter. Hold a chat to rename, duplicate or delete it.
+- A grey dot blinks beside a chat while its model is working; a green dot shows a finished reply you haven't opened yet.
 - Chats name themselves: after the first reply, the chat's own model writes a short title. A name you chose is never replaced, and the rename dialog can suggest one.
 
 ### In-chat browser

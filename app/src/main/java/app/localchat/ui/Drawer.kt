@@ -1,5 +1,12 @@
 package app.localchat.ui
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +90,11 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit) =
             groups.forEach { (title, chats) ->
                 item(key = "header $title") { GroupHeader(title) }
                 items(chats, key = { it.id }) { chat ->
-                    ChatRow(chat, vm, selected = chat.id == vm.current?.id, browsing = chat.id in vm.browserChats, onOpen = { vm.open(chat); onClose() })
+                    ChatRow(
+                        chat, vm, selected = chat.id == vm.current?.id, browsing = chat.id in vm.browserChats,
+                        status = when { vm.working(chat) -> Status.WORKING; chat.id in vm.unread -> Status.DONE; else -> Status.NONE },
+                        onOpen = { vm.open(chat); onClose() },
+                    )
                 }
             }
         }
@@ -146,7 +157,7 @@ private fun GroupHeader(title: String) = Text(
 /** One past chat: tap to open it, hold for rename, duplicate and delete. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: Boolean, onOpen: () -> Unit) {
+private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: Boolean, status: Status, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     val title = chat.title.ifBlank { "New chat" }
@@ -161,7 +172,8 @@ private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: 
         ) {
             if (chat.agentId.isNotEmpty()) Icon(Icons.Outlined.SmartToy, "Agent chat", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             if (browsing) Icon(Icons.Outlined.Language, "Browser open", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            StatusDot(status)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; dialog = "rename" })
@@ -179,6 +191,26 @@ private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: 
         "delete" -> Confirm("Delete \"$title\"?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
 }
+
+/** What a chat's dot says: its model is working, or a reply came in that the person has not seen. */
+private enum class Status { NONE, WORKING, DONE }
+
+/** A grey dot that blinks while the model works, or a green one for a finished reply not yet seen. */
+@Composable
+private fun StatusDot(status: Status) {
+    if (status == Status.NONE) return
+    val blink = if (status == Status.WORKING) {
+        rememberInfiniteTransition(label = "working").animateFloat(1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "blink").value
+    } else 1f
+    Box(
+        Modifier.size(8.dp).alpha(blink).clip(CircleShape)
+            .background(if (status == Status.WORKING) MaterialTheme.colorScheme.onSurfaceVariant else NEW_REPLY)
+            .semantics { contentDescription = if (status == Status.WORKING) "Working" else "New reply" },
+    )
+}
+
+/** The green of a finished reply; it reads well on both light and dark panels. */
+private val NEW_REPLY = Color(0xFF34A853)
 
 @Composable
 private fun EmptyChats() = Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

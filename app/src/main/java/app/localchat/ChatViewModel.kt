@@ -17,6 +17,7 @@ import java.time.Instant
 
 /** How many times in a row the live stream may drop before the app gives up and says so. */
 private const val MAX_RECONNECTS = 5
+private const val POLL_MS = 3_000L
 
 /** A chat whose browser is open: what the model has seen so far, and lines not yet saved to the server. */
 private class Browsing(val messages: JSONArray, val vision: Boolean, var unsaved: List<Line> = emptyList())
@@ -41,6 +42,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var branding by mutableStateOf(Branding()); private set
     var models by mutableStateOf(emptyList<String>()); private set
     var chats by mutableStateOf(emptyList<Chat>()); private set
+
+    /** Chats whose reply finished while the person was elsewhere: a green dot until they open them. */
+    var unread by mutableStateOf(emptySet<String>()); private set
+
+    /** Reads the chat list again while any chat is working, so the side panel sees replies finish. */
+    private var poll: Job? = null
     var current by mutableStateOf<Chat?>(null); private set
     var lines by mutableStateOf(emptyList<Line>()); private set
     var agent by mutableStateOf<Agent?>(null); private set
@@ -52,6 +59,26 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Chats the person has let use the browser, and what it is doing right now (empty when idle). */
     var browserChats by mutableStateOf(emptySet<String>()); private set
+
+    /** True while [chat]'s model is answering: on the server, in the phone's browser, or in the open chat. */
+    fun working(chat: Chat) = chat.running || chat.id in browserSteps || (chat.id == current?.id && busy)
+
+    /**
+     * Loads the chat list. A chat that was working and now is not, and is not the one on screen, is
+     * marked unread. While any chat works, the list is read again every few seconds.
+     */
+    private suspend fun refreshChats() {
+        val fresh = Chats.list(config)
+        val stillRunning = fresh.filter { it.running }.map { it.id }.toSet()
+        unread = unread + (chats.filter { it.running && it.id !in stillRunning && it.id != current?.id }.map { it.id })
+        chats = fresh
+        if (stillRunning.isNotEmpty() && poll?.isActive != true) poll = viewModelScope.launch {
+            while (chats.any { it.running }) {
+                delay(POLL_MS)
+                runCatching { refreshChats() }
+            }
+        }
+    }
 
     /** Chats this session has already tried to name. */
     private val titled = mutableSetOf<String>()
@@ -86,7 +113,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             access = Access.load(config)
             models = Models.installed(config)
             if (config.model !in models) models.firstOrNull()?.let(::selectModel)
-            chats = Chats.list(config)
+            refreshChats()
         }
     }
 
@@ -102,6 +129,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun open(chat: Chat) {
         newChat()
         current = chat
+        unread = unread - chat.id
         busy = browserTurns[chat.id]?.isActive == true
         attempt { lines = Chats.lines(config, chat.id) + browsing[chat.id]?.unsaved.orEmpty() }
         follow(chat) {}
@@ -111,7 +139,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (chat.id in browserChats) closeBrowser(chat, save = false)
         Chats.delete(config, chat.id)
         if (current?.id == chat.id) newChat()
-        chats = Chats.list(config)
+        refreshChats()
     }
 
     fun send(text: String) {
@@ -122,6 +150,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         attempt {
             val chat = current ?: Chats.create(config, agent?.id).also { current = it }
             if (watch?.isActive == true) Chats.send(config, chat.id, text) else follow(chat) { Chats.send(config, chat.id, text) }
+            refreshChats()
         }
     }
 
@@ -136,7 +165,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startBrowser() = attempt {
         notice = null
-        val chat = current ?: Chats.create(config, agent?.id).also { current = it; chats = Chats.list(config) }
+        val chat = current ?: Chats.create(config, agent?.id).also { current = it; refreshChats() }
         val model = chat.model.ifBlank { config.model }
         val vision = runCatching { Models.detailed(config).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }.getOrDefault(false)
         browsing[chat.id] = Browsing(BrowserAgent.start(lines), vision)
@@ -159,7 +188,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         browser.close(chat.id, last = browserChats.isEmpty())
         if (save && state.unsaved.isNotEmpty()) attempt {
             val saved = ChatEdits.saveLines(config, chat, state.unsaved, Instant.now().toString())
-            chats = Chats.list(config)
+            refreshChats()
             if (current?.id == chat.id) open(saved)
         }
     }
@@ -184,7 +213,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 while (state.messages.length() > mark + 1) state.messages.remove(state.messages.length() - 1)
                 if (it !is CancellationException) error = describe(it)
             }
-            if (current?.id == chat.id) busy = false
+            if (current?.id == chat.id) busy = false else unread = unread + chat.id
             browserSteps = browserSteps - chat.id
         }
     }
@@ -202,7 +231,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
     fun chooseModel(model: String) {
         selectModel(model)
-        current?.let { chat -> attempt { ChatEdits.switchModel(config, chat.id, model); current = chat.copy(model = model); chats = Chats.list(config) } }
+        current?.let { chat -> attempt { ChatEdits.switchModel(config, chat.id, model); current = chat.copy(model = model); refreshChats() } }
     }
 
     fun rename(title: String) = current?.let { rename(it, title) }
@@ -210,7 +239,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(chat: Chat, title: String) = attempt {
         ChatEdits.rename(config, chat.id, title)
         if (current?.id == chat.id) current = current?.copy(title = title)
-        chats = Chats.list(config)
+        refreshChats()
     }
 
     /** A title for [chat] written by its model, for the rename dialog. */
@@ -219,7 +248,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Copies a whole chat into a new one, and opens it. */
     fun duplicate(chat: Chat) = attempt {
         val copy = ChatEdits.fork(config, chat.id, null)
-        chats = Chats.list(config)
+        refreshChats()
         open(copy)
     }
 
@@ -237,7 +266,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun renamed(chat: Chat, title: String) {
         if (current?.id == chat.id) current = current?.copy(title = title)
-        chats = runCatching { Chats.list(config) }.getOrDefault(chats.map { if (it.id == chat.id) it.copy(title = title) else it })
+        runCatching { refreshChats() }.onFailure { chats = chats.map { if (it.id == chat.id) it.copy(title = title) else it } }
     }
 
     suspend fun chatSettings() = current?.let { ChatEdits.settings(config, it.id) } ?: ChatSettings()
@@ -263,7 +292,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun fork(line: Line) = current?.let { chat ->
         attempt {
             val copy = ChatEdits.fork(config, chat.id, line.seq)
-            chats = Chats.list(config)
+            refreshChats()
             open(copy)
             notice = "This is a copy of the chat up to that message. The original is unchanged."
         }
@@ -337,7 +366,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun reload(chat: Chat) = attempt {
         lines = Chats.lines(config, chat.id)
         busy = false
-        chats = Chats.list(config)
+        refreshChats()
         chats.firstOrNull { it.id == chat.id }?.let { autoTitle(it, lines) }
     }
 

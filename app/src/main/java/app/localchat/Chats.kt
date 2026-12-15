@@ -9,8 +9,8 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /** A conversation kept on the server; [updated] is its last change as ISO-8601 text, when the server says. */
-/** [agentId] is set when the chat talks to a saved agent. */
-data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "")
+/** [agentId] is set when the chat talks to a saved agent; [running] while a reply is being written on the server. */
+data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "", val running: Boolean = false)
 
 /** The heading a chat goes under in the side panel, from when it last changed; "Recent" when the server gives no time. */
 fun period(updated: String, today: LocalDate): String {
@@ -72,7 +72,7 @@ object Chats {
     }
 
     private fun chat(json: JSONObject) =
-        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated").ifBlank { json.optString("created") }, json.optString("agent_id"))
+        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated").ifBlank { json.optString("created") }, json.optString("agent_id"), json.optBoolean("running"))
 }
 
 /** A chat's own model settings; null or empty means the model's default. */
