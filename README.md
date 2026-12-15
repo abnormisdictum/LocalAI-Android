@@ -7,7 +7,7 @@ Everything lives and runs on the server; the phone keeps only the server address
 
 | Section | On the server | API |
 | --- | --- | --- |
-| Chat | Conversations with live replies, thinking and tool use; chat with a saved agent | `/api/chats` |
+| Chat | Conversations with live replies in Markdown, foldable thinking and tool use; chat with a saved agent | `/api/chats` |
 | Agents | List, create, edit (instructions, model, MCP connectors, knowledge), delete | `/api/chats/agents` |
 | Knowledge | Collections: create, upload documents, search, delete | `/api/collections` |
 | MCP connectors | Add http or command connectors, edit, enable/disable, test, remove | `/api/chats/mcp-connectors` |
@@ -19,7 +19,7 @@ Chats must be turned on in LocalAI (they are by default).
 
 ## Principles
 
-- **Keep it simple.** Four libraries only: Material 3, Material icons, Activity Compose, ViewModel Compose. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
+- **Keep it simple.** Few libraries: Material 3, Material icons, Activity Compose, ViewModel Compose, and the CommonMark parser (with its GitHub tables and strikethrough extensions) for Markdown. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
 - **Small single-job pieces.** `Api` is the only network code; one file per server feature (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`) maps that feature's endpoints; `Settings` saves the address; `ChatViewModel` runs the chat; `ui/` has one file per screen.
 - **One server, nothing else.** See *Security* below.
 
@@ -34,7 +34,13 @@ Chats must be turned on in LocalAI (they are by default).
 - **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080` (no `/v1`; the app adds it).
 - **API key:** only if your LocalAI uses API keys or user accounts (create a key under API keys in the web interface). Leave empty otherwise.
 - **Reverse proxy headers:** if LocalAI sits behind an authenticating proxy, add the headers it checks, one `Name: value` per line (for example `CF-Access-Client-Id: …` and `CF-Access-Client-Secret: …`, or `Authorization: Basic …`). They go with every request and replace a header of the same name, the API key's `Authorization` included. Both secret fields show dots until you tap the eye.
-- Tap **Save and connect**. Pick a model from the title bar. The side menu has the server sections; **Connection** changes the server later.
+- Tap **Save**. Pick a model from the title bar. The side menu has the server sections; **Settings** changes the server later.
+
+### Replies and thinking
+
+Replies are shown as Markdown: headings, lists, code blocks, quotes, tables, bold, italics, strikethrough. Links and images appear as text only; the app never opens or fetches them.
+
+Thinking that a model writes inside its reply is folded into a "Thinking" card you can tap open. The app recognises `<think>`, `<thinking>`, `<thought>`, `<reasoning>`, `<reflection>` and `<|begin_of_thought|>` by itself, also when only the closing tag appears. If your model uses other tags, set them under **Settings > Thinking tags**: they are stored on the phone only and never sent to the server.
 
 Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.
 

@@ -65,6 +65,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // Google's Material Design icons, compiled into the app (R8 keeps only the ones used).
     implementation("androidx.compose.material:material-icons-extended")
+    // CommonMark parser (plus GitHub tables and strikethrough) for Markdown replies; rendering is ours, with Compose.
+    implementation("org.commonmark:commonmark:0.33.0")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
+    implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
 

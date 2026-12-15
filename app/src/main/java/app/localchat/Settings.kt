@@ -21,10 +21,20 @@ class Settings(context: Context) {
         putString(KEY_HEADERS, config.headers)
     }
 
+    /** Thinking tags for showing replies; they stay on this phone and are never sent to the server. */
+    fun loadThinkTags() = ThinkTags(prefs.getString(KEY_THINK_OPEN, "").orEmpty(), prefs.getString(KEY_THINK_CLOSE, "").orEmpty())
+
+    fun saveThinkTags(tags: ThinkTags) = prefs.edit {
+        putString(KEY_THINK_OPEN, tags.open)
+        putString(KEY_THINK_CLOSE, tags.close)
+    }
+
     private companion object {
         const val KEY_URL = "base_url"
         const val KEY_API_KEY = "api_key"
         const val KEY_MODEL = "model"
         const val KEY_HEADERS = "headers"
+        const val KEY_THINK_OPEN = "think_open"
+        const val KEY_THINK_CLOSE = "think_close"
     }
 }

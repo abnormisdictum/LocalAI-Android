@@ -2,6 +2,7 @@ package app.localchat.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,15 +32,17 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Line
+import app.localchat.ThinkTags
+import app.localchat.Thinking
 
-/** Draws one transcript line in the style its role calls for. */
+/** Draws one transcript line in the style its role calls for; [tags] find thinking written inside a reply. */
 @Composable
-fun MessageItem(line: Line) = when (line.role) {
+fun MessageItem(line: Line, tags: ThinkTags) = when (line.role) {
     "user" -> UserBubble(line.text)
     "reasoning" -> Reasoning(line.text)
     "tool" -> Tool(line.text.lineSequence().first().take(60))
     "failure" -> ErrorBanner(line.text.ifBlank { "The turn failed." })
-    else -> Reply(line.text)
+    else -> Reply(line.text, tags)
 }
 
 /** User turns sit in a bubble on the right. */
@@ -54,10 +57,12 @@ private fun UserBubble(text: String) = Box(Modifier.fillMaxWidth(), contentAlign
     }
 }
 
-/** Replies run full width as plain, selectable text. */
+/** Replies run full width as selectable Markdown, with any inline thinking folded into its own card. */
 @Composable
-private fun Reply(text: String) = SelectionContainer {
-    Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.15f))
+private fun Reply(text: String, tags: ThinkTags) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Thinking.split(text, tags).forEach { part ->
+        if (part.thinking) Reasoning(part.text) else SelectionContainer { Markdown(part.text, Modifier.fillMaxWidth()) }
+    }
 }
 
 /** A tool the model used, as a small chip. */
@@ -68,7 +73,7 @@ private fun Tool(name: String) = AssistChip(
     leadingIcon = { Icon(Icons.Outlined.Build, null, Modifier.size(AssistChipDefaults.IconSize)) },
 )
 
-/** The model's thinking, folded to one line until tapped. */
+/** The model's thinking, folded to one line until tapped; unfolded, it is Markdown too. */
 @Composable
 private fun Reasoning(text: String) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -80,15 +85,19 @@ private fun Reasoning(text: String) {
     ) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.Psychology, null, tint = MaterialTheme.colorScheme.primary)
-            Text(
-                if (open) text.trim() else "Thinking: " + text.trim().replace('\n', ' '),
-                maxLines = if (open) Int.MAX_VALUE else 1,
-                overflow = TextOverflow.Ellipsis,
-                fontStyle = FontStyle.Italic,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
+            if (open) {
+                SelectionContainer(Modifier.weight(1f)) { Markdown(text.trim()) }
+            } else {
+                Text(
+                    "Thinking: " + text.trim().replace('\n', ' '),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontStyle = FontStyle.Italic,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "Fold" else "Unfold")
         }
     }
