@@ -1,4 +1,7 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
@@ -40,7 +43,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
@@ -54,11 +57,49 @@ android {
     }
 
     packaging {
+        // Compress the browser engine's native code: the download is about a third the size.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/*.version", "META-INF/*.kotlin_module", "kotlin/**", "DebugProbesKt.bin")
     }
 }
 
 kotlin { jvmToolchain(21) }
+
+/**
+ * Downloads the browser's ad-blocking extensions at build time, checks each against its pinned SHA-256,
+ * and unpacks it into the app's assets, so the phone never downloads an extension.
+ */
+abstract class BundleExtensions : DefaultTask() {
+    @get:Input abstract val sources: MapProperty<String, String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun bundle() = sources.get().forEach { (name, spec) ->
+        val (url, sha256) = spec.split(" ")
+        val bytes = URI(url).toURL().readBytes()
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(actual == sha256) { "$name: expected SHA-256 $sha256, got $actual" }
+        val target = outputDir.dir("extensions/$name").get().asFile.apply { deleteRecursively(); mkdirs() }
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.filterNot { it.isDirectory }.forEach { entry ->
+                val file = target.resolve(entry.name).normalize()
+                check(file.startsWith(target)) { "$name: bad path ${entry.name}" }
+                file.parentFile.mkdirs()
+                file.writeBytes(zip.readBytes())
+            }
+        }
+    }
+}
+
+val bundleExtensions = tasks.register<BundleExtensions>("bundleExtensions") {
+    sources.put("ublock", "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi 5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a")
+    sources.put("decentraleyes", "https://addons.mozilla.org/firefox/downloads/file/5366947/decentraleyes-3.0.3.xpi 08e61692f6efa3cbaa786c87f47e3c0633ccc68b8bc36999ae2dc77545bacca0")
+    outputDir.set(layout.buildDirectory.dir("generated/browserExtensions"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleExtensions, BundleExtensions::outputDir) }
+}
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
@@ -71,6 +112,11 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    // Firefox's engine for the in-chat browser (arm64 phones only, to keep the app small).
+    // Google Play services (used only for passkeys) is left out: the browser never talks to Google's services.
+    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261214154921") {
+        exclude(group = "com.google.android.gms")
+    }
 
     // Tests only (never packaged): a real org.json for the JVM, since Android's copy is a stub off-device.
     testImplementation("junit:junit:4.13.2")

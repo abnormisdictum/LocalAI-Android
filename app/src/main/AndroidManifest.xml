@@ -5,6 +5,9 @@
     <!-- The only permission the app needs: talking to your LocalAI server. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Added by the browser engine for calls and audio routing, which the in-chat browser never needs. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
+
     <!-- Library-added permission that this app never uses. -->
     <permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -34,6 +37,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The in-chat browser runs in its own process, so closing it frees all of its memory. Neither is exported. -->
+        <service
+            android:name=".browser.BrowserService"
+            android:exported="false"
+            android:process=":browser" />
+        <activity
+            android:name=".browser.BrowserActivity"
+            android:exported="false"
+            android:process=":browser"
+            android:label="Browser" />
 
         <!-- EmojiCompat would ask Google Play Services to download an emoji font: never fetch anything at runtime. -->
         <provider

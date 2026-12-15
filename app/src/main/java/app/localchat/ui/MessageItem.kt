@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Psychology
@@ -70,7 +71,7 @@ private fun Reply(text: String, tags: ThinkTags) = Column(verticalArrangement = 
 private fun Tool(name: String) = AssistChip(
     onClick = {},
     label = { Text(name) },
-    leadingIcon = { Icon(Icons.Outlined.Build, null, Modifier.size(AssistChipDefaults.IconSize)) },
+    leadingIcon = { Icon(if (name.startsWith("Browser")) Icons.Outlined.Language else Icons.Outlined.Build, null, Modifier.size(AssistChipDefaults.IconSize)) },
 )
 
 /** The model's thinking, folded to one line until tapped; unfolded, it is Markdown too. */

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "LocalAI Chat browser helper",
+  "version": "1.0",
+  "description": "Lets the app read the page and click or type on it for the model, and shows each action.",
+  "browser_specific_settings": { "gecko": { "id": "agent@localchat.app" } },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}

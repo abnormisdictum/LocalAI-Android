@@ -14,6 +14,7 @@ Everything lives and runs on the server; the phone keeps only the server address
 | Models | Installed models with their state (in memory, kept loaded, off); load, unload, keep loaded, turn off, delete; read model files again; gallery search and install with progress (administrators) | `/api/models/capabilities`, `/backend/*`, `/models/*` |
 | Server settings | Runtime settings in folding groups with plain names; everyday ones by default, all of them in developer mode (administrators) | `/api/settings` |
 | Chat options | Rename, per-chat settings (extra instructions, creativity, thinking effort; top P, top K and context size in developer mode), switch model, regenerate, clear, compact, delete | `/api/chats/:id` |
+| Browser (per chat, on the phone) | The model opens web pages, reads them, clicks, types and scrolls in a private browser on the phone; you can watch live and step in | `/v1/chat/completions` with tools, `/api/chats/:id/export`, `/api/chats/import` |
 | Your account | Name, password, your API keys (make with an expiry, shown once; revoke) | `/api/auth/*` |
 
 The server's admin and operations pages (nodes, traffic, P2P, users...) stay in LocalAI's own web interface.
@@ -21,8 +22,8 @@ Chats must be turned on in LocalAI (they are by default).
 
 ## Principles
 
-- **Keep it simple.** Few libraries: Material 3, Material icons, Activity Compose, ViewModel Compose, and the CommonMark parser (with its GitHub tables and strikethrough extensions) for Markdown. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
-- **Small single-job pieces.** `Api` is the only network code; one file per server feature (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`) maps that feature's endpoints; `Settings` saves the address; `ChatViewModel` runs the chat; `ui/` has one file per screen.
+- **Keep it simple.** Few libraries: Material 3, Material icons, Activity Compose, ViewModel Compose, the CommonMark parser (with its GitHub tables and strikethrough extensions) for Markdown, and GeckoView for the in-chat browser. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
+- **Small single-job pieces.** `Api` is the only network code; one file per server feature (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`) maps that feature's endpoints; `Settings` saves the address; `ChatViewModel` runs the chat; `ui/` has one file per screen; `browser/` holds the in-chat browser (`Engine`, `Tab`, `BrowserService` and `BrowserActivity` in the browser's process; `BrowserLink` and `BrowserAgent` in the app's).
 - **One server, nothing else.** See *Security* below.
 
 ## Install
@@ -52,6 +53,18 @@ Replies are shown as Markdown: headings, lists, code blocks, quotes, tables, bol
 
 Thinking that a model writes inside its reply is folded into a "Thinking" card you can tap open. The app recognises `<think>`, `<thinking>`, `<thought>`, `<reasoning>`, `<reflection>` and `<|begin_of_thought|>` by itself, also when only the closing tag appears. If your model uses other tags, set them under **Settings > This phone** (developer mode): they are stored on the phone only and never sent to the server.
 
+### The in-chat browser
+
+When web fetching isn't enough, a chat can use a real browser (Firefox's engine, GeckoView) on the phone. Tap the **globe** at the top of a chat and allow it **for that chat only**; it is off everywhere until you do.
+
+- While it's on, a bubble stays above the message box. It shows what the assistant is doing ("Clicking…", "Typing…"). Tap it to watch the page live: each click and field it types into is outlined in green, and you can tap and type yourself (for example to sign in). Tap **×** on the bubble to close the browser.
+- The model on your server decides each step; the phone carries it out and sends back the page as text, plus a small picture when the model can see images (its capabilities list vision). A turn stops after 25 steps.
+- Each chat gets its own private browser: its own cookies and sign-ins, nothing kept on disk, nothing shared with other chats. Up to 3 chats can have it open at once; a 4th is asked to close one first.
+- The browser runs in a separate process. Closing it in the last chat that uses it ends that process, so the engine is fully unloaded.
+- Browser turns run on the phone, so they are not on the server while they happen. When you close the browser, the conversation is saved to the server's chat list (the chat is exported, extended and imported as a new chat, and the old copy removed).
+- uBlock Origin and Decentraleyes are built in, both pinned to a checked download at build time.
+- Phones with 64-bit ARM processors only (nearly all phones from the last years). Passkeys don't work in this browser, because Google Play Services is left out.
+
 Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.
 
 ## Security
@@ -62,6 +75,7 @@ Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an
 - Nothing is downloaded at runtime: no web views, remote fonts, images or CDNs, no analytics, no Google Play Services. Icons come from Google's Material icons library compiled into the app, fonts are the system's, and the EmojiCompat font download is removed.
 - `allowBackup` is off and data-extraction rules exclude everything from cloud backup and device-to-device transfer.
 - Only system certificate authorities are trusted for HTTPS. Plain `http` is allowed because LocalAI usually runs on a LAN without TLS; put LocalAI behind HTTPS if your network is not trusted.
+- **The browser is the one exception** to "this server only", because reaching websites is its job. It runs only in chats where you allowed it, in its own process, with private per-chat sessions, strict tracking protection, no Google Safe Browsing lookups, no remote debugging and no saved passwords. It opens only `http`/`https` pages: pop-ups open in the same page, other kinds of links and all downloads are refused, and pages are never given camera, microphone, location or notification access. uBlock Origin keeps its built-in filter lists but may refresh them from the internet while the browser is open.
 - Release builds are minified with R8, not debuggable, and carry no dependency metadata blob.
 
 ## Build
