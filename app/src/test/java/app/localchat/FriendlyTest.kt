@@ -48,4 +48,9 @@ class FriendlyTest {
         assertEquals("The browser couldn't start. Please try again, and restart the app if it keeps happening.", Errors.describe(error, detail = false))
         assertEquals(true, Errors.describe(error, detail = true).endsWith("Extension is invalid"))
     }
+
+    @Test fun tooLongRequestsSaySo() = assertEquals(
+        "This conversation got too long for the model. Start a new chat, or pick a model with a larger context size.",
+        Errors.plain(ServerError(400, "request (9739 tokens) exceeds the available context size (8192 tokens), try increasing it")),
+    )
 }

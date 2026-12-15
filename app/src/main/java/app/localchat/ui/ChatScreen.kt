@@ -97,7 +97,8 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
 private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
     val list = rememberLazyListState()
     val shown = if (vm.busy && vm.lines.last().role == "user") vm.lines + Line("assistant", "…") else vm.lines
-    LaunchedEffect(shown.size, shown.last().text.length) {
+    // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
+    LaunchedEffect(shown.size, shown.last().text.length, padding.calculateBottomPadding()) {
         list.scrollToItem(shown.lastIndex, Int.MAX_VALUE)
     }
     LazyColumn(

@@ -41,7 +41,7 @@ import app.localchat.Thinking
 fun MessageItem(line: Line, tags: ThinkTags) = when (line.role) {
     "user" -> UserBubble(line.text)
     "reasoning" -> Reasoning(line.text)
-    "tool" -> Tool(line.text.lineSequence().first().take(60))
+    "tool" -> Tool(line.text.lineSequence().first())
     "failure" -> ErrorBanner(line.text.ifBlank { "The turn failed." })
     else -> Reply(line.text, tags)
 }
@@ -70,7 +70,7 @@ private fun Reply(text: String, tags: ThinkTags) = Column(verticalArrangement = 
 @Composable
 private fun Tool(name: String) = AssistChip(
     onClick = {},
-    label = { Text(name) },
+    label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) },
     leadingIcon = { Icon(if (name.startsWith("Browser")) Icons.Outlined.Language else Icons.Outlined.Build, null, Modifier.size(AssistChipDefaults.IconSize)) },
 )
 

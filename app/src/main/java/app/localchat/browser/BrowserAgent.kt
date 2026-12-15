@@ -39,8 +39,8 @@ object BrowserAgent {
             ),
             tool(
                 "browser_scroll",
-                "Scroll the page, or an inner scrollable area. Give only element to bring that element into view; " +
-                    "give element and direction to scroll the area that element is in (areas listed as \"scrollable area\" can be used directly).",
+                "Scroll. To scroll the whole page, give only direction. To bring one element into view, give only element. " +
+                    "To scroll inside a \"scrollable area\" from the page description, give that area's element and a direction.",
                 "direction" to "string" describedAs "up, down, top or bottom",
                 "element" to "integer" describedAs "Optional: an element's number from the newest page description",
                 optional = setOf("direction", "element"),
@@ -70,7 +70,7 @@ object BrowserAgent {
         onLine: (Line) -> Unit,
     ): String {
         repeat(MAX_STEPS) {
-            val request = JSONObject().put("model", model).put("messages", withLatestPictureOnly(messages)).put("tools", tools)
+            val request = JSONObject().put("model", model).put("messages", compact(messages)).put("tools", tools)
             val reply = JSONObject(Api.post(config, "/v1/chat/completions", request.toString()))
                 .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
             messages.put(reply)
@@ -112,11 +112,30 @@ object BrowserAgent {
     /** The tool result as the model reads it: everything but the picture, which goes separately. */
     fun withoutPicture(result: JSONObject) = JSONObject(result.toString()).apply { remove("screenshot") }.toString()
 
-    /** A copy of [messages] where only the newest page picture stays; older ones are too big to resend. */
-    fun withLatestPictureOnly(messages: JSONArray): JSONArray {
-        val pictures = Json.objects(messages).withIndex().filter { it.value.opt("content") is JSONArray }.map { it.index }
-        return JSONArray(Json.objects(messages).mapIndexed { i, m -> if (i in pictures.dropLast(1)) message(m.getString("role"), "(An older picture of the page was here.)") else m })
+    /**
+     * What is sent to the model: the whole exchange, but only the newest page description and picture
+     * in full. Older ones shrink to what was done and where, so long tasks still fit small models.
+     */
+    fun compact(messages: JSONArray): JSONArray {
+        val all = Json.objects(messages)
+        val pictures = all.indices.filter { all[it].opt("content") is JSONArray }.dropLast(1).toSet()
+        val pages = all.indices.filter { all[it].optString("role") == "tool" }.dropLast(1).toSet()
+        return JSONArray(
+            all.mapIndexed { i, m ->
+                when (i) {
+                    in pictures -> message(m.getString("role"), "(An older picture of the page was here.)")
+                    in pages -> JSONObject(m.toString()).put("content", brief(m.getString("content")))
+                    else -> m
+                }
+            },
+        )
     }
+
+    /** An older page description cut down to what happened and which page it was. */
+    private fun brief(content: String) = runCatching {
+        val page = JSONObject(content)
+        JSONObject().apply { listOf("done", "error", "url", "title").forEach { key -> page.opt(key)?.let { put(key, it) } } }.toString()
+    }.getOrDefault(content.take(300))
 
     private fun picture(jpeg: String) = JSONObject().put("role", "user").put(
         "content",

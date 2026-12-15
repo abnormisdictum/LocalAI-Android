@@ -130,8 +130,8 @@ const actions = {
       return { done: "Scrolled to “" + label(el).slice(0, 40) + "”" };
     }
     if (!words[direction]) throw new Error("Scroll up, down, top or bottom, or give an element to scroll to.");
+    // An element that isn't inside its own scrollable area just means: scroll the page.
     const area = n ? scroller(element(n)) : null;
-    if (n && !area) throw new Error("Element " + n + " is not inside a scrollable area; scroll the page instead.");
     const height = area ? area.clientHeight : innerHeight;
     const target = area || window;
     const now = area ? area.scrollTop : scrollY;
