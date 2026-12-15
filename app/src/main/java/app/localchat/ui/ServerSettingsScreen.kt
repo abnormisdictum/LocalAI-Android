@@ -4,6 +4,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.ToggleOn
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,8 +36,12 @@ fun ServerSettingsScreen(config: ServerConfig, onBack: () -> Unit) {
         TextButton(
             onClick = { remote.act { ServerSettings.save(config, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } },
             enabled = changed.isNotEmpty() && !remote.busy,
-        ) { Text("Save") }
+        ) {
+            Icon(Icons.Outlined.Save, null, Modifier.padding(end = ButtonDefaults.IconSpacing))
+            Text("Save")
+        }
     }) {
+        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Tune, "This server shares no settings.")
         LazyColumn {
             items(remote.data.orEmpty(), key = { it.key }) { setting ->
                 val value = changed[setting.key] ?: setting.value
@@ -44,12 +56,13 @@ fun ServerSettingsScreen(config: ServerConfig, onBack: () -> Unit) {
 private fun SettingRow(key: String, value: Any, onChange: (Any) -> Unit) {
     val label = key.replace('_', ' ').replaceFirstChar(Char::uppercase)
     if (value is Boolean) {
-        Item(label, trailing = { Switch(value, onCheckedChange = onChange) })
+        Item(label, Icons.Outlined.ToggleOn, trailing = { Switch(value, onCheckedChange = onChange) })
     } else {
         OutlinedTextField(
             value.toString(),
             { onChange(it) },
             label = { Text(label) },
+            leadingIcon = { Icon(if (value is Number) Icons.Outlined.Numbers else Icons.Outlined.TextFields, null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         )

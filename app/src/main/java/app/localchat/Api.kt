@@ -78,6 +78,8 @@ object Api {
             connectTimeout = 15_000
             this.readTimeout = readTimeout
             config.apiKey.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "Bearer $it") }
+            // Set last, so a proxy header can replace any of the above (such as Authorization).
+            config.extraHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
         }
 
     private fun HttpURLConnection.write(json: String) {

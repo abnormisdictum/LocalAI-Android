@@ -1,5 +1,6 @@
 package app.localchat
 
+import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.take
@@ -17,6 +18,9 @@ import java.net.InetSocketAddress
 class ApiTest {
     /** Requests the fake server saw, as "METHOD path body". */
     private val seen = mutableListOf<String>()
+
+    /** The headers of the last request (names match case-insensitively). */
+    private var lastHeaders = Headers()
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         route("/v1/models") { """{"data":[{"id":"llama-3"},{"id":"qwen"}]}""" }
@@ -112,6 +116,16 @@ class ApiTest {
         assertTrue("POST /api/settings {\"threads\":8}" in seen)
     }
 
+    @Test fun sendsProxyHeadersWithEveryRequest() = runBlocking {
+        val proxied = config.copy(headers = "CF-Access-Client-Id: abc\nnot a header\nX-Token: s3:cr:et")
+        Models.installed(proxied)
+        assertEquals("abc", lastHeaders.getFirst("CF-Access-Client-Id"))
+        assertEquals("s3:cr:et", lastHeaders.getFirst("X-Token"))
+    }
+
+    @Test fun proxyHeaderCanReplaceAuthorization() =
+        assertEquals(listOf("Authorization" to "Basic dTpw"), config.copy(headers = " Authorization : Basic dTpw ").extraHeaders())
+
     @Test fun neverFollowsRedirects() {
         assertThrows(IOException::class.java) { runBlocking { Models.installed(config.copy(baseUrl = config.baseUrl + "elsewhere")) } }
     }
@@ -126,6 +140,7 @@ class ApiTest {
         synchronized(seen) { seen += listOfNotNull(exchange.requestMethod, exchange.requestURI.rawPath, request.ifEmpty { null }).joinToString(" ") }
         val text = if (exchange.requestURI.path == path) body(exchange) else ""
         val code = if (exchange.requestURI.path == path) status else 404
+        lastHeaders = exchange.requestHeaders
         assertEquals("Bearer secret", exchange.requestHeaders.getFirst("Authorization"))
         exchange.sendResponseHeaders(code, if (text.isEmpty()) -1 else 0)
         exchange.responseBody.use { it.write(text.toByteArray()) }

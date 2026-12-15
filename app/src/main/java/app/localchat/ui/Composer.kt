@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,16 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import app.localchat.R
 
 /** The rounded input box at the bottom, with a send button that turns into stop while replying. */
 @Composable
 fun Composer(busy: Boolean, canSend: Boolean, error: String?, onSend: (String) -> Unit, onStop: () -> Unit) =
     Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(12.dp)) {
         var text by rememberSaveable { mutableStateOf("") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp)) }
+        error?.let { ErrorBanner(it) }
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -59,7 +60,7 @@ fun Composer(busy: Boolean, canSend: Boolean, error: String?, onSend: (String) -
                     enabled = busy || (canSend && text.isNotBlank()),
                     modifier = Modifier.padding(4.dp),
                 ) {
-                    Icon(painterResource(if (busy) R.drawable.ic_stop else R.drawable.ic_send), if (busy) "Stop" else "Send")
+                    Icon(if (busy) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send, if (busy) "Stop" else "Send")
                 }
             }
         }
