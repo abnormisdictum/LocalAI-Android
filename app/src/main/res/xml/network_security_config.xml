@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed because LocalAI usually runs on a LAN address without TLS.
+  Only system certificate authorities are trusted (no user-installed CAs).
+  Which host the app may reach is enforced in code: Api.kt only ever builds URLs
+  from the server address saved in Settings, and never follows redirects.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
