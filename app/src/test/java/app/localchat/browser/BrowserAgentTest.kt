@@ -57,12 +57,18 @@ class BrowserAgentTest {
         assertTrue(second.getJSONObject(6).get("content") is JSONArray) // the picture, for a model that can see
     }
 
-    @Test fun keepsOnlyTheNewestPicture() {
+    @Test fun keepsOnlyTheNewestPageInFull() {
         val picture = { JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "image_url"))) }
-        val messages = JSONArray().put(picture()).put(BrowserAgent.message("tool", "{}")).put(picture())
-        val sent = BrowserAgent.withLatestPictureOnly(messages)
-        assertTrue(sent.getJSONObject(0).get("content") is String)
-        assertTrue(sent.getJSONObject(2).get("content") is JSONArray)
+        val page = { done: String -> BrowserAgent.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("text", "long page text").toString()) }
+        val messages = JSONArray().put(page("Opened a.b")).put(picture()).put(page("Clicked “Go”")).put(picture())
+        val sent = BrowserAgent.compact(messages)
+        assertTrue(sent.getJSONObject(1).get("content") is String)
+        assertTrue(sent.getJSONObject(3).get("content") is JSONArray)
+        val older = JSONObject(sent.getJSONObject(0).getString("content"))
+        assertEquals(2, older.length())
+        assertEquals("Opened a.b", older.getString("done"))
+        assertTrue(sent.getJSONObject(2).getString("content").contains("long page text"))
+        assertTrue(messages.getJSONObject(0).getString("content").contains("long page text")) // the history itself keeps everything
     }
 
     @Test fun scrollCanTargetAnAreaOrElement() {
