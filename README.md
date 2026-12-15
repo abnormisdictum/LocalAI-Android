@@ -8,11 +8,13 @@ Everything lives and runs on the server; the phone keeps only the server address
 | Section | On the server | API |
 | --- | --- | --- |
 | Chat | Conversations with live replies in Markdown, foldable thinking and tool use; chat with a saved agent | `/api/chats` |
-| Agents | List, create, edit (instructions, model, MCP connectors, knowledge), delete | `/api/chats/agents` |
+| Agents | List, start blank or from a server template, edit in folding groups (about, model, tools and knowledge, abilities, memory and note saving), delete (keeping or deleting its notes), chat with one | `/api/chats/agents` |
 | Knowledge | Collections (yours and shared with you): create, empty, delete; add, read and delete documents; web pages read on a schedule; try a search with match scores; search-model warnings | `/api/collections` |
-| Tool connections (MCP, developer mode) | Add http or command connectors, edit, enable/disable, test, remove | `/api/chats/mcp-connectors` |
-| Models | Installed models, gallery search, install with progress, delete | `/v1/models`, `/models/*` |
+| Tool connections (MCP, developer mode) | Add http or command connections with token, headers or environment (write-only), only-for-agents, on/off, test with each tool's description, remove | `/api/chats/mcp-connectors` |
+| Models | Installed models with their state (in memory, kept loaded, off); load, unload, keep loaded, turn off, delete; read model files again; gallery search and install with progress (administrators) | `/api/models/capabilities`, `/backend/*`, `/models/*` |
 | Server settings | Runtime settings in folding groups with plain names; everyday ones by default, all of them in developer mode (administrators) | `/api/settings` |
+| Chat options | Rename, per-chat settings (extra instructions, creativity, thinking effort; top P, top K and context size in developer mode), switch model, regenerate, clear, compact, delete | `/api/chats/:id` |
+| Your account | Name, password, your API keys (make with an expiry, shown once; revoke) | `/api/auth/*` |
 
 The server's admin and operations pages (nodes, traffic, P2P, users...) stay in LocalAI's own web interface.
 Chats must be turned on in LocalAI (they are by default).

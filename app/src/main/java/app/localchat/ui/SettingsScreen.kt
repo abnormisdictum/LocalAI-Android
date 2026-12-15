@@ -100,6 +100,7 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
                     if (connections) PanelRow("Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onClick = { onOpen(Screens.CONNECTORS) })
                 }
             }
+            if (dock != null && vm.access.signedIn) AccountPanel(vm.config, onKeys = { onOpen(Screens.API_KEYS) })
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
                 PanelRow(
                     "Developer mode",
@@ -119,7 +120,7 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
 
 /** A text field that shows dots (keeping line breaks) until the eye icon is tapped. */
 @Composable
-private fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleLine: Boolean) {
+fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleLine: Boolean) {
     var shown by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         state = state,

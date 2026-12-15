@@ -68,3 +68,57 @@ object Chats {
     private fun chat(json: JSONObject) =
         Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated").ifBlank { json.optString("created") })
 }
+
+/** A chat's own model settings; null or empty means the model's default. */
+data class ChatSettings(
+    val systemPrompt: String = "",
+    val temperature: Double? = null,
+    val topP: Double? = null,
+    val topK: Int? = null,
+    val reasoningEffort: String = "",
+    val contextSize: Int = 0,
+)
+
+/** Changes to one chat: its name, model and settings, and turn commands (regenerate, clear, compact). */
+object ChatEdits {
+    private fun path(id: String, rest: String = "") = "/api/chats/${Api.segment(id)}$rest"
+
+    suspend fun settings(config: ServerConfig, id: String) =
+        JSONObject(Api.get(config, path(id))).optJSONObject("settings")?.let { json ->
+            ChatSettings(
+                systemPrompt = json.optString("system_prompt"),
+                temperature = json.optDouble("temperature").takeUnless(Double::isNaN),
+                topP = json.optDouble("top_p").takeUnless(Double::isNaN),
+                topK = json.optInt("top_k", -1).takeIf { it >= 0 },
+                reasoningEffort = json.optString("reasoning_effort"),
+                contextSize = json.optInt("context_size"),
+            )
+        } ?: ChatSettings()
+
+    suspend fun rename(config: ServerConfig, id: String, title: String) = Api.patch(config, path(id), JSONObject().put("title", title).toString())
+
+    suspend fun switchModel(config: ServerConfig, id: String, model: String) = Api.patch(config, path(id), JSONObject().put("model", model).toString())
+
+    suspend fun saveSettings(config: ServerConfig, id: String, settings: ChatSettings) = Api.patch(
+        config, path(id),
+        JSONObject().put(
+            "settings",
+            JSONObject()
+                .put("system_prompt", settings.systemPrompt.takeIf(String::isNotBlank))
+                .putOpt("temperature", settings.temperature)
+                .putOpt("top_p", settings.topP)
+                .putOpt("top_k", settings.topK)
+                .put("reasoning_effort", settings.reasoningEffort.takeIf(String::isNotBlank))
+                .put("context_size", settings.contextSize.takeIf { it > 0 }),
+        ).toString(),
+    )
+
+    /** Asks for the last reply again. */
+    suspend fun regenerate(config: ServerConfig, id: String) = Api.post(config, path(id, "/regenerate"))
+
+    /** Forgets the conversation so far; the chat itself stays. */
+    suspend fun clear(config: ServerConfig, id: String) = Api.post(config, path(id, "/clear"))
+
+    /** Shortens the conversation into a summary so longer chats fit the model. */
+    suspend fun compact(config: ServerConfig, id: String) = Api.post(config, path(id, "/compact"))
+}
