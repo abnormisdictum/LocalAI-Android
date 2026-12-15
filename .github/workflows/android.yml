@@ -1,5 +1,6 @@
 # Builds and tests every push and pull request.
-# Pushing a tag such as v1.0.0 also builds a signed release APK and attaches it to a GitHub Release.
+# A version tag such as v1.0.0 (pushed, or made by creating a release on GitHub) also builds a
+# signed release APK and attaches it to that tag's GitHub Release.
 name: Android
 
 on:
@@ -68,6 +69,13 @@ jobs:
           name: LocalAI-Chat-${{ github.ref_name }}
           path: LocalAI-Chat-*.apk
       - name: Publish GitHub Release
+        # A release made on GitHub first (which also makes the tag) gets the APK added;
+        # a tag pushed on its own gets a new release.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" LocalAI-Chat-*.apk --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" LocalAI-Chat-*.apk --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" LocalAI-Chat-*.apk --title "$GITHUB_REF_NAME" --generate-notes
+          fi
