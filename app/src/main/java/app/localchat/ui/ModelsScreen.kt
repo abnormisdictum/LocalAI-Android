@@ -47,9 +47,9 @@ import app.localchat.ServerConfig
 
 /** Installed models, and the gallery to install more from. */
 @Composable
-fun ModelsScreen(config: ServerConfig, onBack: () -> Unit) {
+fun ModelsScreen(config: ServerConfig, dock: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Section("Models", onBack) {
+    Section("Models", dock = dock) {
         PrimaryTabRow(selectedTabIndex = tab) {
             Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Installed") }, icon = { Icon(Icons.Outlined.Inventory2, null) })
             Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Gallery") }, icon = { Icon(Icons.Outlined.Explore, null) })
@@ -63,7 +63,7 @@ private fun Installed(config: ServerConfig) {
     val remote = rememberRemote { Models.installed(config) }
     Status(remote)
     if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Memory, "No models installed yet. Find one in the Gallery tab.")
-    LazyColumn {
+    LazyColumn(contentPadding = ListPadding) {
         items(remote.data.orEmpty()) { name ->
             Item(name, Icons.Outlined.Memory, trailing = { DeleteButton(name) { remote.act { Models.remove(config, name) } } })
         }
@@ -90,7 +90,7 @@ private fun Gallery(config: ServerConfig) {
         singleLine = true,
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     )
-    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(remote.data.orEmpty().filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }, key = { it.id }) { model ->
             GalleryCard(model, installEnabled = !remote.busy) {
                 installing = model.name

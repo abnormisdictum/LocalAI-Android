@@ -20,6 +20,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     var config by mutableStateOf(settings.load()); private set
     var thinkTags by mutableStateOf(settings.loadThinkTags()); private set
+    var devMode by mutableStateOf(settings.loadDevMode()); private set
     var models by mutableStateOf(emptyList<String>()); private set
     var chats by mutableStateOf(emptyList<Chat>()); private set
     var current by mutableStateOf<Chat?>(null); private set
@@ -40,6 +41,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun saveThinkTags(open: String, close: String) {
         thinkTags = ThinkTags(open.trim(), close.trim())
         settings.saveThinkTags(thinkTags)
+    }
+
+    fun saveDevMode(on: Boolean) {
+        devMode = on
+        settings.saveDevMode(on)
     }
 
     fun selectModel(model: String) = updateConfig(config.copy(model = model))
@@ -127,5 +133,5 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { error = describe(it); busy = false }
     }
 
-    private fun describe(throwable: Throwable) = throwable.message ?: throwable.javaClass.simpleName
+    private fun describe(throwable: Throwable) = Errors.describe(throwable, detail = devMode)
 }

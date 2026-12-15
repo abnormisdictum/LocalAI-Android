@@ -3,6 +3,13 @@ package app.localchat.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,9 +44,10 @@ import app.localchat.ChatViewModel
 import app.localchat.Line
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The conversation; the dock shows under the box only on a fresh chat while the keyboard is down. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatViewModel, onOpen: (String) -> Unit) {
+fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
@@ -63,13 +71,16 @@ fun ChatScreen(vm: ChatViewModel, onOpen: (String) -> Unit) {
                 )
             },
             bottomBar = {
-                Composer(
-                    busy = vm.busy,
-                    canSend = vm.config.model.isNotBlank(),
-                    error = vm.error,
-                    onSend = vm::send,
-                    onStop = vm::stop,
-                )
+                Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+                    Composer(
+                        busy = vm.busy,
+                        canSend = vm.config.model.isNotBlank(),
+                        error = vm.error,
+                        onSend = vm::send,
+                        onStop = vm::stop,
+                    )
+                    if (vm.lines.isEmpty() && !WindowInsets.isImeVisible) dock()
+                }
             },
         ) { padding ->
             if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding)) else Messages(vm, padding)

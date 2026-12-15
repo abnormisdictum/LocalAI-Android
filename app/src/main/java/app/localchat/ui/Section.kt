@@ -1,6 +1,20 @@
 package app.localchat.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +46,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,33 +59,49 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** The frame every server section shares: title, back arrow, actions, an optional button, progress and errors. */
+/**
+ * The frame every screen shares: a large title that shrinks on scroll, a back arrow or the [dock],
+ * actions, an optional floating [button], progress and errors.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Section(
     title: String,
-    onBack: (() -> Unit)?,
+    onBack: (() -> Unit)? = null,
     remote: Remote<*>? = null,
+    dock: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     button: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Scaffold(
-    containerColor = MaterialTheme.colorScheme.background,
-    floatingActionButton = button,
-    topBar = {
-        TopAppBar(
-            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } } },
-            actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-        )
-    },
-) { padding ->
-    Column(Modifier.fillMaxSize().padding(padding)) {
-        remote?.let { Status(it) }
-        content()
+) {
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = button,
+        bottomBar = { dock?.let { Box(Modifier.navigationBarsPadding()) { it() } } },
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } } },
+                actions = actions,
+                scrollBehavior = scroll,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+        },
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            remote?.let { Status(it) }
+            content()
+        }
     }
 }
+
+/** Room left under a list so its last entry is not hidden by a floating button. */
+val ListPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
 
 /** The progress line and error of a [Remote]. */
 @Composable
@@ -95,7 +124,7 @@ fun ErrorBanner(text: String) = Surface(
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
 
-/** One entry of a list: an icon in a tinted circle, a title, an optional detail line and trailing controls. */
+/** One entry of a list, on a soft rounded tile: an icon in a tinted circle, a title, an optional detail line and trailing controls. */
 @Composable
 fun Item(
     title: String,
@@ -107,9 +136,43 @@ fun Item(
     supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
     leadingContent = { Badge(icon) },
     trailingContent = trailing,
-    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-    modifier = onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier,
+    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    modifier = Modifier
+        .padding(vertical = 3.dp)
+        .clip(MaterialTheme.shapes.large)
+        .then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
 ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+
+/** A card with a header that folds its [content] away when tapped. [summary] says what is inside. */
+@Composable
+fun Panel(title: String, icon: ImageVector, summary: String = "", startOpen: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+    ) {
+        ListItem(
+            leadingContent = { Badge(icon) },
+            supportingContent = summary.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+            trailingContent = { Icon(Icons.Filled.ExpandMore, if (open) "Fold" else "Unfold", Modifier.rotate(turn)) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable { open = !open },
+        ) { Text(title, style = MaterialTheme.typography.titleMedium) }
+        if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+/** A row inside a [Panel]: a title with an explanation and a control (a switch, or an arrow when [onClick] opens a page). */
+@Composable
+fun PanelRow(title: String, detail: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) = ListItem(
+    leadingContent = icon?.let { { Icon(it, null) } },
+    supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+    trailingContent = { if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) else trailing() },
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    modifier = Modifier.clip(MaterialTheme.shapes.medium).then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
+) { Text(title) }
 
 /** An icon on a soft circle of the theme's secondary colour. */
 @Composable
@@ -175,6 +238,10 @@ fun MultiPick(label: String, icon: ImageVector, options: Map<String, String>, se
             }
         }
     }
+
+/** A short explanation under a field or group, in the quieter text colour. */
+@Composable
+fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** A titled group of form fields. */
 @Composable

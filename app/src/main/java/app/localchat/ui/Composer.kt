@@ -2,13 +2,8 @@ package app.localchat.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -30,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/** The rounded input box at the bottom, with a send button that turns into stop while replying. */
+/** The rounded input box, with a send button that turns into stop while replying. */
 @Composable
 fun Composer(busy: Boolean, canSend: Boolean, error: String?, onSend: (String) -> Unit, onStop: () -> Unit) =
-    Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(12.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         var text by rememberSaveable { mutableStateOf("") }
         error?.let { ErrorBanner(it) }
         Surface(
@@ -45,7 +40,7 @@ fun Composer(busy: Boolean, canSend: Boolean, error: String?, onSend: (String) -
                 TextField(
                     value = text,
                     onValueChange = { text = it },
-                    placeholder = { Text("Message") },
+                    placeholder = { Text("Ask anything") },
                     maxLines = 6,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,

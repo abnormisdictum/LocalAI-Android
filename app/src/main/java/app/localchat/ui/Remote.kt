@@ -7,11 +7,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import app.localchat.Errors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** What a screen loaded from the server, whether it is working, and the last error. */
-class Remote<T>(private val scope: CoroutineScope, private val load: suspend () -> T) {
+/** [detail] adds the technical text to error messages, for developer mode. */
+class Remote<T>(private val scope: CoroutineScope, private val detail: Boolean, private val load: suspend () -> T) {
     var data by mutableStateOf<T?>(null); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
@@ -23,7 +25,7 @@ class Remote<T>(private val scope: CoroutineScope, private val load: suspend () 
         busy = true
         runCatching { change(); data = load() }
             .onSuccess { error = null }
-            .onFailure { error = it.message ?: it.javaClass.simpleName }
+            .onFailure { error = Errors.describe(it, detail) }
         busy = false
     }
 }
@@ -32,7 +34,8 @@ class Remote<T>(private val scope: CoroutineScope, private val load: suspend () 
 @Composable
 fun <T> rememberRemote(load: suspend () -> T): Remote<T> {
     val scope = rememberCoroutineScope()
-    val remote = remember { Remote(scope, load) }
+    val detail = LocalDevMode.current
+    val remote = remember { Remote(scope, detail, load) }
     LaunchedEffect(remote) { remote.reload() }
     return remote
 }

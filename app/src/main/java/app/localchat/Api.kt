@@ -90,7 +90,7 @@ object Api {
 
     /** Runs [read] on a successful response body, turns any other status into an error, and always disconnects. */
     private inline fun <T> HttpURLConnection.withResponse(read: (BufferedReader) -> T): T = try {
-        if (responseCode !in 200..299) throw IOException("Server replied $responseCode: ${errorText()}")
+        if (responseCode !in 200..299) throw ServerError(responseCode, errorText())
         inputStream.bufferedReader().use(read)
     } finally {
         disconnect()
@@ -101,3 +101,6 @@ object Api {
     /** The payload of a server-sent-events "data:" line, or null for any other line. */
     private fun sseData(line: String) = line.takeIf { it.startsWith("data:") }?.removePrefix("data:")?.trim()
 }
+
+/** A reply outside 200 to 299, with the server's status [code] and the start of its error text. */
+class ServerError(val code: Int, detail: String) : IOException("Server replied $code: $detail")

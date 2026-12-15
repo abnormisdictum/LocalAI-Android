@@ -51,11 +51,11 @@ fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
         ConnectorEditor(config, connector, onDone = { editing = null; remote.reload() })
         return
     }
-    Section("MCP connectors", onBack, remote, button = {
-        ExtendedFloatingActionButton(onClick = { editing = Connector() }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New connector") })
+    Section("Tool connections", onBack, remote, button = {
+        ExtendedFloatingActionButton(onClick = { editing = Connector() }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New connection") })
     }) {
-        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Hub, "No MCP connectors yet. Add one to give chats and agents more tools.")
-        LazyColumn {
+        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Hub, "No tool connections yet. Add an MCP server to give chats and agents more tools.")
+        LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { connector ->
                 Item(
                     connector.name,
@@ -75,11 +75,11 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
     var connector by remember { mutableStateOf(original) }
     var result by remember { mutableStateOf("") }
     val remote = rememberRemote {}
-    Section(original.name.ifBlank { "New connector" }, onDone, remote, actions = {
+    Section(original.name.ifBlank { "New connection" }, onDone, remote, actions = {
         if (original.id.isNotEmpty()) DeleteButton(original.name) { remote.act { Connectors.delete(config, original); onDone() } }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            FormGroup("Connector") {
+            FormGroup("Connection") {
                 Field(connector.name, { connector = connector.copy(name = it) }, "Name", Icons.Outlined.Badge)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf("http" to Icons.Outlined.Language, "stdio" to Icons.Outlined.Terminal).forEachIndexed { index, (kind, icon) ->
@@ -108,7 +108,7 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Outlined.Save, null, Modifier.padding(end = ButtonDefaults.IconSpacing))
-                Text("Save connector")
+                Text("Save connection")
             }
             if (original.id.isNotEmpty()) {
                 OutlinedButton(onClick = { remote.act { result = Connectors.test(config, original) } }, modifier = Modifier.fillMaxWidth()) {

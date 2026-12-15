@@ -14,18 +14,22 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,21 +43,39 @@ import androidx.compose.ui.unit.dp
 import app.localchat.ChatViewModel
 import app.localchat.Thinking
 
-/** Where the server is and how to get through to it (address, API key, proxy headers), and how replies are shown. */
+/**
+ * The app's settings: how to reach the server, the server's own settings, and this phone's choices.
+ * Without a [dock] it is the first-run setup, which opens the chat once saved.
+ */
 @Composable
-fun SettingsScreen(vm: ChatViewModel, onDone: () -> Unit) {
+fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (String) -> Unit) {
+    val dev = LocalDevMode.current
     var url by rememberSaveable { mutableStateOf(vm.config.baseUrl) }
     val key = rememberTextFieldState(vm.config.apiKey)
     val headers = rememberTextFieldState(vm.config.headers)
     var thinkOpen by rememberSaveable { mutableStateOf(vm.thinkTags.open) }
     var thinkClose by rememberSaveable { mutableStateOf(vm.thinkTags.close) }
-    Section("Settings", onBack = onDone.takeIf { vm.config.baseUrl.isNotBlank() }) {
+    val edited = url != vm.config.baseUrl || key.text.toString() != vm.config.apiKey || headers.text.toString() != vm.config.headers ||
+        thinkOpen != vm.thinkTags.open || thinkClose != vm.thinkTags.close
+    Section(if (dock == null) "Welcome" else "Settings", dock = dock, button = {
+        if (edited && url.isNotBlank()) {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    vm.saveThinkTags(thinkOpen, thinkClose)
+                    vm.saveConfig(url, key.text.toString(), headers.text.toString())
+                    if (dock == null) onOpen(Screens.CHAT)
+                },
+                icon = { Icon(Icons.Outlined.Link, null) },
+                text = { Text(if (dock == null) "Connect" else "Save") },
+            )
+        }
+    }) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(20.dp).imePadding(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("The app talks only to the server you enter here. Nothing else is contacted.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FormGroup("Server") {
+            if (dock == null) Text("Enter the address of your LocalAI server to start. The app talks only to this server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Panel("Server connection", Icons.Outlined.Dns, "The app talks only to this server.") {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -64,37 +86,30 @@ fun SettingsScreen(vm: ChatViewModel, onDone: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SecretField(key, "LocalAI API key (optional)", Icons.Outlined.Key, singleLine = true)
+                SecretField(key, "API key (if your server needs one)", Icons.Outlined.Key, singleLine = true)
+                if (dev) {
+                    SecretField(headers, "Proxy headers, one \"Name: value\" per line", Icons.Outlined.Shield, singleLine = false)
+                    Hint("Sent with every request, for a reverse proxy that checks a header (for example CF-Access-Client-Id, or Authorization: Basic …). A header here replaces one of the same name, the API key's included.")
+                }
             }
-            FormGroup("Reverse proxy") {
-                SecretField(headers, "Headers, one \"Name: value\" per line", Icons.Outlined.Shield, singleLine = false)
-                Text(
-                    "Sent with every request, for a proxy that checks a header (for example CF-Access-Client-Id and CF-Access-Client-Secret, or Authorization: Basic …). A header here replaces one of the same name, the API key's included.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (dock != null) {
+                Panel("Server", Icons.Outlined.Tune, "Changes apply to everyone using it.") {
+                    PanelRow("Server settings", "Memory, updates, web access and more.", Icons.Outlined.Tune, onClick = { onOpen(Screens.SERVER_SETTINGS) })
+                    if (dev) PanelRow("Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onClick = { onOpen(Screens.CONNECTORS) })
+                }
+            }
+            Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
+                PanelRow(
+                    "Developer mode",
+                    "Show every server setting, tool connections, proxy headers and error details.",
+                    Icons.Outlined.DeveloperMode,
+                    trailing = { Switch(dev, onCheckedChange = vm::saveDevMode) },
                 )
-            }
-            FormGroup("Thinking tags (this phone only)") {
-                Field(thinkOpen, { thinkOpen = it }, "Start tag, e.g. <think>", Icons.Outlined.Code)
-                Field(thinkClose, { thinkClose = it }, "End tag, e.g. </think>", Icons.Outlined.Code)
-                Text(
-                    "How replies mark the model's thinking, which the app folds away. Leave empty to detect " +
-                        Thinking.known.joinToString { it.open } + " automatically. Used only for display here; never sent to the server.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Button(
-                onClick = {
-                    vm.saveThinkTags(thinkOpen, thinkClose)
-                    vm.saveConfig(url, key.text.toString(), headers.text.toString())
-                    onDone()
-                },
-                enabled = url.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Outlined.Link, null, Modifier.padding(end = ButtonDefaults.IconSpacing))
-                Text("Save")
+                if (dev) {
+                    Field(thinkOpen, { thinkOpen = it }, "Thinking start tag, e.g. <think>", Icons.Outlined.Code)
+                    Field(thinkClose, { thinkClose = it }, "Thinking end tag, e.g. </think>", Icons.Outlined.Code)
+                    Hint("How replies mark the model's thinking, which the app folds away. Leave empty to detect " + Thinking.known.joinToString { it.open } + " automatically. Never sent to the server.")
+                }
             }
         }
     }
