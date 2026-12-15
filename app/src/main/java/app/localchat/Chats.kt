@@ -26,8 +26,8 @@ fun period(updated: String, today: LocalDate): String {
 /** One transcript line: role is user, assistant, reasoning, tool or failure. */
 data class Line(val role: String, val text: String)
 
-/** One live event of a running turn: for tool events, text is the tool's name. */
-data class ChatEvent(val kind: String, val text: String)
+/** One live event of a running turn: for tool events, text is the tool's name; [id] lets a stream resume after it. */
+data class ChatEvent(val kind: String, val text: String, val id: String = "")
 
 /** Adds streamed text to the last line when it has the same role, or starts a new line. */
 fun List<Line>.extend(role: String, text: String): List<Line> =
@@ -58,12 +58,16 @@ object Chats {
 
     suspend fun stop(config: ServerConfig, id: String) = Api.post(config, "/api/chats/$id/stop")
 
-    /** Live events of a chat. [onOpen] runs once the stream is connected, so nothing sent from it is missed. */
-    fun events(config: ServerConfig, id: String, onOpen: suspend () -> Unit): Flow<ChatEvent> =
-        Api.events(config, "/api/chats/$id/events", onOpen).map(::event)
+    /**
+     * Live events of a chat. With [after] (the id of the last event received) the server first replays
+     * what was missed, or sends "resync" when it can't. [onOpen] runs once the stream is connected,
+     * so nothing sent from it is missed.
+     */
+    fun events(config: ServerConfig, id: String, after: String = "", onOpen: suspend () -> Unit): Flow<ChatEvent> =
+        Api.events(config, "/api/chats/$id/events" + after.takeIf(String::isNotEmpty)?.let { "?after=" + Api.segment(it) }.orEmpty(), onOpen).map(::event)
 
-    private fun event(data: String) = JSONObject(data).let { json ->
-        ChatEvent(json.getString("kind"), json.optJSONObject("tool")?.optString("name") ?: json.optString("text"))
+    private fun event(event: ServerEvent) = JSONObject(event.data).let { json ->
+        ChatEvent(json.getString("kind"), json.optJSONObject("tool")?.optString("name") ?: json.optString("text"), event.id)
     }
 
     private fun chat(json: JSONObject) =

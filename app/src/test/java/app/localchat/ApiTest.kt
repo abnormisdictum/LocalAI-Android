@@ -21,6 +21,7 @@ class ApiTest {
 
     /** The headers of the last request (names match case-insensitively). */
     private var lastHeaders = Headers()
+    private var lastQuery: String? = null
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         route("/v1/models") { """{"data":[{"id":"llama-3"},{"id":"qwen"}]}""" }
@@ -32,7 +33,7 @@ class ApiTest {
         route("/api/chats/c1/events") {
             listOf(
                 """data: {"kind":"turn_start"}""",
-                """data: {"kind":"text","text":"Hel"}""",
+                "id: r1.1\ndata: {\"kind\":\"text\",\"text\":\"Hel\"}",
                 ": heartbeat",
                 """data: {"kind":"tool_start","tool":{"name":"search"}}""",
                 """data: {"kind":"turn_end"}""",
@@ -109,7 +110,14 @@ class ApiTest {
         val events = Chats.events(config, "c1") { Chats.send(config, "c1", "hi") }.take(4).toList()
         assertEquals(listOf("turn_start", "text", "tool_start", "turn_end"), events.map { it.kind })
         assertEquals("search", events[2].text)
+        assertEquals(listOf("", "r1.1", "", ""), events.map { it.id }) // an id belongs to its own event only
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
+    }
+
+    @Test fun resumesAfterTheLastEvent() = runBlocking {
+        Chats.events(config, "c1", after = "r1.1") {}.take(1).toList()
+        assertTrue(seen.any { it.startsWith("GET /api/chats/c1/events") })
+        assertEquals("after=r1.1", lastQuery)
     }
 
     @Test fun streamedTextJoinsTheLastLine() =
@@ -198,6 +206,7 @@ class ApiTest {
         val text = if (exchange.requestURI.path == path) body(exchange) else ""
         val code = if (exchange.requestURI.path == path) status else 404
         lastHeaders = exchange.requestHeaders
+        lastQuery = exchange.requestURI.rawQuery
         assertEquals("Bearer secret", exchange.requestHeaders.getFirst("Authorization"))
         exchange.sendResponseHeaders(code, if (text.isEmpty()) -1 else 0)
         exchange.responseBody.use { it.write(text.toByteArray()) }
