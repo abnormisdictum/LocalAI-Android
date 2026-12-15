@@ -1,119 +1,128 @@
 # LocalAI Chat for Android
 
-A small native Android app (Kotlin, Jetpack Compose) that remote-controls your own [LocalAI](https://localai.io) server.
-Everything lives and runs on the server; the phone keeps only the server address, the optional API key and the model picked for new chats.
+**Your own AI, in your pocket.** LocalAI Chat is a native Android app for your [LocalAI](https://localai.io) server. Chat with your models, run agents, manage knowledge and models, and let the assistant browse the web for you. Everything runs on the server you choose.
 
-## What it does
+The app is a remote control: your chats, agents, documents and models all stay on your server. The phone keeps only the server's address, your key and a few display preferences.
 
-| Section | On the server | API |
-| --- | --- | --- |
-| Chat | Conversations with live replies in Markdown, foldable thinking and tool use; chat with a saved agent | `/api/chats` |
-| Agents | List, start blank or from a server template, edit in folding groups (about, model, tools and knowledge, abilities, memory and note saving), delete (keeping or deleting its notes), chat with one | `/api/chats/agents` |
-| Knowledge | Collections (yours and shared with you): create, empty, delete; add, read and delete documents; web pages read on a schedule; try a search with match scores; search-model warnings | `/api/collections` |
-| Tool connections (MCP, developer mode) | Add http or command connections with token, headers or environment (write-only), only-for-agents, on/off, test with each tool's description, remove | `/api/chats/mcp-connectors` |
-| Models | Installed models with their state (in memory, kept loaded, off); load, unload, keep loaded, turn off, delete; read model files again; gallery search and install with progress (administrators) | `/api/models/capabilities`, `/backend/*`, `/models/*` |
-| Server settings | Runtime settings in folding groups with plain names; everyday ones by default, all of them in developer mode (administrators) | `/api/settings` |
-| Chat options | Rename, per-chat settings (extra instructions, creativity, thinking effort; top P, top K and context size in developer mode), switch model, regenerate, clear, compact, delete | `/api/chats/:id` |
-| Browser (per chat, on the phone) | The model opens web pages, reads them, clicks, types and scrolls in a private browser on the phone; you can watch live and step in | `/v1/chat/completions` with tools, `/api/chats/:id/export`, `/api/chats/import` |
-| Your account | Name, password, your API keys (make with an expiry, shown once; revoke) | `/api/auth/*` |
+---
 
-The server's admin and operations pages (nodes, traffic, P2P, users...) stay in LocalAI's own web interface.
-Chats must be turned on in LocalAI (they are by default).
+## Highlights
 
-## Principles
+- 💬 **Chat** with any model on your server, with live replies, clean formatting and foldable thinking
+- 🤖 **Agents** you can create, tune and talk to
+- 📚 **Knowledge** collections the assistant can search, from documents and web pages
+- 🧠 **Models**: load, pin, switch off, install and remove (administrators)
+- 🌐 **In-chat browser**: the assistant opens pages, clicks, types and scrolls, while you watch
+- 🛡️ **Private by design**: the app talks to your server and nothing else (the browser is the one, opt-in exception)
+- 🎨 **Polished Material Design** that adapts to who is signed in, with a Developer mode for the technical extras
 
-- **Keep it simple.** Few libraries: Material 3, Material icons, Activity Compose, ViewModel Compose, the CommonMark parser (with its GitHub tables and strikethrough extensions) for Markdown, and GeckoView for the in-chat browser. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
-- **Small single-job pieces.** `Api` is the only network code; one file per server feature (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`) maps that feature's endpoints; `Settings` saves the address; `ChatViewModel` runs the chat; `ui/` has one file per screen; `browser/` holds the in-chat browser (`Engine`, `Tab`, `BrowserService` and `BrowserActivity` in the browser's process; `BrowserLink` and `BrowserAgent` in the app's).
-- **One server, nothing else.** See *Security* below.
+---
 
-## Install
+## Features
 
-1. Download `LocalAI-Chat-<version>.apk` from the repository's **Releases** page.
-2. On the phone, open the file and allow installing from that source when Android asks.
-3. Open **LocalAI Chat**. The first screen asks for the server.
+### Chat
+- Conversations live on your server, so they are the same on the phone and in LocalAI's web interface.
+- Replies stream in as they are written and are shown as rich text: headings, lists, tables, code blocks, quotes, bold, italics and strikethrough.
+- **Thinking, folded away.** When a model thinks before it answers, the thinking sits in a card you can tap open. Common thinking tags are recognised automatically, and in Developer mode you can set your own. These are kept on the phone only.
+- Tool use shows as small chips in the conversation, so you can see what happened at a glance.
+- Pick the model from the title bar, or switch the model of an open chat without losing its history.
+- **Chat menu:** rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), regenerate the last reply, clear, compact or delete.
+- Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a search.
 
-## Set the server
+### In-chat browser
+When fetching a page isn't enough, the assistant can use a real web browser on your phone, built on Firefox's engine.
 
-- **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080` (no `/v1`; the app adds it).
-- **API key:** only if your LocalAI uses API keys or user accounts (create a key under API keys in the web interface). Leave empty otherwise.
-- **Reverse proxy headers** (turn on **Developer mode** under *This phone* first): if LocalAI sits behind an authenticating proxy, add the headers it checks, one `Name: value` per line (for example `CF-Access-Client-Id: …` and `CF-Access-Client-Secret: …`, or `Authorization: Basic …`). They go with every request and replace a header of the same name, the API key's `Authorization` included. Both secret fields show dots until you tap the eye.
-- Tap **Connect**. Pick a model from the title bar.
+- **You decide, chat by chat.** Tap the globe at the top of a chat and allow it. It stays off everywhere else.
+- **Always visible.** While the browser is on, a bubble above the message box shows what the assistant is doing ("Opening…", "Clicking…", "Scrolling down…").
+- **Watch it live.** Tap the bubble to see the page. Each click, each field it types into and each scrolled area is outlined in green. You can tap and type in the page yourself, for example to sign in.
+- **It can do real work:** open addresses, read the page, click, type and send forms, go back, and scroll (up, down, to the top or bottom, to a given item, or inside panels with their own scroll bar).
+- **Sees the page** as text, and as a picture when your model can see images.
+- **Ad blocking built in:** uBlock Origin and Decentraleyes come with the app.
+- **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone and nothing is shared between chats. Up to three chats can use the browser at the same time.
+- **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list, and the browser is fully unloaded once no chat uses it.
 
-### Getting around
+### Agents
+- Browse your agents, start a new one from scratch or from one of the server's templates, and chat with any of them.
+- Edit everything in tidy, folding groups: about, model, tools and knowledge, abilities, and memory.
+- When you delete an agent, choose whether to keep or delete what it remembered.
 
-A floating dock at the bottom leads to **Chat, Agents, Knowledge, Models and Settings** (on the chat screen it shows on a new chat while the keyboard is down). The side menu holds your chats, grouped by day (Today, Yesterday, …) with a search; hold a chat to delete it.
+### Knowledge
+- Collections of your own, and those shared with you.
+- Add documents from the phone, read and remove them, and add web pages the server re-reads on a schedule.
+- **Try a search** to see what the assistant would find, with match scores.
+- Empty or delete a collection, and get a warning when the server's search model needs attention.
 
-The app asks the server who is signed in (`/api/auth/status`) and what runs there (`/api/features`), and shows only what that user may use: Agents, Knowledge and tool connections need those permissions, and Models and Server settings are for administrators. A server without user accounts, or one too old to answer, shows everything.
+### Models (administrators)
+- See every installed model and its state: in memory, kept loaded, or switched off.
+- Load and unload, keep loaded, switch off, delete, or re-read model files.
+- Search the model gallery and install, with progress as it downloads.
 
-**Developer mode** (Settings > This phone) shows what most people don't need: every server setting with its technical name, tool connections (MCP), proxy headers, thinking tags, and the technical text behind error messages. It is stored on the phone only.
+### Server settings (administrators)
+- The server's settings, grouped into folding sections with plain names.
+- Everyday settings by default, and every setting in Developer mode.
 
-### Replies and thinking
+### Tool connections (Developer mode)
+- Add MCP tool connections (web or command), with tokens, headers or environment values that are write-only once saved.
+- Limit a connection to agents only, switch it on or off, test it to see each tool it offers, or remove it.
 
-Replies are shown as Markdown: headings, lists, code blocks, quotes, tables, bold, italics, strikethrough. Links and images appear as text only; the app never opens or fetches them.
+### Your account
+- Change your name and password.
+- Create API keys with an expiry date (shown once) and revoke them.
 
-Thinking that a model writes inside its reply is folded into a "Thinking" card you can tap open. The app recognises `<think>`, `<thinking>`, `<thought>`, `<reasoning>`, `<reflection>` and `<|begin_of_thought|>` by itself, also when only the closing tag appears. If your model uses other tags, set them under **Settings > This phone** (developer mode): they are stored on the phone only and never sent to the server.
+### Made for everyone
+- **A floating dock** for Chat, Agents, Knowledge, Models and Settings.
+- **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
+- **Plain-language messages.** Problems are explained in everyday words instead of error codes.
+- **Developer mode** (Settings > This phone) shows the technical extras when you want them: every server setting with its real name, tool connections, reverse-proxy headers, custom thinking tags, and the technical detail behind each message. It is kept on the phone only.
 
-### The in-chat browser
+---
 
-When web fetching isn't enough, a chat can use a real browser (Firefox's engine, GeckoView) on the phone. Tap the **globe** at the top of a chat and allow it **for that chat only**; it is off everywhere until you do.
+## Getting started
 
-- While it's on, a bubble stays above the message box. It shows what the assistant is doing ("Clicking…", "Typing…"). Tap it to watch the page live: each click and field it types into is outlined in green, and you can tap and type yourself (for example to sign in). Tap **×** on the bubble to close the browser.
-- It can scroll the whole page up or down or straight to the top or bottom, bring a given element into view, and scroll inner areas that have their own scroll bar (chat panes, side lists). Scrolled areas are outlined, and page scrolls show a short note at the side.
-- The model on your server decides each step; the phone carries it out and sends back the page as text, plus a small picture when the model can see images (its capabilities list vision). A turn stops after 25 steps.
-- Each chat gets its own private browser: its own cookies and sign-ins, nothing kept on disk, nothing shared with other chats. Up to 3 chats can have it open at once; a 4th is asked to close one first.
-- The browser runs in a separate process. Closing it in the last chat that uses it ends that process, so the engine is fully unloaded.
-- Browser turns run on the phone, so they are not on the server while they happen. When you close the browser, the conversation is saved to the server's chat list (the chat is exported, extended and imported as a new chat, and the old copy removed).
-- uBlock Origin and Decentraleyes are built in, both pinned to a checked download at build time. If one can't load, the browser still opens and a note says ad blocking is partly off; with Developer mode on, the note gives the reason (what the app found in its packed files and what the engine said).
-- Phones with 64-bit ARM processors only (nearly all phones from the last years). Passkeys don't work in this browser, because Google Play Services is left out.
+1. Download `LocalAI-Chat-<version>.apk` from this repository's **Releases** page.
+2. Open it on your phone and allow installing from that source when Android asks.
+3. Open **LocalAI Chat** and enter your server:
+   - **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080`.
+   - **API key:** only if your LocalAI uses keys or user accounts. You can create one in LocalAI's web interface.
+4. Tap **Connect** and pick a model from the title bar.
 
-Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.
+**Behind a login proxy?** Turn on Developer mode, then add the headers your proxy expects, one `Name: value` per line, such as `CF-Access-Client-Id: …`. They are sent with every request.
 
-## Security
+Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats need to be on in LocalAI, which they are by default.
 
-- The only permission is `INTERNET`. Nothing but the launcher activity is exported; the library receiver that would be exported is removed from the manifest.
-- Every request URL is built from the saved server address, redirects are never followed, and only `http`/`https` addresses are accepted.
-- The only files read from the phone are the documents you pick to upload to a knowledge collection.
-- Nothing is downloaded at runtime: no web views, remote fonts, images or CDNs, no analytics, no Google Play Services. Icons come from Google's Material icons library compiled into the app, fonts are the system's, and the EmojiCompat font download is removed.
-- `allowBackup` is off and data-extraction rules exclude everything from cloud backup and device-to-device transfer.
-- Only system certificate authorities are trusted for HTTPS. Plain `http` is allowed because LocalAI usually runs on a LAN without TLS; put LocalAI behind HTTPS if your network is not trusted.
-- **The browser is the one exception** to "this server only", because reaching websites is its job. It runs only in chats where you allowed it, in its own process, with private per-chat sessions, strict tracking protection, no Google Safe Browsing lookups, no remote debugging and no saved passwords. It opens only `http`/`https` pages: pop-ups open in the same page, other kinds of links and all downloads are refused, and pages are never given camera, microphone, location or notification access. uBlock Origin keeps its built-in filter lists but may refresh them from the internet while the browser is open.
-- Release builds are minified with R8, not debuggable, and carry no dependency metadata blob.
+**Requirements:** Android 8.0 or newer on a phone with a 64-bit ARM processor, which covers nearly every phone from recent years.
 
-## Build
+---
 
-Needs JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties` with `sdk.dir=`).
+## Privacy and security
+
+- **One server, nothing else.** Every request goes to the address you entered. Redirects are never followed, and only `http` and `https` addresses are accepted.
+- **Nothing is fetched at runtime.** There are no web fonts, remote images, CDNs, analytics or Google Play Services. Everything the app shows is built into it, and links and images in replies are shown as text, never opened.
+- **Minimal permissions.** The app asks only for network access. Only the main screen can be opened by other apps.
+- **No backups of your data.** The app's data is excluded from cloud backup and from device-to-device transfer.
+- **Files:** the app only reads documents you pick yourself, to upload to a knowledge collection.
+- **HTTPS** trusts only the system's certificate authorities. Plain `http` is allowed because LocalAI usually runs on a home network. Use HTTPS if your network isn't trusted.
+- **The browser is the one exception**, because visiting websites is its job, and it is opt-in for each chat. It runs in its own sealed-off process, with private sessions, strict tracking protection, no saved passwords, no remote debugging and no Google Safe Browsing lookups. It opens only web pages. It refuses downloads and links to other apps, and it never gives pages your camera, microphone, location or notifications. uBlock Origin may refresh its filter lists from the internet while the browser is open. Passkeys aren't supported in this browser.
+- **Release builds** are minified and not debuggable.
+
+---
+
+## For developers
+
+Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, and GeckoView for the browser. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
+- `Api` is the only network code.
+- Each server feature has its own file (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`).
+- `ui/` holds one file per screen.
+- `browser/` holds the in-chat browser.
+
+Building needs JDK 21 and the Android SDK.
 
 ```sh
-./gradlew testDebugUnitTest lintRelease   # tests (against a fake LocalAI) + lint
-./gradlew assembleRelease                 # app/build/outputs/apk/release/app-release.apk
+./gradlew testDebugUnitTest lintRelease   # tests (against a fake LocalAI) and lint
+./gradlew assembleRelease                 # builds the app
 ```
 
-## Signing
-
-Without a key, `assembleRelease` signs with your local debug key (fine for trying it, not for updates).
-With a key, create `keystore.properties` next to `settings.gradle.kts` (git-ignored):
-
-```properties
-storeFile=/full/path/to/release.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
-```
-
-### Releases from GitHub Actions
-
-`.github/workflows/android.yml` tests and lints every push and pull request.
-Pushing a tag like `v1.0.0`, or creating a release with a new `v` tag on GitHub, also builds a signed APK and attaches it to that GitHub Release.
-It needs four repository secrets (**Settings > Secrets and variables > Actions**):
-
-| Secret | Value |
-| --- | --- |
-| `KEYSTORE_BASE64` | the keystore file, base64-encoded on one line (`base64 -w0 release.jks`) |
-| `KEYSTORE_PASSWORD` | keystore password |
-| `KEY_ALIAS` | key alias |
-| `KEY_PASSWORD` | key password |
-
-Never commit the keystore or its passwords. Keep an offline copy: every update must be signed with the same key.
+The browser's ad-blocking extensions are downloaded at build time and checked against pinned fingerprints before they are packed into the app. GitHub Actions tests every change and attaches a built app to each release.
 
 ## License
 
