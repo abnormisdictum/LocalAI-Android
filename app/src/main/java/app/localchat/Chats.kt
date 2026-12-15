@@ -66,5 +66,5 @@ object Chats {
     }
 
     private fun chat(json: JSONObject) =
-        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated_at").ifBlank { json.optString("created_at") })
+        Chat(json.getString("id"), json.optString("title"), json.optString("model"), json.optString("updated").ifBlank { json.optString("created") })
 }
