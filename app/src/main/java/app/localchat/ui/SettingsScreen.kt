@@ -32,6 +32,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import app.localchat.Branding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,6 +78,7 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
             Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp).imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ServerBrand(vm.branding, connected = dock != null)
             if (dock == null) Text("Enter the address of your LocalAI server to start. The app talks only to this server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Panel("Server connection", Icons.Outlined.Dns, "The app talks only to this server.") {
                 OutlinedTextField(
@@ -141,4 +146,22 @@ fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleL
 /** Shows every character but line breaks as a dot. */
 private val Dots = OutputTransformation {
     (0 until length).filter { charAt(it) != '\n' }.forEach { replace(it, it + 1, "•") }
+}
+
+/** The server's logo and name, as its LocalAI branding sets them (LocalAI's own before connecting). */
+@Composable
+private fun ServerBrand(branding: Branding, connected: Boolean) = Row(
+    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    BrandLogo(branding, 56.dp)
+    Column {
+        Text(branding.name, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+        Text(
+            branding.tagline.ifBlank { if (connected) "Connected" else "Your own AI, on your own server" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

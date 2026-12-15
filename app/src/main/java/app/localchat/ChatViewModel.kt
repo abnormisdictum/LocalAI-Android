@@ -36,6 +36,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var thinkTags by mutableStateOf(settings.loadThinkTags()); private set
     var devMode by mutableStateOf(settings.loadDevMode()); private set
     var access by mutableStateOf(Access.FULL); private set
+
+    /** The server's name, logo and colours; LocalAI's own until the server says otherwise. */
+    var branding by mutableStateOf(Branding()); private set
     var models by mutableStateOf(emptyList<String>()); private set
     var chats by mutableStateOf(emptyList<Chat>()); private set
     var current by mutableStateOf<Chat?>(null); private set
@@ -75,6 +78,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Reloads what the user may do, the model list and the chat list from the server. */
     fun refresh() {
         if (config.baseUrl.isBlank()) return
+        viewModelScope.launch { runCatching { Brandings.load(config) }.onSuccess { branding = it } }
         attempt {
             access = Access.load(config)
             models = Models.installed(config)

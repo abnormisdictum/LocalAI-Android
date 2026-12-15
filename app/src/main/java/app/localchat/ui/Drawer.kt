@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Forum
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Chat
+import app.localchat.Branding
 import app.localchat.ChatViewModel
 import app.localchat.period
 import java.net.URI
@@ -63,7 +63,7 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit)
         var folded by rememberSaveable { mutableStateOf(emptySet<String>()) }
         val today = LocalDate.now()
         val groups = vm.chats.filter { it.title.contains(filter, ignoreCase = true) }.groupBy { period(it.updated, today) }
-        DrawerHeader(vm.config.baseUrl)
+        DrawerHeader(vm.branding, vm.config.baseUrl)
         FilledTonalButton(onClick = { vm.newChat(); onClose() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp)) {
             Icon(Icons.Outlined.EditNote, null)
             Text("New chat", Modifier.padding(start = 8.dp))
@@ -87,20 +87,18 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit)
         )
     }
 
-/** The app's mark and name, with the server it is connected to. */
+/** The server's logo and name (its LocalAI branding), with its address. */
 @Composable
-private fun DrawerHeader(baseUrl: String) = Row(
+private fun DrawerHeader(branding: Branding, baseUrl: String) = Row(
     Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-        Icon(Icons.Outlined.AutoAwesome, null, Modifier.padding(10.dp).size(22.dp), tint = MaterialTheme.colorScheme.onPrimary)
-    }
+    BrandLogo(branding, 42.dp)
     Column {
-        Text("LocalAI", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+        Text(branding.name, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            runCatching { URI(baseUrl).host }.getOrNull() ?: baseUrl,
+            branding.tagline.ifBlank { runCatching { URI(baseUrl).host }.getOrNull() ?: baseUrl },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

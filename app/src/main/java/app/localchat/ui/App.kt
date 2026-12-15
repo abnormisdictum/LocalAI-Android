@@ -57,7 +57,7 @@ object Screens {
 
 /** Shows Settings until a server is set, then the chat or another place of the dock. */
 @Composable
-fun App(vm: ChatViewModel = viewModel()) = AppTheme {
+fun App(vm: ChatViewModel = viewModel()) = AppTheme(vm.branding.accentLight, vm.branding.accentDark) {
     CompositionLocalProvider(LocalDevMode provides vm.devMode, LocalAccess provides vm.access) {
         val connected = vm.config.baseUrl.isNotBlank()
         var screen by rememberSaveable { mutableStateOf(if (connected) Screens.CHAT else Screens.SETTINGS) }

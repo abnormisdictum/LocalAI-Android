@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Language
@@ -46,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.localchat.Branding
 import app.localchat.ChatViewModel
 import app.localchat.Line
 import kotlinx.coroutines.launch
@@ -93,7 +93,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
                 }
             },
         ) { padding ->
-            if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding), browser = vm.current?.id in vm.browserChats) else Messages(vm, padding)
+            if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding), browser = vm.current?.id in vm.browserChats, branding = vm.branding) else Messages(vm, padding)
         }
     }
 }
@@ -141,9 +141,13 @@ private fun actionsFor(vm: ChatViewModel, shown: List<Line>, index: Int, onEdit:
 }
 
 @Composable
-private fun Greeting(agent: String?, modifier: Modifier, browser: Boolean = false) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun Greeting(agent: String?, modifier: Modifier, browser: Boolean = false, branding: Branding = Branding()) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(if (browser) Icons.Outlined.Language else if (agent != null) Icons.Outlined.SmartToy else Icons.Outlined.AutoAwesome, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        when {
+            browser -> Icon(Icons.Outlined.Language, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            agent != null -> Icon(Icons.Outlined.SmartToy, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            else -> BrandLogo(branding, 64.dp)
+        }
         Text(
             if (browser) "What should I do on the web?" else agent?.let { "What should $it do?" } ?: "How can I help you today?",
             style = MaterialTheme.typography.headlineMedium,
