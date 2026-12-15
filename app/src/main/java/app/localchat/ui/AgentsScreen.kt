@@ -15,7 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.Button
@@ -42,22 +42,22 @@ import app.localchat.ServerConfig
 
 /** The saved agents: list them, edit one, or start a chat with one. */
 @Composable
-fun AgentsScreen(config: ServerConfig, onBack: () -> Unit, onChat: (Agent) -> Unit) {
+fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
     val remote = rememberRemote { Agents.list(config) }
     var editing by remember { mutableStateOf<Agent?>(null) }
     editing?.let { agent ->
         AgentEditor(config, agent, onDone = { editing = null; remote.reload() })
         return
     }
-    Section("Agents", onBack, remote, button = {
+    Section("Agents", remote = remote, dock = dock, button = {
         ExtendedFloatingActionButton(
             onClick = { editing = Agent(model = config.model) },
             icon = { Icon(Icons.Outlined.Add, null) },
             text = { Text("New agent") },
         )
     }) {
-        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "No agents yet. Make one with New agent.")
-        LazyColumn {
+        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "Agents are assistants with their own instructions, tools and knowledge. Make one with New agent.")
+        LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { agent ->
                 Item(agent.name, Icons.Outlined.SmartToy, agent.description.ifBlank { agent.model }, onClick = { editing = agent }, trailing = {
                     FilledTonalIconButton(onClick = { onChat(agent) }) { Icon(Icons.AutoMirrored.Outlined.Chat, "Chat with ${agent.name}") }
@@ -83,10 +83,11 @@ private fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Uni
                 Field(agent.name, { agent = agent.copy(name = it) }, "Name", Icons.Outlined.Badge)
                 Field(agent.description, { agent = agent.copy(description = it) }, "Description", Icons.Outlined.Description)
                 Field(agent.instructions, { agent = agent.copy(instructions = it) }, "Instructions", Icons.AutoMirrored.Outlined.Notes, lines = 5)
+                Hint("Tell the agent who it is and how to work, in plain words.")
             }
             FormGroup("Model") { ModelPicker(agent.model, models) { agent = agent.copy(model = it) } }
             FormGroup("Tools and knowledge") {
-                MultiPick("MCP connectors", Icons.Outlined.Hub, servers, agent.mcpServers) { agent = agent.copy(mcpServers = it) }
+                if (LocalDevMode.current || servers.isNotEmpty()) MultiPick("Tools", Icons.Outlined.Extension, servers, agent.mcpServers) { agent = agent.copy(mcpServers = it) }
                 MultiPick("Knowledge", Icons.AutoMirrored.Outlined.MenuBook, collections, agent.collections) { agent = agent.copy(collections = it) }
             }
             Button(

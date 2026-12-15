@@ -29,6 +29,11 @@ class Settings(context: Context) {
         putString(KEY_THINK_CLOSE, tags.close)
     }
 
+    /** Developer mode shows technical settings and error details; it is a choice of this phone only. */
+    fun loadDevMode() = prefs.getBoolean(KEY_DEV_MODE, false)
+
+    fun saveDevMode(on: Boolean) = prefs.edit { putBoolean(KEY_DEV_MODE, on) }
+
     private companion object {
         const val KEY_URL = "base_url"
         const val KEY_API_KEY = "api_key"
@@ -36,5 +41,6 @@ class Settings(context: Context) {
         const val KEY_HEADERS = "headers"
         const val KEY_THINK_OPEN = "think_open"
         const val KEY_THINK_CLOSE = "think_close"
+        const val KEY_DEV_MODE = "developer_mode"
     }
 }

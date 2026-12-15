@@ -1,0 +1,28 @@
+package app.localchat
+
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+/** Turns failures into sentences anyone can act on; the technical text is added only when asked for. */
+object Errors {
+
+    fun describe(error: Throwable, detail: Boolean): String =
+        listOfNotNull(plain(error), error.message?.takeIf { detail && it != plain(error) }).joinToString("\n")
+
+    fun plain(error: Throwable): String = when (error) {
+        is UnknownHostException -> "Can't find the server. Check its address in Settings."
+        is SocketTimeoutException -> "The server took too long to answer. Please try again."
+        is ConnectException, is NoRouteToHostException -> "Can't reach the server. Check that it is running and that this phone is online."
+        is SSLException -> "Couldn't connect securely to the server."
+        is ServerError -> when (error.code) {
+            401, 403 -> "The server didn't accept this app. Check the API key in Settings."
+            404 -> "This server doesn't offer that feature. It may need a newer version of LocalAI."
+            in 500..599 -> "The server ran into a problem. Please try again."
+            else -> "The server couldn't do that (error ${error.code})."
+        }
+        else -> error.message ?: "Something went wrong."
+    }
+}

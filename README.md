@@ -10,9 +10,9 @@ Everything lives and runs on the server; the phone keeps only the server address
 | Chat | Conversations with live replies in Markdown, foldable thinking and tool use; chat with a saved agent | `/api/chats` |
 | Agents | List, create, edit (instructions, model, MCP connectors, knowledge), delete | `/api/chats/agents` |
 | Knowledge | Collections: create, upload documents, search, delete | `/api/collections` |
-| MCP connectors | Add http or command connectors, edit, enable/disable, test, remove | `/api/chats/mcp-connectors` |
+| Tool connections (MCP, developer mode) | Add http or command connectors, edit, enable/disable, test, remove | `/api/chats/mcp-connectors` |
 | Models | Installed models, gallery search, install with progress, delete | `/v1/models`, `/models/*` |
-| Server settings | Runtime settings as switches and fields (administrators) | `/api/settings` |
+| Server settings | Runtime settings in folding groups with plain names; everyday ones by default, all of them in developer mode (administrators) | `/api/settings` |
 
 The server's admin and operations pages (nodes, traffic, P2P, users...) stay in LocalAI's own web interface.
 Chats must be turned on in LocalAI (they are by default).
@@ -33,14 +33,20 @@ Chats must be turned on in LocalAI (they are by default).
 
 - **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080` (no `/v1`; the app adds it).
 - **API key:** only if your LocalAI uses API keys or user accounts (create a key under API keys in the web interface). Leave empty otherwise.
-- **Reverse proxy headers:** if LocalAI sits behind an authenticating proxy, add the headers it checks, one `Name: value` per line (for example `CF-Access-Client-Id: …` and `CF-Access-Client-Secret: …`, or `Authorization: Basic …`). They go with every request and replace a header of the same name, the API key's `Authorization` included. Both secret fields show dots until you tap the eye.
-- Tap **Save**. Pick a model from the title bar. The side menu has the server sections; **Settings** changes the server later.
+- **Reverse proxy headers** (turn on **Developer mode** under *This phone* first): if LocalAI sits behind an authenticating proxy, add the headers it checks, one `Name: value` per line (for example `CF-Access-Client-Id: …` and `CF-Access-Client-Secret: …`, or `Authorization: Basic …`). They go with every request and replace a header of the same name, the API key's `Authorization` included. Both secret fields show dots until you tap the eye.
+- Tap **Connect**. Pick a model from the title bar.
+
+### Getting around
+
+A floating dock at the bottom leads to **Chat, Agents, Knowledge, Models and Settings** (on the chat screen it shows on a new chat while the keyboard is down). The side menu holds your recent chats.
+
+**Developer mode** (Settings > This phone) shows what most people don't need: every server setting with its technical name, tool connections (MCP), proxy headers, thinking tags, and the technical text behind error messages. It is stored on the phone only.
 
 ### Replies and thinking
 
 Replies are shown as Markdown: headings, lists, code blocks, quotes, tables, bold, italics, strikethrough. Links and images appear as text only; the app never opens or fetches them.
 
-Thinking that a model writes inside its reply is folded into a "Thinking" card you can tap open. The app recognises `<think>`, `<thinking>`, `<thought>`, `<reasoning>`, `<reflection>` and `<|begin_of_thought|>` by itself, also when only the closing tag appears. If your model uses other tags, set them under **Settings > Thinking tags**: they are stored on the phone only and never sent to the server.
+Thinking that a model writes inside its reply is folded into a "Thinking" card you can tap open. The app recognises `<think>`, `<thinking>`, `<thought>`, `<reasoning>`, `<reflection>` and `<|begin_of_thought|>` by itself, also when only the closing tag appears. If your model uses other tags, set them under **Settings > This phone** (developer mode): they are stored on the phone only and never sent to the server.
 
 Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.
 

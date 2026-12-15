@@ -22,7 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.ChatViewModel
 
-/** Side panel: a new chat, the server's sections, recent chats, and the connection. */
+/** Side panel: a new chat, the other places of the app, recent chats, and Settings. */
 @Composable
 fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit) =
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -42,13 +42,13 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit)
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 )
             }
-            header("Server")
-            items(Screens.sections) { section ->
+            header("Your server")
+            items(Screens.dock.filter { it.screen != Screens.CHAT && it.screen != Screens.SETTINGS }) { place ->
                 NavigationDrawerItem(
-                    label = { Text(section.title) },
-                    icon = { Icon(section.icon, null) },
+                    label = { Text(place.label) },
+                    icon = { Icon(place.icon, null) },
                     selected = false,
-                    onClick = { onClose(); onOpen(section.title) },
+                    onClick = { onClose(); onOpen(place.screen) },
                 )
             }
             header("Recents")
@@ -67,7 +67,7 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit)
             label = { Text("Settings") },
             icon = { Icon(Icons.Outlined.Settings, null) },
             selected = false,
-            onClick = { onClose(); onOpen(Screens.CONNECTION) },
+            onClick = { onClose(); onOpen(Screens.SETTINGS) },
             modifier = Modifier.padding(12.dp),
         )
     }

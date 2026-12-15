@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,7 +42,7 @@ import app.localchat.ServerConfig
 
 /** The knowledge base: collections of documents that chats and agents search. */
 @Composable
-fun KnowledgeScreen(config: ServerConfig, onBack: () -> Unit) {
+fun KnowledgeScreen(config: ServerConfig, dock: @Composable () -> Unit) {
     val remote = rememberRemote { Knowledge.collections(config) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
@@ -51,11 +50,11 @@ fun KnowledgeScreen(config: ServerConfig, onBack: () -> Unit) {
         Collection(config, name, onBack = { open = null; remote.reload() })
         return
     }
-    Section("Knowledge", onBack, remote, button = {
+    Section("Knowledge", remote = remote, dock = dock, button = {
         ExtendedFloatingActionButton(onClick = { naming = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New collection") })
     }) {
-        if (remote.data?.isEmpty() == true) EmptyState(Icons.AutoMirrored.Outlined.MenuBook, "No collections yet. Make one, then upload documents to it.")
-        LazyColumn {
+        if (remote.data?.isEmpty() == true) EmptyState(Icons.AutoMirrored.Outlined.MenuBook, "Collections hold documents that chats and agents can search. Make one, then upload files to it.")
+        LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty()) { name ->
                 Item(name, Icons.Outlined.FolderOpen, onClick = { open = name }, trailing = { DeleteButton(name) { remote.act { Knowledge.delete(config, name) } } })
             }
@@ -92,14 +91,14 @@ private fun Collection(config: ServerConfig, name: String, onBack: () -> Unit) {
             keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) search() }),
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(hits) { hit ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 ) { Text(hit, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
             }
-            item { Text("Documents", Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
+            item { Text("Documents", Modifier.padding(horizontal = 4.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
             items(remote.data.orEmpty()) { entry ->
                 Item(entry, Icons.Outlined.Description, trailing = { DeleteButton(entry) { remote.act { Knowledge.deleteEntry(config, name, entry) } } })
             }

@@ -2,54 +2,62 @@ package app.localchat.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.localchat.ChatViewModel
 
-/** One server section of the drawer: its title (also its screen name) and icon. */
-class SectionEntry(val title: String, val icon: ImageVector)
+/** Whether developer mode is on: screens show technical settings and details only then. */
+val LocalDevMode = compositionLocalOf { false }
 
-/** The screens of the app. */
+/** The screens of the app; the [dock] holds the main places. */
 object Screens {
     const val CHAT = "chat"
-    const val CONNECTION = "connection"
-    const val MODELS = "Models"
-    const val AGENTS = "Agents"
-    const val KNOWLEDGE = "Knowledge"
-    const val CONNECTORS = "MCP connectors"
-    const val SETTINGS = "Server settings"
-    val sections = listOf(
-        SectionEntry(AGENTS, Icons.Outlined.SmartToy),
-        SectionEntry(KNOWLEDGE, Icons.AutoMirrored.Outlined.MenuBook),
-        SectionEntry(CONNECTORS, Icons.Outlined.Hub),
-        SectionEntry(MODELS, Icons.Outlined.Memory),
-        SectionEntry(SETTINGS, Icons.Outlined.Tune),
+    const val AGENTS = "agents"
+    const val KNOWLEDGE = "knowledge"
+    const val MODELS = "models"
+    const val SETTINGS = "settings"
+    const val SERVER_SETTINGS = "server_settings"
+    const val CONNECTORS = "connectors"
+    val dock = listOf(
+        Destination(CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
+        Destination(AGENTS, "Agents", Icons.Outlined.SmartToy),
+        Destination(KNOWLEDGE, "Knowledge", Icons.AutoMirrored.Outlined.MenuBook),
+        Destination(MODELS, "Models", Icons.Outlined.Memory),
+        Destination(SETTINGS, "Settings", Icons.Outlined.Settings),
     )
+
+    /** Where Back leads: from a settings page to Settings, from anywhere else to the chat. */
+    fun parent(screen: String) = if (screen == SERVER_SETTINGS || screen == CONNECTORS) SETTINGS else CHAT
 }
 
-/** Shows the connection screen until a server is set, then the chat or one server section. */
+/** Shows Settings until a server is set, then the chat or another place of the dock. */
 @Composable
 fun App(vm: ChatViewModel = viewModel()) = AppTheme {
-    var screen by rememberSaveable { mutableStateOf(if (vm.config.baseUrl.isBlank()) Screens.CONNECTION else Screens.CHAT) }
-    val back = { screen = Screens.CHAT; vm.refresh() }
-    BackHandler(enabled = screen != Screens.CHAT && vm.config.baseUrl.isNotBlank()) { back() }
-    when (screen) {
-        Screens.CONNECTION -> SettingsScreen(vm, onDone = back)
-        Screens.MODELS -> ModelsScreen(vm.config, back)
-        Screens.AGENTS -> AgentsScreen(vm.config, back, onChat = { vm.newChat(it); screen = Screens.CHAT })
-        Screens.KNOWLEDGE -> KnowledgeScreen(vm.config, back)
-        Screens.CONNECTORS -> ConnectorsScreen(vm.config, back)
-        Screens.SETTINGS -> ServerSettingsScreen(vm.config, back)
-        else -> ChatScreen(vm, onOpen = { screen = it })
+    CompositionLocalProvider(LocalDevMode provides vm.devMode) {
+        val connected = vm.config.baseUrl.isNotBlank()
+        var screen by rememberSaveable { mutableStateOf(if (connected) Screens.CHAT else Screens.SETTINGS) }
+        val go = { next: String -> screen = next; if (next == Screens.CHAT) vm.refresh() }
+        val dock: @Composable () -> Unit = { Dock(screen, go) }
+        BackHandler(enabled = connected && screen != Screens.CHAT) { go(Screens.parent(screen)) }
+        when (screen) {
+            Screens.AGENTS -> AgentsScreen(vm.config, dock, onChat = { vm.newChat(it); go(Screens.CHAT) })
+            Screens.KNOWLEDGE -> KnowledgeScreen(vm.config, dock)
+            Screens.MODELS -> ModelsScreen(vm.config, dock)
+            Screens.SETTINGS -> SettingsScreen(vm, dock.takeIf { connected }, go)
+            Screens.SERVER_SETTINGS -> ServerSettingsScreen(vm.config, onBack = { go(Screens.SETTINGS) })
+            Screens.CONNECTORS -> ConnectorsScreen(vm.config, onBack = { go(Screens.SETTINGS) })
+            else -> ChatScreen(vm, dock, go)
+        }
     }
 }
