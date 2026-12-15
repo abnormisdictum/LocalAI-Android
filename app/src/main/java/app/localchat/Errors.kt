@@ -2,6 +2,7 @@ package app.localchat
 
 import java.net.ConnectException
 import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
@@ -17,6 +18,8 @@ object Errors {
         is SocketTimeoutException -> "The server took too long to answer. Please try again."
         is ConnectException, is NoRouteToHostException -> "Can't reach the server. Check that it is running and that this phone is online."
         is SSLException -> "Couldn't connect securely to the server."
+        // After ConnectException, which is one too: here the connection was made, then dropped.
+        is SocketException -> "The connection to the server dropped. Check your connection and try again."
         is ServerError -> when {
             error.code == 400 && "context" in error.message.orEmpty() ->
                 "This conversation got too long for the model. Start a new chat, or pick a model with a larger context size."

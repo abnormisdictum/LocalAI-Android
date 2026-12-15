@@ -53,4 +53,9 @@ class FriendlyTest {
         "This conversation got too long for the model. Start a new chat, or pick a model with a larger context size.",
         Errors.plain(ServerError(400, "request (9739 tokens) exceeds the available context size (8192 tokens), try increasing it")),
     )
+
+    @Test fun droppedConnectionsReadPlainly() = assertEquals(
+        "The connection to the server dropped. Check your connection and try again.",
+        Errors.plain(java.net.SocketException("Software caused connection abort")),
+    )
 }

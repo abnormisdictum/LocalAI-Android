@@ -10,10 +10,13 @@ import app.localchat.browser.BrowserAgent
 import app.localchat.browser.BrowserLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.time.Instant
+
+/** How many times in a row the live stream may drop before the app gives up and says so. */
+private const val MAX_RECONNECTS = 5
 
 /** A chat whose browser is open: what the model has seen so far, and lines not yet saved to the server. */
 private class Browsing(val messages: JSONArray, val vision: Boolean, var unsaved: List<Line> = emptyList())
@@ -209,13 +212,43 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Listens to a chat's live events; [onOpen] runs once listening, so its reply is never missed. */
+    /**
+     * The live stream stays open between turns, so a proxy's idle cut-off, the phone sleeping or a
+     * Wi-Fi switch drops it now and then ("Software caused connection abort"). That is not the
+     * person's problem: reconnect quietly, catch up on anything missed, and speak up only when the
+     * server keeps refusing or a reply is waiting and the connection can't come back.
+     */
     private fun follow(chat: Chat, onOpen: suspend () -> Unit) {
         watch?.cancel()
         watch = viewModelScope.launch {
-            Chats.events(config, chat.id, onOpen)
-                .catch { error = describe(it); busy = false }
-                .collect(::apply)
+            var opened = false
+            var failures = 0
+            while (true) {
+                val dropped = runCatching {
+                    Chats.events(config, chat.id) {
+                        failures = 0
+                        if (opened) catchUp(chat) else {
+                            opened = true
+                            // Sent once only, even if the stream reconnects later.
+                            runCatching { onOpen() }.onFailure { error = describe(it); busy = false }
+                        }
+                    }.collect(::apply)
+                }.exceptionOrNull()
+                if (dropped is CancellationException) throw dropped
+                if (dropped is ServerError || ++failures > MAX_RECONNECTS) {
+                    if (dropped != null && (busy || dropped is ServerError)) error = describe(dropped)
+                    busy = false
+                    return@launch
+                }
+                delay(1_000L * failures)
+            }
         }
+    }
+
+    /** After a reconnect: the transcript as the server has it, in case events were missed meanwhile. */
+    private suspend fun catchUp(chat: Chat) {
+        lines = Chats.lines(config, chat.id)
+        if (busy && lines.lastOrNull()?.role != "user") busy = false
     }
 
     private fun apply(event: ChatEvent) {
