@@ -71,7 +71,7 @@ keyPassword=...
 ### Releases from GitHub Actions
 
 `.github/workflows/android.yml` tests and lints every push and pull request.
-Pushing a tag like `v1.0.0` also builds a signed APK and publishes it as a GitHub Release.
+Pushing a tag like `v1.0.0`, or creating a release with a new `v` tag on GitHub, also builds a signed APK and attaches it to that GitHub Release.
 It needs four repository secrets (**Settings > Secrets and variables > Actions**):
 
 | Secret | Value |
