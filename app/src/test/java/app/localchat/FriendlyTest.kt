@@ -25,6 +25,13 @@ class FriendlyTest {
     }
 
     @Test
+    fun chatsAreGroupedByWhenTheyChanged() {
+        val today = java.time.LocalDate.now()
+        val at = { days: Long -> today.minusDays(days).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString() }
+        assertEquals(listOf("Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older", "Recent"), listOf(at(0), at(1), at(5), at(20), at(90), "").map { period(it, today) })
+    }
+
+    @Test
     fun settingsAreGroupedAndNamed() {
         val settings = listOf(Setting("debug", true), Setting("chats_web_search", true), Setting("threads", 4), Setting("new_thing", "x"))
         assertEquals(listOf("Chats"), SettingsCatalog.arrange(settings, all = false).map { it.first.title })

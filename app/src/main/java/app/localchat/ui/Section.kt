@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -194,17 +195,39 @@ fun EmptyState(icon: ImageVector, text: String) = Box(Modifier.fillMaxSize().pad
 fun DeleteButton(what: String, onConfirm: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
     IconButton(onClick = { asking = true }) { Icon(Icons.Outlined.Delete, "Delete $what") }
-    if (asking) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            icon = { Icon(Icons.Outlined.Delete, null) },
-            title = { Text("Delete $what?") },
-            text = { Text("This removes it from the server.") },
-            confirmButton = { TextButton(onClick = { asking = false; onConfirm() }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
-        )
-    }
+    if (asking) Confirm("Delete $what?", "This removes it from the server.", "Delete", onConfirm = { asking = false; onConfirm() }, onDismiss = { asking = false })
 }
+
+/** Asks before a change that can't be undone. */
+@Composable
+fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(Icons.Outlined.ErrorOutline, null) },
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = { TextButton(onClick = onConfirm) { Text(action) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+)
+
+/** A search field that narrows a list as you type. */
+@Composable
+fun FilterField(value: String, onChange: (String) -> Unit, label: String) = OutlinedTextField(
+    value, onChange,
+    placeholder = { Text(label) },
+    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+    singleLine = true,
+    shape = CircleShape,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+)
+
+/** A small heading inside a list. */
+@Composable
+fun ListHeader(text: String) = Text(
+    text,
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
+)
 
 /** A dialog asking for one line of text, such as a new name. */
 @Composable

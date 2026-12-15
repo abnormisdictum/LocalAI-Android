@@ -9,7 +9,7 @@ Everything lives and runs on the server; the phone keeps only the server address
 | --- | --- | --- |
 | Chat | Conversations with live replies in Markdown, foldable thinking and tool use; chat with a saved agent | `/api/chats` |
 | Agents | List, create, edit (instructions, model, MCP connectors, knowledge), delete | `/api/chats/agents` |
-| Knowledge | Collections: create, upload documents, search, delete | `/api/collections` |
+| Knowledge | Collections (yours and shared with you): create, empty, delete; add, read and delete documents; web pages read on a schedule; try a search with match scores; search-model warnings | `/api/collections` |
 | Tool connections (MCP, developer mode) | Add http or command connectors, edit, enable/disable, test, remove | `/api/chats/mcp-connectors` |
 | Models | Installed models, gallery search, install with progress, delete | `/v1/models`, `/models/*` |
 | Server settings | Runtime settings in folding groups with plain names; everyday ones by default, all of them in developer mode (administrators) | `/api/settings` |
@@ -38,7 +38,7 @@ Chats must be turned on in LocalAI (they are by default).
 
 ### Getting around
 
-A floating dock at the bottom leads to **Chat, Agents, Knowledge, Models and Settings** (on the chat screen it shows on a new chat while the keyboard is down). The side menu holds your recent chats.
+A floating dock at the bottom leads to **Chat, Agents, Knowledge, Models and Settings** (on the chat screen it shows on a new chat while the keyboard is down). The side menu holds your chats, grouped by day (Today, Yesterday, …) with a search; hold a chat to delete it.
 
 The app asks the server who is signed in (`/api/auth/status`) and what runs there (`/api/features`), and shows only what that user may use: Agents, Knowledge and tool connections need those permissions, and Models and Server settings are for administrators. A server without user accounts, or one too old to answer, shows everything.
 
