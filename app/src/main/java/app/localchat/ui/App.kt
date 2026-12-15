@@ -15,10 +15,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.localchat.Access
 import app.localchat.ChatViewModel
 
 /** Whether developer mode is on: screens show technical settings and details only then. */
 val LocalDevMode = compositionLocalOf { false }
+
+/** What the signed-in user may do on the server; screens show only that. */
+val LocalAccess = compositionLocalOf { Access.FULL }
+
+/** Whether the user may use [screen]: chat and Settings are always there, model management and server settings are for administrators. */
+fun Access.shows(screen: String) = when (screen) {
+    Screens.AGENTS -> can("agents")
+    Screens.KNOWLEDGE -> can("collections")
+    Screens.CONNECTORS -> can("connectors")
+    Screens.MODELS, Screens.SERVER_SETTINGS -> admin
+    else -> true
+}
 
 /** The screens of the app; the [dock] holds the main places. */
 object Screens {
@@ -44,9 +57,10 @@ object Screens {
 /** Shows Settings until a server is set, then the chat or another place of the dock. */
 @Composable
 fun App(vm: ChatViewModel = viewModel()) = AppTheme {
-    CompositionLocalProvider(LocalDevMode provides vm.devMode) {
+    CompositionLocalProvider(LocalDevMode provides vm.devMode, LocalAccess provides vm.access) {
         val connected = vm.config.baseUrl.isNotBlank()
         var screen by rememberSaveable { mutableStateOf(if (connected) Screens.CHAT else Screens.SETTINGS) }
+        if (!vm.access.shows(screen)) screen = Screens.CHAT
         val go = { next: String -> screen = next; if (next == Screens.CHAT) vm.refresh() }
         val dock: @Composable () -> Unit = { Dock(screen, go) }
         BackHandler(enabled = connected && screen != Screens.CHAT) { go(Screens.parent(screen)) }

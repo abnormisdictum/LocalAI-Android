@@ -42,8 +42,8 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit)
                     colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 )
             }
-            header("Your server")
-            items(Screens.dock.filter { it.screen != Screens.CHAT && it.screen != Screens.SETTINGS }) { place ->
+            if (Screens.dock.any { it.screen in listOf(Screens.AGENTS, Screens.KNOWLEDGE, Screens.MODELS) && vm.access.shows(it.screen) }) header("Your server")
+            items(Screens.dock.filter { it.screen != Screens.CHAT && it.screen != Screens.SETTINGS && vm.access.shows(it.screen) }) { place ->
                 NavigationDrawerItem(
                     label = { Text(place.label) },
                     icon = { Icon(place.icon, null) },

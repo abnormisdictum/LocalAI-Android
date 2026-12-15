@@ -37,7 +37,7 @@ fun Dock(current: String, onGo: (String) -> Unit) = Box(Modifier.fillMaxWidth().
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
     ) {
         Row(Modifier.padding(6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Screens.dock.forEach { place -> DockItem(place, place.screen == current, Modifier.weight(1f)) { onGo(place.screen) } }
+            Screens.dock.filter { LocalAccess.current.shows(it.screen) }.forEach { place -> DockItem(place, place.screen == current, Modifier.weight(1f)) { onGo(place.screen) } }
         }
     }
 }
