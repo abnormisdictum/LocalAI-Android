@@ -64,7 +64,7 @@ fun ChatMenu(vm: ChatViewModel) {
             }
             item("Rename", Icons.Outlined.DriveFileRenameOutline, !vm.busy) { dialog = "rename" }
             item("Chat settings", Icons.Outlined.Tune, true) { dialog = "settings" }
-            item("Regenerate last reply", Icons.Outlined.Refresh, !vm.busy && vm.lines.isNotEmpty()) { vm.command(ChatEdits::regenerate) }
+            item("Regenerate last reply", Icons.Outlined.Refresh, !vm.busy && vm.lines.isNotEmpty()) { vm.regenerate() }
             if (dev) item("Compact conversation", Icons.Outlined.Compress, !vm.busy) { vm.command(ChatEdits::compact) }
             HorizontalDivider()
             item("Clear conversation", Icons.Outlined.CleaningServices, !vm.busy) { dialog = "clear" }

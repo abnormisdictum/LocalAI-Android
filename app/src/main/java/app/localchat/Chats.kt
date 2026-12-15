@@ -23,8 +23,8 @@ fun period(updated: String, today: LocalDate): String {
     }
 }
 
-/** One transcript line: role is user, assistant, reasoning, tool or failure. */
-data class Line(val role: String, val text: String)
+/** One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the server (0 while still streaming or not saved). */
+data class Line(val role: String, val text: String, val seq: Long = 0)
 
 /** One live event of a running turn: for tool events, text is the tool's name; [id] lets a stream resume after it. */
 data class ChatEvent(val kind: String, val text: String, val id: String = "")
@@ -51,7 +51,7 @@ object Chats {
     suspend fun lines(config: ServerConfig, id: String) =
         Json.objects(JSONObject(Api.get(config, "/api/chats/$id/messages?limit=1000")).getJSONArray("messages"))
             .filter { it.getString("role") in shownRoles }
-            .map { Line(it.getString("role"), it.optString("text")) }
+            .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq")) }
 
     suspend fun send(config: ServerConfig, id: String, text: String) =
         Api.post(config, "/api/chats/$id/messages", JSONObject().put("text", text).toString())
@@ -117,6 +117,15 @@ object ChatEdits {
                 .put("context_size", settings.contextSize.takeIf { it > 0 }),
         ).toString(),
     )
+
+    /** Replaces the text of one of your messages, drops everything after it, and runs the chat again from it. */
+    suspend fun edit(config: ServerConfig, id: String, seq: Long, text: String) =
+        Api.post(config, path(id, "/messages/$seq/edit"), JSONObject().put("text", text).toString())
+
+    /** Copies the chat up to and including line [seq] into a new chat; the original stays as it is. */
+    suspend fun fork(config: ServerConfig, id: String, seq: Long): Chat = JSONObject(Api.post(config, path(id, "/fork"), JSONObject().put("from_seq", seq).toString())).let {
+        Chat(it.getString("id"), it.optString("title"), it.optString("model"), it.optString("updated"))
+    }
 
     /** Asks for the last reply again. */
     suspend fun regenerate(config: ServerConfig, id: String) = Api.post(config, path(id, "/regenerate"))

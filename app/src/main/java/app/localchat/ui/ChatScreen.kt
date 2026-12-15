@@ -15,11 +15,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
@@ -36,6 +37,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +101,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
 @Composable
 private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
     val list = rememberLazyListState()
+    var editing by remember { mutableStateOf<Line?>(null) }
     val shown = if (vm.busy && vm.lines.last().role == "user") vm.lines + Line("assistant", "…") else vm.lines
     // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
     LaunchedEffect(shown.size, shown.last().text.length, padding.calculateBottomPadding()) {
@@ -106,8 +112,32 @@ private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        items(shown) { MessageItem(it, vm.thinkTags) }
+        itemsIndexed(shown) { index, line -> MessageItem(line, vm.thinkTags, actionsFor(vm, shown, index) { editing = it }) }
     }
+    editing?.let { line ->
+        AskText(
+            "Edit message", "Message", Icons.Outlined.Edit, initial = line.text, action = "Send", lines = 4,
+            onDismiss = { editing = null }, onDone = { editing = null; vm.edit(line, it) },
+        )
+    }
+}
+
+/**
+ * What one line offers. Everyone can copy; editing, writing again and forking need the line to be saved
+ * on the server and no reply running. Browser chats keep their new lines on the phone until the browser
+ * closes, so they offer copy only.
+ */
+private fun actionsFor(vm: ChatViewModel, shown: List<Line>, index: Int, onEdit: (Line) -> Unit): MessageActions? {
+    val line = shown[index]
+    if (line.role != "user" && line.role != "assistant") return null
+    if (vm.busy && index == shown.lastIndex) return null // still being written
+    val onServer = !vm.busy && line.seq > 0 && vm.current?.id !in vm.browserChats
+    val lastReply = line.role == "assistant" && shown.drop(index + 1).none { it.role == "user" || it.role == "assistant" }
+    return MessageActions(
+        edit = { onEdit(line) }.takeIf { onServer && line.role == "user" },
+        regenerate = { vm.regenerate(); Unit }.takeIf { onServer && lastReply },
+        fork = { vm.fork(line); Unit }.takeIf { onServer },
+    )
 }
 
 @Composable

@@ -25,6 +25,13 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - Replies stream in as they are written and are shown as rich text: headings, lists, tables, code blocks, quotes, bold, italics and strikethrough.
 - **Thinking, folded away.** When a model thinks before it answers, the thinking sits in a card you can tap open. Common thinking tags are recognised automatically, and in Developer mode you can set your own. These are kept on the phone only.
 - Tool use shows as small chips in the conversation, so you can see what happened at a glance.
+- **Message controls**, like the web interface:
+  - **Stop** a reply while it's being written.
+  - **Copy** any message. Replies are copied without their thinking.
+  - **Edit** one of your messages and send it again. The chat continues from there.
+  - **Regenerate** the last reply.
+  - **Fork** the chat from any message into a new chat, leaving the original as it was.
+  - Tap or hold your own message for its options. A reply has its buttons underneath it.
 - Pick the model from the title bar, or switch the model of an open chat without losing its history.
 - **Chat menu:** rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), regenerate the last reply, clear, compact or delete.
 - Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a search.
