@@ -19,6 +19,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private var watch: Job? = null
 
     var config by mutableStateOf(settings.load()); private set
+    var thinkTags by mutableStateOf(settings.loadThinkTags()); private set
     var models by mutableStateOf(emptyList<String>()); private set
     var chats by mutableStateOf(emptyList<Chat>()); private set
     var current by mutableStateOf<Chat?>(null); private set
@@ -34,6 +35,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun saveConfig(baseUrl: String, apiKey: String, headers: String) {
         updateConfig(config.copy(baseUrl = baseUrl.trim(), apiKey = apiKey.trim(), headers = headers.trim()))
         refresh()
+    }
+
+    fun saveThinkTags(open: String, close: String) {
+        thinkTags = ThinkTags(open.trim(), close.trim())
+        settings.saveThinkTags(thinkTags)
     }
 
     fun selectModel(model: String) = updateConfig(config.copy(model = model))

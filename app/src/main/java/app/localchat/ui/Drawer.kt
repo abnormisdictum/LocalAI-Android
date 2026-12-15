@@ -6,8 +6,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +64,8 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         NavigationDrawerItem(
-            label = { Text("Connection") },
-            icon = { Icon(Icons.Outlined.Dns, null) },
+            label = { Text("Settings") },
+            icon = { Icon(Icons.Outlined.Settings, null) },
             selected = false,
             onClick = { onClose(); onOpen(Screens.CONNECTION) },
             modifier = Modifier.padding(12.dp),

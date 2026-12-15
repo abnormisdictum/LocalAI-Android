@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Link
@@ -36,14 +37,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.ChatViewModel
+import app.localchat.Thinking
 
-/** Where the server is and how to get through to it: address, API key and reverse-proxy headers. */
+/** Where the server is and how to get through to it (address, API key, proxy headers), and how replies are shown. */
 @Composable
 fun SettingsScreen(vm: ChatViewModel, onDone: () -> Unit) {
     var url by rememberSaveable { mutableStateOf(vm.config.baseUrl) }
     val key = rememberTextFieldState(vm.config.apiKey)
     val headers = rememberTextFieldState(vm.config.headers)
-    Section("Connection", onBack = onDone.takeIf { vm.config.baseUrl.isNotBlank() }) {
+    var thinkOpen by rememberSaveable { mutableStateOf(vm.thinkTags.open) }
+    var thinkClose by rememberSaveable { mutableStateOf(vm.thinkTags.close) }
+    Section("Settings", onBack = onDone.takeIf { vm.config.baseUrl.isNotBlank() }) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(20.dp).imePadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -70,13 +74,27 @@ fun SettingsScreen(vm: ChatViewModel, onDone: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            FormGroup("Thinking tags (this phone only)") {
+                Field(thinkOpen, { thinkOpen = it }, "Start tag, e.g. <think>", Icons.Outlined.Code)
+                Field(thinkClose, { thinkClose = it }, "End tag, e.g. </think>", Icons.Outlined.Code)
+                Text(
+                    "How replies mark the model's thinking, which the app folds away. Leave empty to detect " +
+                        Thinking.known.joinToString { it.open } + " automatically. Used only for display here; never sent to the server.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Button(
-                onClick = { vm.saveConfig(url, key.text.toString(), headers.text.toString()); onDone() },
+                onClick = {
+                    vm.saveThinkTags(thinkOpen, thinkClose)
+                    vm.saveConfig(url, key.text.toString(), headers.text.toString())
+                    onDone()
+                },
                 enabled = url.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Outlined.Link, null, Modifier.padding(end = ButtonDefaults.IconSpacing))
-                Text("Save and connect")
+                Text("Save")
             }
         }
     }
