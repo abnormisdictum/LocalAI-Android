@@ -2,12 +2,19 @@ package app.localchat.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -24,12 +31,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.localchat.ChatViewModel
 import app.localchat.Line
-import app.localchat.R
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,11 +53,11 @@ fun ChatScreen(vm: ChatViewModel, onOpen: (String) -> Unit) {
                     title = { ModelPicker(vm.current?.model ?: vm.config.model, vm.models.takeIf { vm.current == null }.orEmpty(), vm::selectModel) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
-                            Icon(painterResource(R.drawable.ic_menu), "Chats")
+                            Icon(Icons.Filled.Menu, "Chats")
                         }
                     },
                     actions = {
-                        IconButton(onClick = vm::newChat) { Icon(painterResource(R.drawable.ic_add), "New chat") }
+                        IconButton(onClick = { vm.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
@@ -90,10 +95,13 @@ private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
 
 @Composable
 private fun Greeting(agent: String?, modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Text(
-        agent?.let { "What should $it do?" } ?: "How can I help you today?",
-        style = MaterialTheme.typography.headlineMedium,
-        fontFamily = FontFamily.Serif,
-        color = MaterialTheme.colorScheme.onBackground,
-    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(if (agent != null) Icons.Outlined.SmartToy else Icons.Outlined.AutoAwesome, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            agent?.let { "What should $it do?" } ?: "How can I help you today?",
+            style = MaterialTheme.typography.headlineMedium,
+            fontFamily = FontFamily.Serif,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+    }
 }

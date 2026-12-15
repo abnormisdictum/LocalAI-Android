@@ -31,8 +31,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun saveConfig(baseUrl: String, apiKey: String) {
-        updateConfig(config.copy(baseUrl = baseUrl.trim(), apiKey = apiKey.trim()))
+    fun saveConfig(baseUrl: String, apiKey: String, headers: String) {
+        updateConfig(config.copy(baseUrl = baseUrl.trim(), apiKey = apiKey.trim(), headers = headers.trim()))
         refresh()
     }
 

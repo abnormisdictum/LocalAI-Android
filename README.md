@@ -19,7 +19,7 @@ Chats must be turned on in LocalAI (they are by default).
 
 ## Principles
 
-- **Keep it simple.** Three libraries only: Material 3, Activity Compose, ViewModel Compose. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
+- **Keep it simple.** Four libraries only: Material 3, Material icons, Activity Compose, ViewModel Compose. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
 - **Small single-job pieces.** `Api` is the only network code; one file per server feature (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`) maps that feature's endpoints; `Settings` saves the address; `ChatViewModel` runs the chat; `ui/` has one file per screen.
 - **One server, nothing else.** See *Security* below.
 
@@ -33,6 +33,7 @@ Chats must be turned on in LocalAI (they are by default).
 
 - **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080` (no `/v1`; the app adds it).
 - **API key:** only if your LocalAI uses API keys or user accounts (create a key under API keys in the web interface). Leave empty otherwise.
+- **Reverse proxy headers:** if LocalAI sits behind an authenticating proxy, add the headers it checks, one `Name: value` per line (for example `CF-Access-Client-Id: …` and `CF-Access-Client-Secret: …`, or `Authorization: Basic …`). They go with every request and replace a header of the same name, the API key's `Authorization` included. Both secret fields show dots until you tap the eye.
 - Tap **Save and connect**. Pick a model from the title bar. The side menu has the server sections; **Connection** changes the server later.
 
 Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.
@@ -42,7 +43,7 @@ Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an
 - The only permission is `INTERNET`. Nothing but the launcher activity is exported; the library receiver that would be exported is removed from the manifest.
 - Every request URL is built from the saved server address, redirects are never followed, and only `http`/`https` addresses are accepted.
 - The only files read from the phone are the documents you pick to upload to a knowledge collection.
-- Nothing is downloaded at runtime: no web views, remote fonts, images or CDNs, no analytics, no Google Play Services. Icons are bundled vector drawables, fonts are the system's, and the EmojiCompat font download is removed.
+- Nothing is downloaded at runtime: no web views, remote fonts, images or CDNs, no analytics, no Google Play Services. Icons come from Google's Material icons library compiled into the app, fonts are the system's, and the EmojiCompat font download is removed.
 - `allowBackup` is off and data-extraction rules exclude everything from cloud backup and device-to-device transfer.
 - Only system certificate authorities are trusted for HTTPS. Plain `http` is allowed because LocalAI usually runs on a LAN without TLS; put LocalAI behind HTTPS if your network is not trusted.
 - Release builds are minified with R8, not debuggable, and carry no dependency metadata blob.
