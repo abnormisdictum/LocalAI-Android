@@ -1,5 +1,25 @@
 package app.localchat.ui
 
+import androidx.compose.ui.unit.Dp
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.draw.alpha
+
+import androidx.compose.foundation.background
+
+import androidx.compose.animation.core.tween
+
+import androidx.compose.animation.core.rememberInfiniteTransition
+
+import androidx.compose.animation.core.infiniteRepeatable
+
+import androidx.compose.animation.core.animateFloat
+
+import androidx.compose.animation.core.RepeatMode
+
 import kotlinx.coroutines.launch
 
 import androidx.compose.runtime.rememberCoroutineScope
@@ -312,4 +332,13 @@ fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, 
 fun FormGroup(title: String, content: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     content()
+}
+
+/** A small round dot; it breathes while [pulsing], for something that is working. */
+@Composable
+fun Dot(color: Color, pulsing: Boolean, size: Dp = 8.dp, label: String? = null) {
+    val glow = if (pulsing) {
+        rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "glow").value
+    } else 1f
+    Box(Modifier.size(size).alpha(glow).background(color, CircleShape).semantics { label?.let { contentDescription = it } })
 }

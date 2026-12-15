@@ -10,6 +10,7 @@ data class ApiKey(val id: String, val name: String, val prefix: String, val crea
 
 /** Your own account on the server (/api/auth/...): name, password and API keys. */
 object Account {
+    private const val KEYS = "/api/auth/api-keys"
 
     /** The signed-in user, or null when the server has no accounts or nobody is signed in. */
     suspend fun profile(config: ServerConfig): Profile? =
@@ -24,13 +25,13 @@ object Account {
         JSONObject().put("current_password", current).put("new_password", new).put("acknowledge_weak_password", false).toString(),
     )
 
-    suspend fun keys(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "/api/auth/api-keys")).optJSONArray("keys")).map {
+    suspend fun keys(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, KEYS)).optJSONArray("keys")).map {
         ApiKey(it.getString("id"), it.optString("name"), it.optString("keyPrefix"), it.optString("createdAt"), it.optString("lastUsed").takeUnless { t -> t == "null" }.orEmpty(), it.optBoolean("disabled"))
     }
 
     /** Makes a key that lasts [expiresIn] (30d, 90d or 1y; empty for the server's default) and returns it: the only time it is shown. */
     suspend fun createKey(config: ServerConfig, name: String, expiresIn: String): String =
-        JSONObject(Api.post(config, "/api/auth/api-keys", JSONObject().put("name", name).put("expiresIn", expiresIn.takeIf(String::isNotBlank)).toString())).getString("key")
+        JSONObject(Api.post(config, KEYS, JSONObject().put("name", name).put("expiresIn", expiresIn.takeIf(String::isNotBlank)).toString())).getString("key")
 
-    suspend fun revokeKey(config: ServerConfig, key: ApiKey) = Api.delete(config, "/api/auth/api-keys/${Api.segment(key.id)}")
+    suspend fun revokeKey(config: ServerConfig, key: ApiKey) = Api.delete(config, Api.path(KEYS, key.id))
 }

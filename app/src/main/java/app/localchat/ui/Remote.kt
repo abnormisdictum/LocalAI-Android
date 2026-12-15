@@ -11,8 +11,7 @@ import app.localchat.Errors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** What a screen loaded from the server, whether it is working, and the last error. */
-/** [detail] adds the technical text to error messages, for developer mode. */
+/** What a screen loaded from the server, whether it is working, and the last error ([detail] adds the technical text, for developer mode). */
 class Remote<T>(private val scope: CoroutineScope, private val detail: Boolean, private val load: suspend () -> T) {
     var data by mutableStateOf<T?>(null); private set
     var busy by mutableStateOf(false); private set

@@ -23,6 +23,12 @@ object Engine {
     /** Open tabs by chat id; the live view watches this. */
     val tabs = mutableStateMapOf<String, Tab>()
 
+    /** The packed ad blockers: name, assets folder and extension id. */
+    private val blockers = listOf(
+        Triple("uBlock Origin", "ublock", "uBlock0@raymondhill.net"),
+        Triple("Decentraleyes", "decentraleyes", "jid1-BoFifL9Vbdl2zQ@jetpack"),
+    )
+
     private var runtime: GeckoRuntime? = null
     private var helper: WebExtension? = null
 
@@ -54,8 +60,7 @@ object Engine {
         helper = runCatching { install(extensions, "agent", "agent@localchat.app") }
             .getOrElse { throw IllegalStateException(ExtensionCheck.reason(context, "Page helper", "agent", it)) }
         // The ad blockers are a bonus: if one can't load, the browser still works without it.
-        problems = listOf("uBlock Origin" to "ublock" to "uBlock0@raymondhill.net", "Decentraleyes" to "decentraleyes" to "jid1-BoFifL9Vbdl2zQ@jetpack")
-            .mapNotNull { (named, id) -> runCatching { install(extensions, named.second, id) }.exceptionOrNull()?.let { ExtensionCheck.reason(context, named.first, named.second, it) } }
+        problems = blockers.mapNotNull { (name, folder, id) -> runCatching { install(extensions, folder, id) }.exceptionOrNull()?.let { ExtensionCheck.reason(context, name, folder, it) } }
     }
 
     /** Installs an extension packed into the app, and lets it work in private tabs (all tabs here are private). */

@@ -36,13 +36,13 @@ object Connectors {
 
     /** Creates the connector when it has no id yet, otherwise updates it; [secrets] left null stay as they are. */
     suspend fun save(config: ServerConfig, connector: Connector, secrets: ConnectorSecrets = ConnectorSecrets()) =
-        body(connector, secrets).let { if (connector.id.isEmpty()) Api.post(config, BASE, it) else Api.put(config, "$BASE/${connector.id}", it) }
+        body(connector, secrets).let { if (connector.id.isEmpty()) Api.post(config, BASE, it) else Api.put(config, Api.path(BASE, connector.id), it) }
 
-    suspend fun delete(config: ServerConfig, connector: Connector) = Api.delete(config, "$BASE/${connector.id}")
+    suspend fun delete(config: ServerConfig, connector: Connector) = Api.delete(config, Api.path(BASE, connector.id))
 
     /** Connects to the MCP server and says which tools it offers, or why it failed. */
     suspend fun test(config: ServerConfig, connector: Connector) =
-        JSONObject(Api.post(config, "$BASE/${connector.id}/test")).let { json ->
+        JSONObject(Api.post(config, Api.path(BASE, connector.id) + "/test")).let { json ->
             val details = Json.objects(json.optJSONArray("tool_details")).map { it.optString("name") to it.optString("description") }
             ConnectorTest(
                 json.optBoolean("ok"),

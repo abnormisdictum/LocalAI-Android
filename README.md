@@ -112,7 +112,7 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 - **One server, nothing else.** Every request goes to the address you entered. Redirects are never followed, and only `http` and `https` addresses are accepted.
 - **Nothing is fetched at runtime.** There are no web fonts, remote images, CDNs, analytics or Google Play Services. Everything the app shows is built into it, and links and images in replies are shown as text, never opened.
-- **Minimal permissions.** The app asks only for network access. Only the main screen can be opened by other apps.
+- **Minimal permissions.** The app needs only network access. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Only the main screen can be opened by other apps.
 - **No backups of your data.** The app's data is excluded from cloud backup and from device-to-device transfer.
 - **Files:** the app only reads documents you pick yourself, to upload to a knowledge collection.
 - **HTTPS** trusts only the system's certificate authorities. Plain `http` is allowed because LocalAI usually runs on a home network. Use HTTPS if your network isn't trusted.
@@ -124,10 +124,11 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 ## For developers
 
 Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, and GeckoView for the browser. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
-- `Api` is the only network code.
-- Each server feature has its own file (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`).
-- `ui/` holds one file per screen.
-- `browser/` holds the in-chat browser.
+- `Api` is the only network code: every request goes to the configured server, and every name in a path is encoded.
+- Each server feature has its own file (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`, `Account`, `Branding`), and `Completions` makes one-off model requests (chat titles, browser turns).
+- What the screens show is split by job: `Session` (the server and this phone's choices), `ChatList` (the side panel), `Conversation` (the open chat and its live stream) and `browser/BrowserChats` (chats using the browser). `AppViewModel` only does what spans them, and `Feedback` shows every failure in plain words.
+- `ui/` holds one file per screen plus shared pieces in `Section.kt`.
+- `browser/` holds the in-chat browser, which runs in its own process.
 
 Building needs JDK 21 and the Android SDK.
 
@@ -136,7 +137,7 @@ Building needs JDK 21 and the Android SDK.
 ./gradlew assembleRelease                 # builds the app
 ```
 
-The browser's ad-blocking extensions are downloaded at build time and checked against pinned fingerprints before they are packed into the app. GitHub Actions tests every change and attaches a built app to each release.
+Everything from outside (the browser's ad blockers and LocalAI's logo) is downloaded once at build time, checked against a pinned SHA-256 fingerprint and packed into the app; the phone never downloads them. GitHub Actions tests every change and attaches a built app to each release.
 
 ## License
 

@@ -24,24 +24,25 @@ data class Grant(val name: String, val title: String, val description: String, v
 
 /** The server's saved agents (/api/chats/agents). */
 object Agents {
+    private const val BASE = "/api/chats/agents"
 
     suspend fun list(config: ServerConfig) =
-        Json.objects(JSONObject(Api.get(config, "/api/chats/agents")).getJSONArray("agents")).map(::agent)
+        Json.objects(JSONObject(Api.get(config, BASE)).getJSONArray("agents")).map(::agent)
 
     /** Creates the agent when it has no id yet, otherwise updates it. */
     suspend fun save(config: ServerConfig, agent: Agent) =
-        if (agent.id.isEmpty()) Api.post(config, "/api/chats/agents", body(agent)) else Api.put(config, "/api/chats/agents/${agent.id}", body(agent))
+        if (agent.id.isEmpty()) Api.post(config, BASE, body(agent)) else Api.put(config, Api.path(BASE, agent.id), body(agent))
 
     /** Deletes an agent; [keepNotes] keeps the notes it saved. */
     suspend fun delete(config: ServerConfig, agent: Agent, keepNotes: Boolean = true) =
-        Api.delete(config, "/api/chats/agents/${agent.id}?memory=${if (keepNotes) "keep" else "delete"}")
+        Api.delete(config, Api.path(BASE, agent.id) + "?memory=" + if (keepNotes) "keep" else "delete")
 
-    suspend fun templates(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "/api/chats/agents/templates")).optJSONArray("templates"))
+    suspend fun templates(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE/templates")).optJSONArray("templates"))
         .map { AgentTemplate(it.getString("id"), it.optString("name"), it.optString("description")) }
 
-    suspend fun fromTemplate(config: ServerConfig, template: AgentTemplate) = Api.post(config, "/api/chats/agents/templates/${Api.segment(template.id)}/create")
+    suspend fun fromTemplate(config: ServerConfig, template: AgentTemplate) = Api.post(config, Api.path("$BASE/templates", template.id) + "/create")
 
-    suspend fun grants(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "/api/chats/agents/builtin-grants")).optJSONArray("grants"))
+    suspend fun grants(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE/builtin-grants")).optJSONArray("grants"))
         .map { Grant(it.getString("name"), it.optString("title"), it.optString("description"), it.optBoolean("sensitive")) }
 
     private fun agent(json: JSONObject) = Agent(

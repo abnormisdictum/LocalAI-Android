@@ -1,12 +1,11 @@
 package app.localchat
 
 import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Short titles written by the chat's own model. LocalAI names a chat after the first line of its first
  * message; once the first reply is in, the app asks the model for a few words that say what the chat
- * is about, and renames it, unless the person has named it themselves.
+ * is about, unless the person has named it themselves.
  */
 object Titles {
     private const val PROMPT =
@@ -21,21 +20,10 @@ object Titles {
 
     /** Asks [model] for a title for the start of [lines]; empty when it gives nothing usable. */
     suspend fun suggest(config: ServerConfig, model: String, lines: List<Line>): String {
-        val excerpt = lines.filter { it.role == "user" || it.role == "assistant" }.take(4)
-            .joinToString("\n\n") { "${it.role}: ${it.text.take(1500)}" }
-        val request = JSONObject()
-            .put("model", model)
-            .put("max_tokens", 400)
-            .put("temperature", 0.3)
-            .put(
-                "messages",
-                JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", PROMPT))
-                    .put(JSONObject().put("role", "user").put("content", excerpt)),
-            )
-        val reply = JSONObject(Api.post(config, "/v1/chat/completions", request.toString()))
-            .getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
-        return clean(reply)
+        val excerpt = lines.filter { it.role == "user" || it.role == "assistant" }.take(4).joinToString("\n\n") { "${it.role}: ${it.text.take(1500)}" }
+        val messages = JSONArray().put(Completions.message("system", PROMPT)).put(Completions.message("user", excerpt))
+        val request = Completions.request(model, messages).put("max_tokens", 400).put("temperature", 0.3)
+        return clean(Completions.text(Completions.reply(config, request)))
     }
 
     /** The title in a model's [reply]: thinking dropped, first line only, without quotes, labels or a full stop. */

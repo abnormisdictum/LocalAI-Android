@@ -45,14 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.localchat.ChatEdits
+import app.localchat.Chats
 import app.localchat.ChatSettings
-import app.localchat.ChatViewModel
+import app.localchat.AppViewModel
 
 /** The ⋮ menu of an open chat: rename, its settings, regenerate, compact, clear and delete. */
 @Composable
-fun ChatMenu(vm: ChatViewModel) {
-    val chat = vm.current ?: return
+fun ChatMenu(vm: AppViewModel) {
+    val chat = vm.conversation.current ?: return
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     val dev = LocalDevMode.current
@@ -62,20 +62,20 @@ fun ChatMenu(vm: ChatViewModel) {
             val item = @Composable { label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, action: () -> Unit ->
                 DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, null) }, enabled = enabled, onClick = { menu = false; action() })
             }
-            item("Rename", Icons.Outlined.DriveFileRenameOutline, !vm.busy) { dialog = "rename" }
+            item("Rename", Icons.Outlined.DriveFileRenameOutline, !vm.conversation.busy) { dialog = "rename" }
             item("Chat settings", Icons.Outlined.Tune, true) { dialog = "settings" }
-            item("Regenerate last reply", Icons.Outlined.Refresh, !vm.busy && vm.lines.isNotEmpty()) { vm.regenerate() }
-            if (dev) item("Compact conversation", Icons.Outlined.Compress, !vm.busy) { vm.command(ChatEdits::compact) }
+            item("Regenerate last reply", Icons.Outlined.Refresh, !vm.conversation.busy && vm.conversation.lines.isNotEmpty()) { vm.conversation.regenerate() }
+            if (dev) item("Compact conversation", Icons.Outlined.Compress, !vm.conversation.busy) { vm.conversation.command(Chats::compact) }
             HorizontalDivider()
-            item("Clear conversation", Icons.Outlined.CleaningServices, !vm.busy) { dialog = "clear" }
+            item("Clear conversation", Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
             item("Delete chat", Icons.Outlined.Delete, true) { dialog = "delete" }
         }
     }
     val close = { dialog = "" }
     when (dialog) {
-        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(it) }, suggest = { vm.suggestTitle(chat) })
+        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
         "settings" -> ChatSettingsSheet(vm, onDismiss = close)
-        "clear" -> Confirm("Clear this conversation?", "The model forgets everything said so far. The chat stays, empty.", "Clear", onConfirm = { close(); vm.command(ChatEdits::clear) }, onDismiss = close)
+        "clear" -> Confirm("Clear this conversation?", "The model forgets everything said so far. The chat stays, empty.", "Clear", onConfirm = { close(); vm.conversation.command(Chats::clear) }, onDismiss = close)
         "delete" -> Confirm("Delete this chat?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
 }
@@ -83,9 +83,9 @@ fun ChatMenu(vm: ChatViewModel) {
 /** How the model behaves in this chat only: extra instructions, creativity, thinking effort; more in developer mode. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatSettingsSheet(vm: ChatViewModel, onDismiss: () -> Unit) {
+private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     var settings by remember { mutableStateOf<ChatSettings?>(null) }
-    LaunchedEffect(Unit) { settings = runCatching { vm.chatSettings() }.getOrDefault(ChatSettings()) }
+    LaunchedEffect(Unit) { settings = runCatching { vm.conversation.settings() }.getOrDefault(ChatSettings()) }
     val dev = LocalDevMode.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         val current = settings ?: return@ModalBottomSheet
@@ -115,7 +115,7 @@ private fun ChatSettingsSheet(vm: ChatViewModel, onDismiss: () -> Unit) {
                 NumberField("Top K (empty for default)", current.topK) { set(current.copy(topK = it)) }
                 NumberField("Context size in tokens (empty for the model's)", current.contextSize.takeIf { it > 0 }) { set(current.copy(contextSize = it ?: 0)) }
             }
-            Button(onClick = { vm.saveChatSettings(current); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+            Button(onClick = { vm.conversation.saveSettings(current); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
         }
     }
 }

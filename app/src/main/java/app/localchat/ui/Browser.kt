@@ -1,12 +1,6 @@
 package app.localchat.ui
 
 import android.content.Intent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -33,24 +26,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.localchat.ChatViewModel
+import app.localchat.AppViewModel
 import app.localchat.browser.BrowserActivity
 import app.localchat.browser.Engine
 
 /** The top-bar globe: asks before this chat may use the browser. Shown only while the browser is off here. */
 @Composable
-fun BrowserButton(vm: ChatViewModel) {
-    if (vm.current?.id in vm.browserChats) return
+fun BrowserButton(vm: AppViewModel) {
+    if (vm.conversation.current?.id in vm.browser.open) return
     var asking by remember { mutableStateOf(false) }
-    IconButton(onClick = { asking = true }, enabled = !vm.busy && vm.config.model.isNotBlank()) { Icon(Icons.Outlined.Language, "Use the browser in this chat") }
+    IconButton(onClick = { asking = true }, enabled = !vm.conversation.busy && vm.session.config.model.isNotBlank()) { Icon(Icons.Outlined.Language, "Use the browser in this chat") }
     if (!asking) return
     val close = { asking = false }
-    if (vm.browserChats.size >= Engine.MAX_TABS) {
-        val names = vm.chats.filter { it.id in vm.browserChats }.joinToString { "“${it.title.ifBlank { "New chat" }}”" }
+    if (vm.browser.open.size >= Engine.MAX_TABS) {
+        val names = vm.chatList.chats.filter { it.id in vm.browser.open }.joinToString { "“${it.title.ifBlank { "New chat" }}”" }
         AlertDialog(
             onDismissRequest = close,
             icon = { Icon(Icons.Outlined.Language, null) },
@@ -78,10 +70,10 @@ fun BrowserButton(vm: ChatViewModel) {
 
 /** The bubble that stays above the message box while this chat's browser is open: tap to watch, × to close it. */
 @Composable
-fun BrowserBubble(vm: ChatViewModel) {
-    val chat = vm.current?.takeIf { it.id in vm.browserChats } ?: return
+fun BrowserBubble(vm: AppViewModel) {
+    val chat = vm.conversation.current?.takeIf { it.id in vm.browser.open } ?: return
     val context = LocalContext.current
-    val step = vm.browserSteps[chat.id]
+    val step = vm.browser.steps[chat.id]
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Surface(
             onClick = { context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, chat.id)) },
@@ -90,7 +82,7 @@ fun BrowserBubble(vm: ChatViewModel) {
             shadowElevation = 3.dp,
         ) {
             Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pulse(working = step != null)
+                Dot(MaterialTheme.colorScheme.primary, pulsing = step != null, size = 10.dp)
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text(step?.let { "$it…" } ?: "Browser open", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (step != null) "Tap to watch" else "Tap to see the page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
@@ -99,11 +91,4 @@ fun BrowserBubble(vm: ChatViewModel) {
             }
         }
     }
-}
-
-/** A small dot that breathes while the browser is working. */
-@Composable
-private fun Pulse(working: Boolean) {
-    val glow by rememberInfiniteTransition(label = "browser").animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
-    Box(Modifier.size(10.dp).alpha(if (working) glow else 1f).background(MaterialTheme.colorScheme.primary, CircleShape))
 }

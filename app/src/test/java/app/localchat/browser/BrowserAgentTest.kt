@@ -1,6 +1,7 @@
 package app.localchat.browser
 
-import app.localchat.ChatEdits
+import app.localchat.Chats
+import app.localchat.Completions
 import app.localchat.Json
 import app.localchat.Line
 import app.localchat.ServerConfig
@@ -35,7 +36,7 @@ class BrowserAgentTest {
         replies += """{"role":"assistant","content":null,"tool_calls":[{"id":"t1","type":"function","function":{"name":"browser_open","arguments":"{\"url\":\"example.com\"}"}}]}"""
         replies += """{"role":"assistant","content":"Done, the page says hello."}"""
         val messages = BrowserAgent.start(listOf(Line("user", "Earlier"), Line("tool", "skipped"), Line("assistant", "Sure")))
-        messages.put(BrowserAgent.message("user", "Open example.com"))
+        messages.put(Completions.message("user", "Open example.com"))
         val steps = mutableListOf<String>()
         val lines = mutableListOf<Line>()
         val answer = BrowserAgent.turn(
@@ -59,7 +60,7 @@ class BrowserAgentTest {
 
     @Test fun keepsOnlyTheNewestPageInFull() {
         val picture = { JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "image_url"))) }
-        val page = { done: String -> BrowserAgent.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("text", "long page text").toString()) }
+        val page = { done: String -> Completions.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("text", "long page text").toString()) }
         val messages = JSONArray().put(page("Opened a.b")).put(picture()).put(page("Clicked “Go”")).put(picture())
         val sent = BrowserAgent.compact(messages)
         assertTrue(sent.getJSONObject(1).get("content") is String)
@@ -85,7 +86,7 @@ class BrowserAgentTest {
 
     @Test fun savedLinesGoAfterTheChat() {
         val export = JSONObject().put("title", "Trip").put("messages", JSONArray().put(JSONObject().put("role", "user").put("text", "Hi")))
-        val saved = ChatEdits.appended(export, listOf(Line("user", "Book it"), Line("assistant", "Booked")), "2026-12-15T15:00:00Z")
+        val saved = Chats.appended(export, listOf(Line("user", "Book it"), Line("assistant", "Booked")), "2026-12-15T15:00:00Z")
         assertEquals(3, saved.getJSONArray("messages").length())
         assertEquals("Booked", saved.getJSONArray("messages").getJSONObject(2).getString("text"))
         assertEquals(1, export.getJSONArray("messages").length()) // the original is untouched

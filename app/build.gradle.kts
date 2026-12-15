@@ -1,3 +1,4 @@
+import java.io.File
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Properties
@@ -72,20 +73,29 @@ android {
 kotlin { jvmToolchain(21) }
 
 /**
- * Downloads the browser's ad-blocking extensions at build time, checks each against its pinned SHA-256,
- * and unpacks it into the app's assets, so the phone never downloads an extension.
+ * Everything the app needs from outside, fetched at build time, never on the phone: each file is
+ * downloaded, checked against its pinned SHA-256, and put in the app. A ".xpi" (a browser extension)
+ * is unpacked into assets/extensions/<name>; anything else is copied to the given resource path.
  */
-abstract class BundleExtensions : DefaultTask() {
-    @get:Input abstract val sources: MapProperty<String, String>
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+abstract class BundlePinned : DefaultTask() {
+    /** name to "url sha256 target"; target is "extension" or a path under res/. */
+    @get:Input abstract val files: MapProperty<String, String>
+    @get:OutputDirectory abstract val assetsDir: DirectoryProperty
+    @get:OutputDirectory abstract val resDir: DirectoryProperty
 
     @TaskAction
-    fun bundle() = sources.get().forEach { (name, spec) ->
-        val (url, sha256) = spec.split(" ")
+    fun bundle() = files.get().forEach { (name, spec) ->
+        val (url, sha256, target) = spec.split(" ")
         val bytes = URI(url).toURL().readBytes()
         val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         check(actual == sha256) { "$name: expected SHA-256 $sha256, got $actual" }
-        val target = outputDir.dir("extensions/$name").get().asFile.apply { deleteRecursively(); mkdirs() }
+        if (target == "extension") unzip(name, bytes, assetsDir.dir("extensions/$name").get().asFile)
+        else resDir.file(target).get().asFile.apply { parentFile.mkdirs(); writeBytes(bytes) }
+    }
+
+    private fun unzip(name: String, bytes: ByteArray, target: File) {
+        target.deleteRecursively()
+        target.mkdirs()
         ZipInputStream(bytes.inputStream()).use { zip ->
             generateSequence { zip.nextEntry }.filterNot { it.isDirectory }.forEach { entry ->
                 val file = target.resolve(entry.name).normalize()
@@ -97,39 +107,20 @@ abstract class BundleExtensions : DefaultTask() {
     }
 }
 
-val bundleExtensions = tasks.register<BundleExtensions>("bundleExtensions") {
-    sources.put("ublock", "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi 5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a")
-    sources.put("decentraleyes", "https://addons.mozilla.org/firefox/downloads/file/5366947/decentraleyes-3.0.3.xpi 08e61692f6efa3cbaa786c87f47e3c0633ccc68b8bc36999ae2dc77545bacca0")
-    outputDir.set(layout.buildDirectory.dir("generated/browserExtensions"))
-}
-
-/**
- * Downloads LocalAI's logo from its GitHub repository (pinned to one commit and checked against its
- * SHA-256) and puts it in the app's resources, where the launcher icon and the screens use it.
- */
-abstract class BundleBranding : DefaultTask() {
-    @get:Input abstract val source: Property<String>
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun bundle() {
-        val (url, sha256) = source.get().split(" ")
-        val bytes = URI(url).toURL().readBytes()
-        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        check(actual == sha256) { "LocalAI logo: expected SHA-256 $sha256, got $actual" }
-        outputDir.file("drawable-nodpi/brand_logo.png").get().asFile.apply { parentFile.mkdirs(); writeBytes(bytes) }
-    }
-}
-
-val bundleBranding = tasks.register<BundleBranding>("bundleBranding") {
-    source.set("https://raw.githubusercontent.com/mudler/LocalAI/b231ec0ec3618ffc32981df1731eefc9628cae5c/core/http/static/logo.png 37a6fee1f472d71ff53aa04acbf621e805c89ab179933c1015663a5af84ebe19")
-    outputDir.set(layout.buildDirectory.dir("generated/branding"))
+val bundlePinned = tasks.register<BundlePinned>("bundlePinned") {
+    // The in-chat browser's ad blockers.
+    files.put("ublock", "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi 5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a extension")
+    files.put("decentraleyes", "https://addons.mozilla.org/firefox/downloads/file/5366947/decentraleyes-3.0.3.xpi 08e61692f6efa3cbaa786c87f47e3c0633ccc68b8bc36999ae2dc77545bacca0 extension")
+    // LocalAI's logo from its repository, pinned to one commit: the launcher icon and the fallback logo in the app.
+    files.put("logo", "https://raw.githubusercontent.com/mudler/LocalAI/b231ec0ec3618ffc32981df1731eefc9628cae5c/core/http/static/logo.png 37a6fee1f472d71ff53aa04acbf621e805c89ab179933c1015663a5af84ebe19 drawable-nodpi/brand_logo.png")
+    assetsDir.set(layout.buildDirectory.dir("generated/pinned/assets"))
+    resDir.set(layout.buildDirectory.dir("generated/pinned/res"))
 }
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(bundleExtensions, BundleExtensions::outputDir)
-        variant.sources.res?.addGeneratedSourceDirectory(bundleBranding, BundleBranding::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(bundlePinned, BundlePinned::assetsDir)
+        variant.sources.res?.addGeneratedSourceDirectory(bundlePinned, BundlePinned::resDir)
     }
 }
 
