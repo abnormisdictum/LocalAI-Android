@@ -1,12 +1,26 @@
 # LocalAI Chat for Android
 
-A small native Android chat app (Kotlin, Jetpack Compose) for your own [LocalAI](https://localai.io) server.
-It uses LocalAI's OpenAI-compatible API for everything: the model list (`/v1/models`) and streaming chat (`/v1/chat/completions`).
+A small native Android app (Kotlin, Jetpack Compose) that remote-controls your own [LocalAI](https://localai.io) server.
+Everything lives and runs on the server; the phone keeps only the server address, the optional API key and the model picked for new chats.
+
+## What it does
+
+| Section | On the server | API |
+| --- | --- | --- |
+| Chat | Conversations with live replies, thinking and tool use; chat with a saved agent | `/api/chats` |
+| Agents | List, create, edit (instructions, model, MCP connectors, knowledge), delete | `/api/chats/agents` |
+| Knowledge | Collections: create, upload documents, search, delete | `/api/collections` |
+| MCP connectors | Add http or command connectors, edit, enable/disable, test, remove | `/api/chats/mcp-connectors` |
+| Models | Installed models, gallery search, install with progress, delete | `/v1/models`, `/models/*` |
+| Server settings | Runtime settings as switches and fields (administrators) | `/api/settings` |
+
+The server's admin and operations pages (nodes, traffic, P2P, users...) stay in LocalAI's own web interface.
+Chats must be turned on in LocalAI (they are by default).
 
 ## Principles
 
 - **Keep it simple.** Three libraries only: Material 3, Activity Compose, ViewModel Compose. HTTP is the JDK's `HttpURLConnection`, JSON is Android's built-in `org.json`.
-- **Small single-job pieces.** `Api` talks to the server, `Json` converts data, `Store` saves chats, `Settings` saves the address, `ChatViewModel` connects them, `ui/` draws.
+- **Small single-job pieces.** `Api` is the only network code; one file per server feature (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`) maps that feature's endpoints; `Settings` saves the address; `ChatViewModel` runs the chat; `ui/` has one file per screen.
 - **One server, nothing else.** See *Security* below.
 
 ## Install
@@ -18,15 +32,16 @@ It uses LocalAI's OpenAI-compatible API for everything: the model list (`/v1/mod
 ## Set the server
 
 - **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080` (no `/v1`; the app adds it).
-- **API key:** only if you started LocalAI with `API_KEY` / `--api-keys`. Leave empty otherwise.
-- Tap **Save and connect**. Pick a model from the title bar. Change the server later from the side menu, **Server settings**.
+- **API key:** only if your LocalAI uses API keys or user accounts (create a key under API keys in the web interface). Leave empty otherwise.
+- Tap **Save and connect**. Pick a model from the title bar. The side menu has the server sections; **Connection** changes the server later.
 
-Your phone must reach that address (same Wi-Fi, or VPN). Chats are kept only on the phone.
+Your phone must reach that address (same Wi-Fi, or VPN). Server settings need an administrator key.
 
 ## Security
 
 - The only permission is `INTERNET`. Nothing but the launcher activity is exported; the library receiver that would be exported is removed from the manifest.
 - Every request URL is built from the saved server address, redirects are never followed, and only `http`/`https` addresses are accepted.
+- The only files read from the phone are the documents you pick to upload to a knowledge collection.
 - Nothing is downloaded at runtime: no web views, remote fonts, images or CDNs, no analytics, no Google Play Services. Icons are bundled vector drawables, fonts are the system's, and the EmojiCompat font download is removed.
 - `allowBackup` is off and data-extraction rules exclude everything from cloud backup and device-to-device transfer.
 - Only system certificate authorities are trusted for HTTPS. Plain `http` is allowed because LocalAI usually runs on a LAN without TLS; put LocalAI behind HTTPS if your network is not trusted.
@@ -37,7 +52,7 @@ Your phone must reach that address (same Wi-Fi, or VPN). Chats are kept only on 
 Needs JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties` with `sdk.dir=`).
 
 ```sh
-./gradlew testDebugUnitTest lintRelease   # tests + lint
+./gradlew testDebugUnitTest lintRelease   # tests (against a fake LocalAI) + lint
 ./gradlew assembleRelease                 # app/build/outputs/apk/release/app-release.apk
 ```
 

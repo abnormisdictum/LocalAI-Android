@@ -1,61 +1,133 @@
 package app.localchat
 
+import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetSocketAddress
 
-/** Runs Api against a tiny fake LocalAI server on localhost. */
+/** Runs the app's server calls against a tiny fake LocalAI on localhost. */
 class ApiTest {
+    /** Requests the fake server saw, as "METHOD path body". */
+    private val seen = mutableListOf<String>()
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-        reply("/v1/models", 200, """{"object":"list","data":[{"id":"llama-3"},{"id":"qwen"}]}""")
-        reply(
-            "/v1/chat/completions", 200,
+        route("/v1/models") { """{"data":[{"id":"llama-3"},{"id":"qwen"}]}""" }
+        route("/api/chats") { if (it.requestMethod == "POST") """{"id":"c1","title":"","model":"llama-3"}""" else """{"conversations":[{"id":"c1","title":"Hi","model":"llama-3"}]}""" }
+        route("/api/chats/c1/messages") {
+            if (it.requestMethod == "POST") """{"started":true}"""
+            else """{"messages":[{"seq":1,"role":"user","text":"hi"},{"seq":2,"role":"checkpoint","text":"x"},{"seq":3,"role":"assistant","text":"Hello"}]}"""
+        }
+        route("/api/chats/c1/events") {
             listOf(
-                """data: {"choices":[{"delta":{"role":"assistant","content":null}}]}""",
-                """data: {"choices":[{"delta":{"content":"Hel"}}]}""",
-                ": keep-alive",
-                """data: {"choices":[{"delta":{"content":"lo"}}]}""",
-                "data: [DONE]",
-                """data: {"choices":[{"delta":{"content":"ignored"}}]}""",
-            ).joinToString("\n\n"),
-        )
-        reply("/elsewhere/v1/models", 302, "", "Location" to "http://example.com/")
+                """data: {"kind":"turn_start"}""",
+                """data: {"kind":"text","text":"Hel"}""",
+                ": heartbeat",
+                """data: {"kind":"tool_start","tool":{"name":"search"}}""",
+                """data: {"kind":"turn_end"}""",
+            ).joinToString("\n\n", postfix = "\n\n")
+        }
+        route("/models/available") { """[{"name":"phi","size":"2GB","gallery":{"name":"localai"},"installed":false}]""" }
+        route("/models/apply") { """{"uuid":"j1","status":"x"}""" }
+        route("/models/jobs/j1") { """{"processed":true,"progress":100,"message":"completed","error":null}""" }
+        route("/models/delete/my model") { """{"uuid":"j2"}""" }
+        route("/models/jobs/j2") { """{"processed":true,"error":"model is in use"}""" }
+        route("/api/chats/agents") { """{"agents":[{"id":"a1","name":"Helper","mcp_servers":["connector:m1"],"collections":["docs"]}]}""" }
+        route("/api/collections") { """{"collections":["docs"],"count":1}""" }
+        route("/api/collections/docs/upload") { """{"status":"ok"}""" }
+        route("/api/collections/docs/search") { """{"results":[{"content":"passage"}],"count":1}""" }
+        route("/api/chats/mcp-connectors") { """{"connectors":[{"id":"m1","name":"Search","transport":"http","url":"http://mcp","args":[],"enabled":true}]}""" }
+        route("/api/chats/mcp-connectors/m1/test") { """{"ok":true,"tools":["find","read"]}""" }
+        route("/api/settings") { """{"threads":4,"watchdog_enabled":true,"vram_budget":"80%","galleries":[{"url":"x"}]}""" }
+        route("/elsewhere/v1/models", status = 302) { "" }
         start()
     }
     private val config = ServerConfig("http://127.0.0.1:${server.address.port}/", "secret", "llama-3")
 
     @After fun stop() = server.stop(0)
 
-    @Test fun listsModels() = assertEquals(listOf("llama-3", "qwen"), Api.models(config))
+    @Test fun listsInstalledModels() = runBlocking { assertEquals(listOf("llama-3", "qwen"), Models.installed(config)) }
 
-    @Test fun streamsReplyUntilDone() = runBlocking {
-        assertEquals(listOf("Hel", "lo"), Api.chat(config, listOf(Message("user", "hi"))).toList())
+    @Test fun readsTheGalleryWithInstallIds() = runBlocking {
+        assertEquals(GalleryModel("localai@phi", "phi", "", "2GB", false), Models.gallery(config).single())
+    }
+
+    @Test fun installsAndWaitsForTheJob() = runBlocking {
+        val progress = mutableListOf<Double>()
+        Models.install(config, "localai@phi") { progress += it }
+        assertEquals(listOf(100.0), progress)
+        assertTrue("POST /models/apply {\"id\":\"localai@phi\"}" in seen)
+    }
+
+    @Test fun failedJobBecomesAnError() {
+        val error = assertThrows(IllegalStateException::class.java) { runBlocking { Models.remove(config, "my model") } }
+        assertEquals("model is in use", error.message)
+    }
+
+    @Test fun chatsLiveOnTheServer() = runBlocking {
+        assertEquals(listOf(Chat("c1", "Hi", "llama-3")), Chats.list(config))
+        assertEquals("c1", Chats.create(config).id)
+        assertEquals(listOf(Line("user", "hi"), Line("assistant", "Hello")), Chats.lines(config, "c1"))
+    }
+
+    @Test fun eventsArriveAfterTheMessageIsSent() = runBlocking {
+        val events = Chats.events(config, "c1") { Chats.send(config, "c1", "hi") }.take(4).toList()
+        assertEquals(listOf("turn_start", "text", "tool_start", "turn_end"), events.map { it.kind })
+        assertEquals("search", events[2].text)
+        assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
+    }
+
+    @Test fun streamedTextJoinsTheLastLine() =
+        assertEquals(listOf(Line("user", "a"), Line("assistant", "Hello")), listOf(Line("user", "a")).extend("assistant", "Hel").extend("assistant", "lo"))
+
+    @Test fun agentsKeepTheirGrants() = runBlocking {
+        val agent = Agents.list(config).single()
+        assertEquals(listOf("connector:m1"), agent.mcpServers)
+        assertEquals(listOf("docs"), agent.collections)
+    }
+
+    @Test fun knowledgeUploadsAndSearches() = runBlocking {
+        assertEquals(listOf("docs"), Knowledge.collections(config))
+        Knowledge.upload(config, "docs", "notes.txt", "hello".byteInputStream())
+        assertTrue(seen.any { it.startsWith("POST /api/collections/docs/upload") && "filename=\"notes.txt\"" in it && "hello" in it })
+        assertEquals(listOf("passage"), Knowledge.search(config, "docs", "hi"))
+    }
+
+    @Test fun connectorsListAndTest() = runBlocking {
+        val connector = Connectors.list(config).single()
+        assertEquals("connector:m1", Connectors.ref(connector))
+        assertEquals("Works. Tools: find, read", Connectors.test(config, connector))
+    }
+
+    @Test fun settingsShowPlainValuesAndSaveOnlyChanges() = runBlocking {
+        assertEquals(listOf("threads", "vram_budget", "watchdog_enabled"), ServerSettings.load(config).map { it.key })
+        ServerSettings.save(config, listOf(Setting("threads", 8L)))
+        assertTrue("POST /api/settings {\"threads\":8}" in seen)
     }
 
     @Test fun neverFollowsRedirects() {
-        assertThrows(IOException::class.java) { Api.models(config.copy(baseUrl = config.baseUrl + "elsewhere")) }
+        assertThrows(IOException::class.java) { runBlocking { Models.installed(config.copy(baseUrl = config.baseUrl + "elsewhere")) } }
     }
 
     @Test fun rejectsNonHttpAddresses() {
-        assertThrows(IllegalArgumentException::class.java) { Api.endpoint("file:///etc", "models") }
+        assertThrows(IllegalArgumentException::class.java) { Api.endpoint("file:///etc", "/v1/models") }
     }
 
-    @Test fun conversationRoundTrips() {
-        val conversation = Conversation("id1", "Title", listOf(Message("user", "a"), Message("assistant", "b")))
-        assertEquals(conversation, Json.conversationFromJson(Json.conversationToJson(conversation)))
+    /** Answers [path] exactly (other paths under it get 404), checking the API key on every request. */
+    private fun HttpServer.route(path: String, status: Int = 200, body: (HttpExchange) -> String) = createContext(path) { exchange ->
+        val request = exchange.requestBody.readBytes().decodeToString()
+        synchronized(seen) { seen += listOfNotNull(exchange.requestMethod, exchange.requestURI.rawPath, request.ifEmpty { null }).joinToString(" ") }
+        val text = if (exchange.requestURI.path == path) body(exchange) else ""
+        val code = if (exchange.requestURI.path == path) status else 404
+        assertEquals("Bearer secret", exchange.requestHeaders.getFirst("Authorization"))
+        exchange.sendResponseHeaders(code, if (text.isEmpty()) -1 else 0)
+        exchange.responseBody.use { it.write(text.toByteArray()) }
     }
-
-    private fun HttpServer.reply(path: String, status: Int, body: String, header: Pair<String, String>? = null) =
-        createContext(path) { exchange ->
-            assertEquals("Bearer secret", exchange.requestHeaders.getFirst("Authorization"))
-            header?.let { exchange.responseHeaders.add(it.first, it.second) }
-            exchange.sendResponseHeaders(status, if (body.isEmpty()) -1 else 0)
-            exchange.responseBody.use { it.write(body.toByteArray()) }
-        }
 }

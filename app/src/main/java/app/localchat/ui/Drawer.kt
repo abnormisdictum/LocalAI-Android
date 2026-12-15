@@ -1,8 +1,8 @@
 package app.localchat.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -19,32 +19,31 @@ import androidx.compose.ui.unit.dp
 import app.localchat.ChatViewModel
 import app.localchat.R
 
-/** Side panel: start a chat, reopen or delete a past one, open settings. */
+/** Side panel: chats, the server's sections, and the connection settings. */
 @Composable
-fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) =
+fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpen: (String) -> Unit) =
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(12.dp)) {
-            NavigationDrawerItem(
-                label = { Text("New chat") },
-                icon = { Icon(painterResource(R.drawable.ic_add), null) },
-                selected = false,
-                onClick = { vm.newChat(); onClose() },
-            )
-            Text(
-                "Recents",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-            )
-        }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            items(vm.conversations, key = { it.id }) { conversation ->
+        LazyColumn(Modifier.weight(1f).padding(12.dp)) {
+            item {
                 NavigationDrawerItem(
-                    label = { Text(conversation.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    selected = conversation.id == vm.current.id,
-                    onClick = { vm.open(conversation); onClose() },
+                    label = { Text("New chat") },
+                    icon = { Icon(painterResource(R.drawable.ic_add), null) },
+                    selected = false,
+                    onClick = { vm.newChat(); onClose() },
+                )
+            }
+            header("Server")
+            items(Screens.sections) { section ->
+                NavigationDrawerItem(label = { Text(section) }, selected = false, onClick = { onClose(); onOpen(section) })
+            }
+            header("Recents")
+            items(vm.chats, key = { it.id }) { chat ->
+                NavigationDrawerItem(
+                    label = { Text(chat.title.ifBlank { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    selected = chat.id == vm.current?.id,
+                    onClick = { vm.open(chat); onClose() },
                     badge = {
-                        IconButton(onClick = { vm.delete(conversation) }) {
+                        IconButton(onClick = { vm.delete(chat) }) {
                             Icon(painterResource(R.drawable.ic_delete), "Delete chat")
                         }
                     },
@@ -53,10 +52,19 @@ fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit, onOpenSettings: () -> Uni
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         NavigationDrawerItem(
-            label = { Text("Server settings") },
+            label = { Text("Connection") },
             icon = { Icon(painterResource(R.drawable.ic_settings), null) },
             selected = false,
-            onClick = { onClose(); onOpenSettings() },
+            onClick = { onClose(); onOpen(Screens.CONNECTION) },
             modifier = Modifier.padding(12.dp),
         )
     }
+
+private fun LazyListScope.header(text: String) = item {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+    )
+}

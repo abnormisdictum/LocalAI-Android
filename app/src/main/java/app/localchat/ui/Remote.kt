@@ -1,0 +1,38 @@
+package app.localchat.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** What a screen loaded from the server, whether it is working, and the last error. */
+class Remote<T>(private val scope: CoroutineScope, private val load: suspend () -> T) {
+    var data by mutableStateOf<T?>(null); private set
+    var busy by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+
+    fun reload() = act {}
+
+    /** Runs a change on the server, then loads the screen's data again. */
+    fun act(change: suspend () -> Unit) = scope.launch {
+        busy = true
+        runCatching { change(); data = load() }
+            .onSuccess { error = null }
+            .onFailure { error = it.message ?: it.javaClass.simpleName }
+        busy = false
+    }
+}
+
+/** A [Remote] that loads as soon as the screen appears. */
+@Composable
+fun <T> rememberRemote(load: suspend () -> T): Remote<T> {
+    val scope = rememberCoroutineScope()
+    val remote = remember { Remote(scope, load) }
+    LaunchedEffect(remote) { remote.reload() }
+    return remote
+}
