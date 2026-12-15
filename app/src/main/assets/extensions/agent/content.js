@@ -9,20 +9,28 @@ const CLICKABLE = "a[href], button, input:not([type=hidden]), textarea, select, 
   "[contenteditable=''], [contenteditable=true], [onclick]";
 let numbered = [];
 
+/** An inner area with its own scroll bar (a chat pane, a side list, a long dropdown). */
+const scrolls = (el) => {
+  if (el.scrollHeight <= el.clientHeight + 20) return false; // cheap check first; most elements stop here
+  const overflow = getComputedStyle(el).overflowY;
+  return overflow === "auto" || overflow === "scroll";
+};
+
 const shown = (el) => {
   const box = el.getBoundingClientRect();
   const style = getComputedStyle(el);
   return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && style.display !== "none";
 };
 
-const label = (el) => (el.getAttribute("aria-label") || el.innerText || el.value || el.placeholder ||
+const label = (el) => (el.getAttribute("aria-label") || (el.innerText || "").slice(0, 200) || el.value || el.placeholder ||
   el.title || el.alt || el.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
 
-const kind = (el) => el.tagName.toLowerCase() + (el.type ? ":" + el.type : "");
+const kind = (el) => (scrolls(el) && !el.matches(CLICKABLE) ? "scrollable area" : el.tagName.toLowerCase() + (el.type ? ":" + el.type : ""));
 
 /** The page as the model reads it: address, title, visible text and numbered things to click or type in. */
 function look() {
-  numbered = [...document.querySelectorAll(CLICKABLE)].filter(shown).slice(0, 150);
+  const panels = [...document.body.querySelectorAll("*")].filter((el) => scrolls(el) && shown(el)).slice(0, 20);
+  numbered = [...new Set([...document.querySelectorAll(CLICKABLE), ...panels])].filter(shown).slice(0, 170);
   return {
     url: location.href,
     title: document.title,
@@ -30,6 +38,8 @@ function look() {
     elements: numbered.map((el, i) => ({ n: i + 1, kind: kind(el), label: label(el), href: el.href || "" })),
     scrolled: Math.round(scrollY),
     height: document.documentElement.scrollHeight,
+    atTop: scrollY <= 0,
+    atBottom: innerHeight + scrollY >= document.documentElement.scrollHeight - 2,
   };
 }
 
@@ -52,6 +62,27 @@ function mark(el, verb) {
   box.appendChild(tag);
   document.documentElement.appendChild(box);
   setTimeout(() => { box.style.opacity = "0"; setTimeout(() => box.remove(), 700); }, 1500);
+}
+
+/** A short floating note, for actions on the whole page (there is no one element to outline). */
+function toast(text) {
+  const note = document.createElement("div");
+  note.textContent = text;
+  Object.assign(note.style, {
+    position: "fixed", right: "12px", top: "50%", background: "#3D6B5E", color: "#fff",
+    font: "600 13px sans-serif", padding: "6px 12px", borderRadius: "14px",
+    zIndex: 2147483647, pointerEvents: "none", transition: "opacity .6s",
+  });
+  document.documentElement.appendChild(note);
+  setTimeout(() => { note.style.opacity = "0"; setTimeout(() => note.remove(), 700); }, 1200);
+}
+
+/** The element itself if it scrolls, or the nearest area around it that does. */
+function scroller(el) {
+  for (let at = el; at && at !== document.body && at !== document.documentElement; at = at.parentElement) {
+    if (scrolls(at)) return at;
+  }
+  return null;
 }
 
 function element(n) {
@@ -91,9 +122,24 @@ const actions = {
     }
     return { done: "Typed into “" + label(el) + "”" + (submit ? " and sent it" : "") };
   },
-  scroll({ direction }) {
-    window.scrollBy({ top: (direction === "up" ? -0.8 : 0.8) * innerHeight, behavior: "instant" });
-    return { done: "Scrolled " + (direction === "up" ? "up" : "down") };
+  scroll({ direction, element: n }) {
+    const words = { up: "up", down: "down", top: "to the top", bottom: "to the bottom" };
+    if (n && !direction) {
+      const el = element(n);
+      mark(el, "Scrolling here");
+      return { done: "Scrolled to “" + label(el).slice(0, 40) + "”" };
+    }
+    if (!words[direction]) throw new Error("Scroll up, down, top or bottom, or give an element to scroll to.");
+    const area = n ? scroller(element(n)) : null;
+    if (n && !area) throw new Error("Element " + n + " is not inside a scrollable area; scroll the page instead.");
+    const height = area ? area.clientHeight : innerHeight;
+    const target = area || window;
+    const now = area ? area.scrollTop : scrollY;
+    const end = area ? area.scrollHeight : document.documentElement.scrollHeight;
+    const top = { up: now - 0.8 * height, down: now + 0.8 * height, top: 0, bottom: end }[direction];
+    if (area) mark(area, "Scrolling " + words[direction]); else toast("Scrolling " + words[direction]);
+    target.scrollTo({ top, behavior: "instant" });
+    return { done: "Scrolled " + (area ? "“" + label(area).slice(0, 40) + "” " : "") + words[direction] };
   },
 };
 

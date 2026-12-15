@@ -1,6 +1,7 @@
 package app.localchat.browser
 
 import app.localchat.ChatEdits
+import app.localchat.Json
 import app.localchat.Line
 import app.localchat.ServerConfig
 import com.sun.net.httpserver.HttpServer
@@ -62,6 +63,15 @@ class BrowserAgentTest {
         val sent = BrowserAgent.withLatestPictureOnly(messages)
         assertTrue(sent.getJSONObject(0).get("content") is String)
         assertTrue(sent.getJSONObject(2).get("content") is JSONArray)
+    }
+
+    @Test fun scrollCanTargetAnAreaOrElement() {
+        val scroll = Json.objects(BrowserAgent.tools).map { it.getJSONObject("function") }.first { it.getString("name") == "browser_scroll" }
+        val parameters = scroll.getJSONObject("parameters")
+        assertTrue(parameters.getJSONObject("properties").has("element"))
+        assertEquals(0, parameters.getJSONArray("required").length())
+        assertEquals("Scrolling to the bottom", BrowserAgent.doing("browser_scroll", JSONObject().put("direction", "bottom")))
+        assertEquals("Scrolling to a part of the page", BrowserAgent.doing("browser_scroll", JSONObject().put("element", 4)))
     }
 
     @Test fun errorsReadPlainly() =

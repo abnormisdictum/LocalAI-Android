@@ -19,6 +19,7 @@ object BrowserAgent {
     val instructions = """
         You can use a web browser on the user's phone with the browser tools. Open a page, then click, type and scroll
         using the element numbers from the newest page description; numbers change whenever the page changes.
+        Only part of a page shows at a time, so scroll the page, or an inner scrollable area, to see more.
         After each step you get the page again as text, and as a picture when you can see images.
         Never enter passwords, payment details or other secrets unless the user gave them to you in this chat for
         exactly that; ask the user to sign in themselves instead (they can open the browser and tap in it).
@@ -36,7 +37,14 @@ object BrowserAgent {
                 "text" to "string" describedAs "What to type",
                 "submit" to "boolean" describedAs "Press Enter afterwards, to send a search or form",
             ),
-            tool("browser_scroll", "Scroll the page.", "direction" to "string" describedAs "up or down"),
+            tool(
+                "browser_scroll",
+                "Scroll the page, or an inner scrollable area. Give only element to bring that element into view; " +
+                    "give element and direction to scroll the area that element is in (areas listed as \"scrollable area\" can be used directly).",
+                "direction" to "string" describedAs "up, down, top or bottom",
+                "element" to "integer" describedAs "Optional: an element's number from the newest page description",
+                optional = setOf("direction", "element"),
+            ),
             tool("browser_back", "Go back to the previous page."),
         ),
     )
@@ -86,7 +94,13 @@ object BrowserAgent {
         "browser_open" -> "Opening ${args.optString("url").substringAfter("://").substringBefore('/')}"
         "browser_click" -> "Clicking"
         "browser_type" -> "Typing"
-        "browser_scroll" -> "Scrolling"
+        "browser_scroll" -> when (args.optString("direction")) {
+            "up" -> "Scrolling up"
+            "down" -> "Scrolling down"
+            "top" -> "Scrolling to the top"
+            "bottom" -> "Scrolling to the bottom"
+            else -> "Scrolling to a part of the page"
+        }
         "browser_back" -> "Going back"
         else -> "Reading the page"
     }
@@ -113,7 +127,7 @@ object BrowserAgent {
 
     private infix fun Pair<String, String>.describedAs(text: String) = Triple(first, second, text)
 
-    private fun tool(name: String, description: String, vararg params: Triple<String, String, String>) = JSONObject()
+    private fun tool(name: String, description: String, vararg params: Triple<String, String, String>, optional: Set<String> = setOf("submit")) = JSONObject()
         .put("type", "function")
         .put(
             "function",
@@ -121,7 +135,7 @@ object BrowserAgent {
                 "parameters",
                 JSONObject().put("type", "object")
                     .put("properties", JSONObject().apply { params.forEach { (key, type, text) -> put(key, JSONObject().put("type", type).put("description", text)) } })
-                    .put("required", JSONArray(params.map { it.first }.filter { it != "submit" })),
+                    .put("required", JSONArray(params.map { it.first }.filter { it !in optional })),
             ),
         )
 }
