@@ -1,0 +1,48 @@
+package app.localchat
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Short titles written by the chat's own model. LocalAI names a chat after the first line of its first
+ * message; once the first reply is in, the app asks the model for a few words that say what the chat
+ * is about, and renames it, unless the person has named it themselves.
+ */
+object Titles {
+    private const val PROMPT =
+        "Write a title of 2 to 6 words for this conversation, in the language it is written in. " +
+            "Reply with the title only: no quotes, no full stop, no explanation."
+
+    /** True when [title] is the server's default or its first-line title for [firstMessage], not one the person chose. */
+    fun isPlaceholder(title: String, firstMessage: String): Boolean {
+        val start = title.removeSuffix("…").trim()
+        return start.isEmpty() || start == "New chat" || firstMessage.replace(Regex("\\s+"), " ").trim().startsWith(start)
+    }
+
+    /** Asks [model] for a title for the start of [lines]; empty when it gives nothing usable. */
+    suspend fun suggest(config: ServerConfig, model: String, lines: List<Line>): String {
+        val excerpt = lines.filter { it.role == "user" || it.role == "assistant" }.take(4)
+            .joinToString("\n\n") { "${it.role}: ${it.text.take(1500)}" }
+        val request = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 400)
+            .put("temperature", 0.3)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", PROMPT))
+                    .put(JSONObject().put("role", "user").put("content", excerpt)),
+            )
+        val reply = JSONObject(Api.post(config, "/v1/chat/completions", request.toString()))
+            .getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
+        return clean(reply)
+    }
+
+    /** The title in a model's [reply]: thinking dropped, first line only, without quotes, labels or a full stop. */
+    fun clean(reply: String): String =
+        Thinking.split(reply, ThinkTags("", "")).lastOrNull { !it.thinking }?.text.orEmpty()
+            .lineSequence().map(String::trim).firstOrNull(String::isNotEmpty).orEmpty()
+            .replace(Regex("^(?i)title\\s*:\\s*"), "")
+            .trim('"', '\'', '*', '#', '`', '“', '”', ' ', '.')
+            .take(80)
+}

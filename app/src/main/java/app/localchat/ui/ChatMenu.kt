@@ -73,7 +73,7 @@ fun ChatMenu(vm: ChatViewModel) {
     }
     val close = { dialog = "" }
     when (dialog) {
-        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(it) })
+        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(it) }, suggest = { vm.suggestTitle(chat) })
         "settings" -> ChatSettingsSheet(vm, onDismiss = close)
         "clear" -> Confirm("Clear this conversation?", "The model forgets everything said so far. The chat stays, empty.", "Clear", onConfirm = { close(); vm.command(ChatEdits::clear) }, onDismiss = close)
         "delete" -> Confirm("Delete this chat?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
