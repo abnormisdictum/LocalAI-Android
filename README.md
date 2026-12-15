@@ -76,6 +76,11 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - Change your name and password.
 - Create API keys with an expiry date (shown once) and revoke them.
 
+### Your server's branding
+- The app shows your server's name, tagline, logo and accent colours exactly as set in LocalAI (Settings > Branding in the web interface): in the side panel, on the welcome and Settings screens, and on a new chat.
+- Until the app connects, and if a logo is in a format Android can't show (SVG), LocalAI's own logo stands in.
+- The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
+
 ### Made for everyone
 - **A floating dock** for Chat, Agents, Knowledge, Models and Settings.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.

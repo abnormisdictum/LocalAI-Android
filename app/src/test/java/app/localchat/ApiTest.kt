@@ -114,6 +114,22 @@ class ApiTest {
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
     }
 
+    @Test fun readsTheServersBranding() = runBlocking {
+        server.route("/api/branding") { """{"instance_name":"Acme AI","instance_tagline":"Ours","logo_url":"/branding/asset/logo?v=1","accent_light":"#112233"}""" }
+        server.route("/branding/asset/logo") { "PNGDATA" }
+        val branding = Brandings.load(config)
+        assertEquals("Acme AI", branding.name)
+        assertEquals("Ours", branding.tagline)
+        assertEquals("PNGDATA", branding.logo?.decodeToString())
+        assertEquals("#112233", branding.accentLight)
+    }
+
+    @Test fun logosFromOtherHostsAreNeverFetched() {
+        assertEquals(null, Brandings.logoPath("https://elsewhere.example/logo.png"))
+        assertEquals(null, Brandings.logoPath("//elsewhere.example/logo.png"))
+        assertEquals("/static/logo.png", Brandings.logoPath("/static/logo.png"))
+    }
+
     @Test fun editsAndForksMessages() = runBlocking {
         server.route("/api/chats/c1/messages/1/edit") { """{"started":true}""" }
         server.route("/api/chats/c1/fork") { """{"id":"c2","title":"Hi (fork)","model":"llama-3"}""" }

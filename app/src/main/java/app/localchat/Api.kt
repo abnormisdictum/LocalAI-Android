@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -73,6 +74,26 @@ object Api {
 
     /** Makes a name safe to use as one segment of a URL path. */
     fun segment(name: String): String = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+
+    /** A file from the server (such as its logo), up to [limit] bytes. */
+    suspend fun bytes(config: ServerConfig, path: String, limit: Int = 5 shl 20): ByteArray = withContext(Dispatchers.IO) {
+        open(config, "GET", path).run {
+            try {
+                if (responseCode !in 200..299) throw ServerError(responseCode, "")
+                inputStream.use { input ->
+                    ByteArrayOutputStream().also { out ->
+                        val buffer = ByteArray(8192)
+                        generateSequence { input.read(buffer).takeIf { it >= 0 } }.forEach { read ->
+                            out.write(buffer, 0, read)
+                            check(out.size() <= limit) { "File too large" }
+                        }
+                    }.toByteArray()
+                }
+            } finally {
+                disconnect()
+            }
+        }
+    }
 
     /** One request and its whole response body. */
     private suspend fun call(config: ServerConfig, method: String, path: String, json: String? = null): String =

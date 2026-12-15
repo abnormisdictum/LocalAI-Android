@@ -1,4 +1,5 @@
 <resources>
     <color name="background">#FAF8F3</color>
-    <color name="accent">#3D6B5E</color>
+    <!-- The teal behind LocalAI's logo. -->
+    <color name="brand_background">#005B69</color>
 </resources>

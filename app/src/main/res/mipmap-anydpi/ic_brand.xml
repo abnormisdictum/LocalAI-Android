@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon: LocalAI's own logo (bundled from its GitHub repository at build time) on its teal.
+     LocalAI has no single-colour version of its logo, so there is no themed (monochrome) icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MonochromeLauncherIcon">
+    <background android:drawable="@color/brand_background" />
+    <foreground android:drawable="@drawable/brand_icon_foreground" />
+</adaptive-icon>

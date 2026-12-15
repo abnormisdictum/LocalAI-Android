@@ -6,6 +6,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.core.graphics.toColorInt
 
 // Material 3 colour roles in a warm, quiet palette with a green accent.
 // Only system fonts and bundled icons are used, so nothing is fetched at runtime.
@@ -73,6 +75,12 @@ private val Dark = darkColorScheme(
     onErrorContainer = Color(0xFFF9DEDC),
 )
 
+/** The app's colours; an accent colour set on the server ("#rrggbb") replaces the main one, as in the web interface. */
 @Composable
-fun AppTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+fun AppTheme(accentLight: String = "", accentDark: String = "", content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val base = if (dark) Dark else Light
+    val accent = (if (dark) accentDark else accentLight).takeIf(String::isNotEmpty)?.let { runCatching { Color(it.toColorInt()) }.getOrNull() }
+    val scheme = accent?.let { base.copy(primary = it, onPrimary = if (it.luminance() > 0.5f) Color.Black else Color.White) } ?: base
+    MaterialTheme(colorScheme = scheme, content = content)
+}

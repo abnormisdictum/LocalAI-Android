@@ -103,8 +103,34 @@ val bundleExtensions = tasks.register<BundleExtensions>("bundleExtensions") {
     outputDir.set(layout.buildDirectory.dir("generated/browserExtensions"))
 }
 
+/**
+ * Downloads LocalAI's logo from its GitHub repository (pinned to one commit and checked against its
+ * SHA-256) and puts it in the app's resources, where the launcher icon and the screens use it.
+ */
+abstract class BundleBranding : DefaultTask() {
+    @get:Input abstract val source: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        val (url, sha256) = source.get().split(" ")
+        val bytes = URI(url).toURL().readBytes()
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(actual == sha256) { "LocalAI logo: expected SHA-256 $sha256, got $actual" }
+        outputDir.file("drawable-nodpi/brand_logo.png").get().asFile.apply { parentFile.mkdirs(); writeBytes(bytes) }
+    }
+}
+
+val bundleBranding = tasks.register<BundleBranding>("bundleBranding") {
+    source.set("https://raw.githubusercontent.com/mudler/LocalAI/b231ec0ec3618ffc32981df1731eefc9628cae5c/core/http/static/logo.png 37a6fee1f472d71ff53aa04acbf621e805c89ab179933c1015663a5af84ebe19")
+    outputDir.set(layout.buildDirectory.dir("generated/branding"))
+}
+
 androidComponents {
-    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleExtensions, BundleExtensions::outputDir) }
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleExtensions, BundleExtensions::outputDir)
+        variant.sources.res?.addGeneratedSourceDirectory(bundleBranding, BundleBranding::outputDir)
+    }
 }
 
 dependencies {
