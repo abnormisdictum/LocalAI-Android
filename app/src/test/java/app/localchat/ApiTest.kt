@@ -43,7 +43,16 @@ class ApiTest {
         route("/models/jobs/j1") { """{"processed":true,"progress":100,"message":"completed","error":null}""" }
         route("/models/delete/my model") { """{"uuid":"j2"}""" }
         route("/models/jobs/j2") { """{"processed":true,"error":"model is in use"}""" }
-        route("/api/chats/agents") { """{"agents":[{"id":"a1","name":"Helper","mcp_servers":["connector:m1"],"collections":["docs"]}]}""" }
+        route("/api/chats/agents") { """{"agents":[{"id":"a1","name":"Helper","mcp_servers":["connector:m1"],"collections":["docs"],"memory":"own","builtins":["web"]}]}""" }
+        route("/api/chats/agents/templates") { """{"templates":[{"id":"t1","name":"Writer","description":"Drafts text","instructions":"x"}]}""" }
+        route("/api/chats/agents/builtin-grants") { """{"grants":[{"name":"web","title":"Web","description":"Search the web","sensitive":false}]}""" }
+        route("/api/models/capabilities") { """{"data":[{"id":"llama-3","backend":"llama-cpp","capabilities":["chat"],"pinned":true},{"id":"qwen","disabled":true}]}""" }
+        route("/system") { """{"loaded_models":[{"id":"llama-3"}]}""" }
+        route("/backend/load") { "{}" }
+        route("/api/chats/agents/a1") { """{"id":"a1"}""" }
+        route("/api/chats/mcp-connectors/m1") { """{"id":"m1"}""" }
+        route("/models/toggle-pinned/qwen/pin") { "{}" }
+        route("/api/auth/api-keys") { if (it.requestMethod == "POST") """{"key":"lai-secret","id":"k2"}""" else """{"keys":[{"id":"k1","name":"script","keyPrefix":"lai-ab","createdAt":"2026-12-01T00:00:00Z","lastUsed":null,"disabled":false}]}""" }
         route("/api/collections") { """{"collections":["docs"],"count":1,"shared":[{"name":"u2/team","title":"team","owner":"Ann","role":"viewer"}],"embedding_model":"emb","embedding_model_installed":false,"search_mode":"semantic"}""" }
         route("/api/collections/docs/upload") { """{"status":"ok"}""" }
         route("/api/collections/docs/search") { """{"results":[{"content":"passage","similarity":0.8,"metadata":{"filename":"a.md"}}],"count":1}""" }
@@ -51,7 +60,7 @@ class ApiTest {
         route("/api/collections/docs/entries/a.md") { """{"content":"text","chunk_count":2}""" }
         route("/api/collections/docs/reset") { """{"status":"ok"}""" }
         route("/api/chats/mcp-connectors") { """{"connectors":[{"id":"m1","name":"Search","transport":"http","url":"http://mcp","args":[],"enabled":true}]}""" }
-        route("/api/chats/mcp-connectors/m1/test") { """{"ok":true,"tools":["find","read"]}""" }
+        route("/api/chats/mcp-connectors/m1/test") { """{"ok":true,"tools":["find","read"],"tool_details":[{"name":"find","description":"Finds"},{"name":"read"}]}""" }
         route("/api/settings") { """{"threads":4,"watchdog_enabled":true,"vram_budget":"80%","galleries":[{"url":"x"}]}""" }
         route("/api/auth/status") { """{"authEnabled":true,"user":{"role":"user","permissions":{"agents":true,"collections":true,"connectors":false}}}""" }
         route("/api/features") { """{"chats":true,"agents":true,"collections":false}""" }
@@ -110,6 +119,28 @@ class ApiTest {
         val agent = Agents.list(config).single()
         assertEquals(listOf("connector:m1"), agent.mcpServers)
         assertEquals(listOf("docs"), agent.collections)
+        assertEquals("own" to listOf("web"), agent.memory to agent.builtins)
+        assertEquals(listOf(AgentTemplate("t1", "Writer", "Drafts text")), Agents.templates(config))
+        assertEquals("Web", Agents.grants(config).single().title)
+        Agents.save(config, agent)
+        assertTrue(seen.any { it.startsWith("PUT /api/chats/agents/a1") && "\"memory\":\"own\"" in it && "\"builtins\":[\"web\"]" in it })
+    }
+
+    @Test fun modelsShowTheirState() = runBlocking {
+        assertEquals(
+            listOf(InstalledModel("llama-3", "llama-cpp", listOf("chat"), pinned = true, loaded = true), InstalledModel("qwen", disabled = true)),
+            Models.detailed(config),
+        )
+        Models.setPinned(config, "qwen", true)
+        Models.load(config, "qwen")
+        assertTrue(seen.any { it == "PUT /models/toggle-pinned/qwen/pin {}" })
+        assertTrue(seen.any { it.startsWith("POST /backend/load") && "\"model\":\"qwen\"" in it })
+    }
+
+    @Test fun apiKeysAreListedAndMade() = runBlocking {
+        assertEquals(listOf(ApiKey("k1", "script", "lai-ab", "2026-12-01T00:00:00Z", "", false)), Account.keys(config))
+        assertEquals("lai-secret", Account.createKey(config, "phone", "30d"))
+        assertTrue(seen.any { it.startsWith("POST /api/auth/api-keys") && "\"expiresIn\":\"30d\"" in it })
     }
 
     @Test fun knowledgeUploadsAndSearches() = runBlocking {
@@ -131,7 +162,9 @@ class ApiTest {
     @Test fun connectorsListAndTest() = runBlocking {
         val connector = Connectors.list(config).single()
         assertEquals("connector:m1", Connectors.ref(connector))
-        assertEquals("Works. Tools: find, read", Connectors.test(config, connector))
+        assertEquals(ConnectorTest(true, listOf("find" to "Finds", "read" to ""), ""), Connectors.test(config, connector))
+        Connectors.save(config, connector, ConnectorSecrets(token = "t", headers = "X-Key: 1"))
+        assertTrue(seen.any { it.startsWith("PUT /api/chats/mcp-connectors/m1") && "\"token\":\"t\"" in it && "\"X-Key\":\"1\"" in it && "env" !in it })
     }
 
     @Test fun settingsShowPlainValuesAndSaveOnlyChanges() = runBlocking {

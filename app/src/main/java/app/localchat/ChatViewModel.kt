@@ -95,6 +95,25 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stop() = current?.let { chat -> attempt { Chats.stop(config, chat.id) } }
 
+    /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
+    fun chooseModel(model: String) {
+        selectModel(model)
+        current?.let { chat -> attempt { ChatEdits.switchModel(config, chat.id, model); current = chat.copy(model = model); chats = Chats.list(config) } }
+    }
+
+    fun rename(title: String) = current?.let { chat ->
+        attempt { ChatEdits.rename(config, chat.id, title); current = chat.copy(title = title); chats = Chats.list(config) }
+    }
+
+    suspend fun chatSettings() = current?.let { ChatEdits.settings(config, it.id) } ?: ChatSettings()
+
+    fun saveChatSettings(settings: ChatSettings) = current?.let { chat -> attempt { ChatEdits.saveSettings(config, chat.id, settings) } }
+
+    /** Runs a turn command on the open chat; the live events bring the new reply, and the transcript is read again. */
+    fun command(run: suspend (ServerConfig, String) -> Unit) = current?.let { chat ->
+        attempt { run(config, chat.id); lines = Chats.lines(config, chat.id) }
+    }
+
     /** Listens to a chat's live events; [onOpen] runs once listening, so its reply is never missed. */
     private fun follow(chat: Chat, onOpen: suspend () -> Unit) {
         watch?.cancel()

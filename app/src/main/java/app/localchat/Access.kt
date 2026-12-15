@@ -6,7 +6,7 @@ import org.json.JSONObject
  * What the signed-in user may do on this server: administrators may do everything; others only the
  * features in [granted]. Features in [off] are switched off on the server for everyone.
  */
-data class Access(val admin: Boolean, val granted: Set<String> = emptySet(), val off: Set<String> = emptySet()) {
+data class Access(val admin: Boolean, val granted: Set<String> = emptySet(), val off: Set<String> = emptySet(), val signedIn: Boolean = false) {
 
     fun can(feature: String) = feature !in off && (admin || feature in granted)
 
@@ -26,6 +26,7 @@ data class Access(val admin: Boolean, val granted: Set<String> = emptySet(), val
                 admin = !status.optBoolean("authEnabled") || user?.optString("role") == "admin",
                 granted = user?.optJSONObject("permissions").trueKeys(),
                 off = features?.let { json -> json.keys().asSequence().filter { !json.optBoolean(it, true) }.toSet() }.orEmpty(),
+                signedIn = status.optBoolean("authEnabled") && user != null,
             )
         }
 

@@ -42,6 +42,7 @@ object Screens {
     const val SETTINGS = "settings"
     const val SERVER_SETTINGS = "server_settings"
     const val CONNECTORS = "connectors"
+    const val API_KEYS = "api_keys"
     val dock = listOf(
         Destination(CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
         Destination(AGENTS, "Agents", Icons.Outlined.SmartToy),
@@ -51,7 +52,7 @@ object Screens {
     )
 
     /** Where Back leads: from a settings page to Settings, from anywhere else to the chat. */
-    fun parent(screen: String) = if (screen == SERVER_SETTINGS || screen == CONNECTORS) SETTINGS else CHAT
+    fun parent(screen: String) = if (screen in listOf(SERVER_SETTINGS, CONNECTORS, API_KEYS)) SETTINGS else CHAT
 }
 
 /** Shows Settings until a server is set, then the chat or another place of the dock. */
@@ -71,6 +72,7 @@ fun App(vm: ChatViewModel = viewModel()) = AppTheme {
             Screens.SETTINGS -> SettingsScreen(vm, dock.takeIf { connected }, go)
             Screens.SERVER_SETTINGS -> ServerSettingsScreen(vm.config, onBack = { go(Screens.SETTINGS) })
             Screens.CONNECTORS -> ConnectorsScreen(vm.config, onBack = { go(Screens.SETTINGS) })
+            Screens.API_KEYS -> ApiKeysScreen(vm.config, onBack = { go(Screens.SETTINGS) })
             else -> ChatScreen(vm, dock, go)
         }
     }

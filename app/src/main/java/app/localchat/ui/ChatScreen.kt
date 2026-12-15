@@ -58,7 +58,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { ModelPicker(vm.current?.model ?: vm.config.model, vm.models.takeIf { vm.current == null }.orEmpty(), vm::selectModel) },
+                    title = { ModelPicker(vm.current?.model ?: vm.config.model, vm.models.takeIf { !vm.busy }.orEmpty(), vm::chooseModel) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Filled.Menu, "Chats")
@@ -66,6 +66,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit, onOpen: (String)
                     },
                     actions = {
                         IconButton(onClick = { vm.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
+                        ChatMenu(vm)
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )

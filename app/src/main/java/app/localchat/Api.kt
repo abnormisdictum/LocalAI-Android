@@ -28,6 +28,9 @@ object Api {
 
     suspend fun delete(config: ServerConfig, path: String, json: String? = null) = call(config, "DELETE", path, json)
 
+    /** PATCH is sent as is: Android's HttpURLConnection supports it (the desktop JDK's does not). */
+    suspend fun patch(config: ServerConfig, path: String, json: String) = call(config, "PATCH", path, json)
+
     /** Sends one file as multipart/form-data field "file". */
     suspend fun upload(config: ServerConfig, path: String, fileName: String, content: InputStream): String =
         withContext(Dispatchers.IO) {
