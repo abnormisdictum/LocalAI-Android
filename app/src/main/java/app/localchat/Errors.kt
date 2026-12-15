@@ -23,6 +23,10 @@ object Errors {
             in 500..599 -> "The server ran into a problem. Please try again."
             else -> "The server couldn't do that (error ${error.code})."
         }
+        is BrowserError -> "The browser couldn't start. Please try again, and restart the app if it keeps happening."
         else -> error.message ?: "Something went wrong."
     }
 }
+
+/** The in-chat browser failed to open; the message is the engine's own technical text. */
+class BrowserError(detail: String) : Exception(detail)

@@ -10,6 +10,7 @@ import android.os.Messenger
 import android.os.Process
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -41,7 +42,9 @@ class BrowserService : Service() {
                 val tool = data.getString(TOOL).orEmpty()
                 val result = runCatching {
                     // No tool just opens the chat's tab, so the live view has a page to show.
-                    Engine.tab(this@BrowserService, chat).let { tab -> if (tool.isEmpty()) JSONObject() else tab.act(tool, JSONObject(data.getString(ARGS) ?: "{}")) }
+                    Engine.tab(this@BrowserService, chat).let { tab ->
+                        if (tool.isEmpty()) JSONObject().put("problems", JSONArray(Engine.problems)) else tab.act(tool, JSONObject(data.getString(ARGS) ?: "{}"))
+                    }
                 }.getOrElse { JSONObject().put("error", it.message ?: "The browser could not do that.") }
                 replyTo?.send(Message.obtain(null, ACT).apply {
                     this.data = Bundle().apply {

@@ -42,4 +42,10 @@ class FriendlyTest {
         assertEquals("Web search", SettingsCatalog.name("chats_web_search"))
         assertEquals("New thing", SettingsCatalog.name("new_thing"))
     }
+
+    @Test fun browserStartFailuresReadPlainly() {
+        val error = BrowserError("Error: Extension is invalid")
+        assertEquals("The browser couldn't start. Please try again, and restart the app if it keeps happening.", Errors.describe(error, detail = false))
+        assertEquals(true, Errors.describe(error, detail = true).endsWith("Extension is invalid"))
+    }
 }
