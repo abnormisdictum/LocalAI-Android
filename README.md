@@ -40,6 +40,8 @@ Chats must be turned on in LocalAI (they are by default).
 
 A floating dock at the bottom leads to **Chat, Agents, Knowledge, Models and Settings** (on the chat screen it shows on a new chat while the keyboard is down). The side menu holds your recent chats.
 
+The app asks the server who is signed in (`/api/auth/status`) and what runs there (`/api/features`), and shows only what that user may use: Agents, Knowledge and tool connections need those permissions, and Models and Server settings are for administrators. A server without user accounts, or one too old to answer, shows everything.
+
 **Developer mode** (Settings > This phone) shows what most people don't need: every server setting with its technical name, tool connections (MCP), proxy headers, thinking tags, and the technical text behind error messages. It is stored on the phone only.
 
 ### Replies and thinking

@@ -71,8 +71,13 @@ fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Ag
 @Composable
 private fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
     var agent by remember { mutableStateOf(original) }
+    val access = LocalAccess.current
     val choices = rememberRemote {
-        Triple(Models.installed(config), Connectors.list(config).associate { Connectors.ref(it) to it.name }, Knowledge.collections(config).associateWith { it })
+        Triple(
+            Models.installed(config),
+            if (access.can("connectors")) Connectors.list(config).associate { Connectors.ref(it) to it.name } else emptyMap(),
+            if (access.can("collections")) Knowledge.collections(config).associateWith { it } else emptyMap(),
+        )
     }
     val (models, servers, collections) = choices.data ?: Triple(emptyList(), emptyMap(), emptyMap())
     Section(original.name.ifBlank { "New agent" }, onDone, choices, actions = {
@@ -87,8 +92,8 @@ private fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Uni
             }
             FormGroup("Model") { ModelPicker(agent.model, models) { agent = agent.copy(model = it) } }
             FormGroup("Tools and knowledge") {
-                if (LocalDevMode.current || servers.isNotEmpty()) MultiPick("Tools", Icons.Outlined.Extension, servers, agent.mcpServers) { agent = agent.copy(mcpServers = it) }
-                MultiPick("Knowledge", Icons.AutoMirrored.Outlined.MenuBook, collections, agent.collections) { agent = agent.copy(collections = it) }
+                if (access.can("connectors") && (LocalDevMode.current || servers.isNotEmpty())) MultiPick("Tools", Icons.Outlined.Extension, servers, agent.mcpServers) { agent = agent.copy(mcpServers = it) }
+                if (access.can("collections")) MultiPick("Knowledge", Icons.AutoMirrored.Outlined.MenuBook, collections, agent.collections) { agent = agent.copy(collections = it) }
             }
             Button(
                 onClick = { choices.act { Agents.save(config, agent); onDone() } },
