@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Line
+import app.localchat.Replies
+import app.localchat.Turn
 import app.localchat.voice.TalkActivity
 import kotlinx.coroutines.launch
 
@@ -123,9 +125,12 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
 private fun Messages(vm: AppViewModel, padding: PaddingValues) {
     val list = rememberLazyListState()
     var editing by remember { mutableStateOf<Line?>(null) }
-    val shown = if (vm.conversation.busy && vm.conversation.lines.last().role == "user") vm.conversation.lines + Line("assistant", "…") else vm.conversation.lines
+    val lines = vm.conversation.lines
+    val turns = remember(lines, vm.session.thinkTags) { Replies.group(lines, vm.session.thinkTags) }
+    // A reply that has not written anything yet still shows, as a Thinking heading.
+    val shown = if (vm.conversation.busy && turns.last() is Turn.Asked) turns + Turn.Answered(emptyList()) else turns
     // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
-    LaunchedEffect(shown.size, shown.last().text.length, padding.calculateBottomPadding()) {
+    LaunchedEffect(shown.size, lines.size, lines.last().text.length, padding.calculateBottomPadding()) {
         list.scrollToItem(shown.lastIndex, Int.MAX_VALUE)
     }
     LazyColumn(
@@ -133,7 +138,9 @@ private fun Messages(vm: AppViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        itemsIndexed(shown) { index, line -> MessageItem(line, vm.session.thinkTags, vm.session.config, actionsFor(vm, shown, index) { editing = it }) }
+        itemsIndexed(shown) { index, turn ->
+            MessageItem(turn, vm.session.config, actionsFor(vm, shown, index) { editing = it }, live = vm.conversation.busy && index == shown.lastIndex)
+        }
     }
     editing?.let { line ->
         AskText(
@@ -144,19 +151,21 @@ private fun Messages(vm: AppViewModel, padding: PaddingValues) {
 }
 
 /**
- * What one line offers. Everyone can copy; editing, writing again and forking need the line to be saved
- * on the server and no reply running. Browser chats keep their new lines on the phone until the browser
- * closes, so they offer copy only.
+ * What one message or reply offers. Everyone can copy; editing, writing again and forking need it to be
+ * saved on the server and no reply running. A reply forks from its last saved line. Browser chats keep
+ * their new lines on the phone until the browser closes, so they offer copy only.
  */
-private fun actionsFor(vm: AppViewModel, shown: List<Line>, index: Int, onEdit: (Line) -> Unit): MessageActions? {
-    val line = shown[index]
-    if (line.role != "user" && line.role != "assistant") return null
+private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: (Line) -> Unit): MessageActions? {
     if (vm.conversation.busy && index == shown.lastIndex) return null // still being written
+    val turn = shown[index]
+    val line = when (turn) {
+        is Turn.Asked -> turn.line
+        is Turn.Answered -> turn.lines.lastOrNull { it.seq > 0 } ?: turn.lines.last()
+    }
     val onServer = !vm.conversation.busy && line.seq > 0 && vm.conversation.current?.id !in vm.browser.open
-    val lastReply = line.role == "assistant" && shown.drop(index + 1).none { it.role == "user" || it.role == "assistant" }
     return MessageActions(
-        edit = { onEdit(line) }.takeIf { onServer && line.role == "user" },
-        regenerate = { vm.conversation.regenerate(); Unit }.takeIf { onServer && lastReply },
+        edit = { onEdit(line) }.takeIf { onServer && turn is Turn.Asked },
+        regenerate = { vm.conversation.regenerate(); Unit }.takeIf { onServer && turn is Turn.Answered && index == shown.lastIndex },
         fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
     )
 }

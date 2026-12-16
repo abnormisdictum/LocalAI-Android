@@ -170,6 +170,7 @@ class Conversation(
             "text" -> lines = lines.extend("assistant", event.text)
             "reasoning" -> lines = lines.extend("reasoning", event.text)
             "tool_start" -> lines = lines + Line("tool", event.text)
+            "tool_end" -> lines = lines.finish(event.text)
             "error" -> feedback.fail(event.text)
             "turn_end", "cleared", "compacted" -> settle(chat)
         }

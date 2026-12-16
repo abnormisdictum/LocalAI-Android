@@ -1,52 +1,59 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material.icons.automirrored.outlined.CallSplit
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Line
+import app.localchat.Replies
 import app.localchat.ServerConfig
-import app.localchat.ThinkTags
-import app.localchat.Thinking
+import app.localchat.ToolCall
+import app.localchat.Turn
 
 /** What can be done with one message; an action left null isn't offered. */
 class MessageActions(
@@ -55,14 +62,11 @@ class MessageActions(
     val fork: (() -> Unit)? = null,
 )
 
-/** Draws one transcript line in the style its role calls for; [tags] find thinking written inside a reply. */
+/** Draws one of your messages, or one whole reply; [live] while that reply is still being written. */
 @Composable
-fun MessageItem(line: Line, tags: ThinkTags, config: ServerConfig, actions: MessageActions? = null) = when (line.role) {
-    "user" -> UserBubble(line, config, actions)
-    "reasoning" -> Reasoning(line.text)
-    "tool" -> Tool(line.text.lineSequence().first())
-    "failure" -> ErrorBanner(line.text.ifBlank { "The turn failed." })
-    else -> Reply(line.text, tags, actions)
+fun MessageItem(turn: Turn, config: ServerConfig, actions: MessageActions?, live: Boolean) = when (turn) {
+    is Turn.Asked -> UserBubble(turn.line, config, actions)
+    is Turn.Answered -> Reply(turn, actions, live)
 }
 
 /** User turns sit in a bubble on the right, under the files they carried; tap or hold it for copy, edit and fork. */
@@ -90,60 +94,113 @@ private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions
     }
 }
 
-/** Replies run full width as selectable Markdown, with any inline thinking folded into its own card, and actions below. */
+/** A reply: its steps folded under one Thinking card, then the answer as selectable Markdown, why it ended early, and its actions. */
 @Composable
-private fun Reply(text: String, tags: ThinkTags, actions: MessageActions?) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    val parts = Thinking.split(text, tags)
-    parts.forEach { part ->
-        if (part.thinking) Reasoning(part.text) else SelectionContainer { Markdown(part.text, Modifier.fillMaxWidth()) }
-    }
-    actions?.let { ReplyActions(parts.filterNot { it.thinking }.joinToString("\n\n") { it.text.trim() }, it) }
+private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (live || reply.steps.isNotEmpty()) Steps(reply.steps, live)
+    reply.answer?.let { SelectionContainer { Markdown(it.text.trim(), Modifier.fillMaxWidth()) } }
+    reply.failures.forEach { ErrorBanner(it.text.ifBlank { "The turn failed." }) }
+    actions?.let { ReplyActions(reply.text.trim(), it) }
 }
 
-/** Small buttons under a reply: copy (without the thinking), write again, fork from here. */
+/** Small buttons under a reply: copy its answer, write again, fork from here. */
 @Composable
 private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier.offset(x = (-12).dp)) {
     val copy = rememberCopy()
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = tint) }
+    if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = tint) }
     actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, "Write this reply again", Modifier.size(20.dp), tint = tint) } }
     actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, "Fork from here", Modifier.size(20.dp), tint = tint) } }
 }
 
-/** A tool the model used, as a small chip. */
+/** Every step of a reply under one heading, folded until tapped; while [live], the heading follows the latest step. */
 @Composable
-private fun Tool(name: String) = AssistChip(
-    onClick = {},
-    label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) },
-    leadingIcon = { Icon(if (name.startsWith("Browser")) Icons.Outlined.Language else Icons.Outlined.Build, null, Modifier.size(AssistChipDefaults.IconSize)) },
-)
-
-/** The model's thinking, folded to one line until tapped; unfolded, it is Markdown too. */
-@Composable
-private fun Reasoning(text: String) {
+private fun Steps(steps: List<Line>, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Surface(
-        onClick = { open = !open },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.Psychology, null, tint = MaterialTheme.colorScheme.primary)
-            if (open) {
-                SelectionContainer(Modifier.weight(1f)) { Markdown(text.trim()) }
-            } else {
-                Text(
-                    "Thinking: " + text.trim().replace('\n', ' '),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontStyle = FontStyle.Italic,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
+    val raw = LocalDevMode.current
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) "Fold the steps" else "Show the steps") { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (live) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Lightbulb, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(if (live) Replies.working(steps) else Replies.heading(steps), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    steps.lastOrNull()?.takeIf { live && !open }?.let { Faint(Replies.latest(it, raw), TextOverflow.StartEllipsis) }
+                }
+                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "Fold" else "Unfold")
+            if (open && steps.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { steps.forEach { Step(it, raw) } }
+            }
         }
     }
+}
+
+/** One step: a line that names it, tapped open for the whole of it. A tool shows what it was asked and what came back. */
+@Composable
+private fun Step(step: Line, raw: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val tool = ToolCall.of(step.text).takeIf { step.role == "tool" }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClickLabel = if (open) "Fold" else "Show all") { open = !open }.padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(stepIcon(step.role, tool?.name), null, Modifier.size(18.dp), tint = if (step.role == "reasoning") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                when {
+                    tool != null -> {
+                        Text(Replies.name(tool.name, raw), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        if (!open && tool.input.isNotEmpty()) Faint(tool.input, TextOverflow.Ellipsis, FontFamily.Monospace)
+                    }
+                    step.role == "reasoning" -> {
+                        Text("Thinking", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        if (!open) Faint(step.text.trim(), TextOverflow.Ellipsis)
+                    }
+                    open -> SelectionContainer { Markdown(step.text.trim()) } // words written on the way
+                    else -> Faint(step.text.trim(), TextOverflow.Ellipsis, style = FontStyle.Italic)
+                }
+            }
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (open && step.role != "assistant") Column(Modifier.padding(start = 32.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (tool == null) SelectionContainer { Markdown(step.text.trim()) }
+            else {
+                if (tool.input.isNotEmpty()) Detail("Asked with", tool.input)
+                Detail("Result", tool.output.ifEmpty { "Nothing came back yet." })
+            }
+        }
+    }
+}
+
+/** A labelled block of a tool call's input or result, in the type the model wrote it in. */
+@Composable
+private fun Detail(label: String, text: String) {
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+        SelectionContainer { Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+    }
+}
+
+/** One faint line of a step, cut at [cut]. */
+@Composable
+private fun Faint(text: String, cut: TextOverflow, family: FontFamily? = null, style: FontStyle? = null) = Text(
+    text.replace('\n', ' '),
+    maxLines = 1,
+    overflow = cut,
+    fontFamily = family,
+    fontStyle = style,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+private fun stepIcon(role: String, tool: String?): ImageVector = when {
+    role == "reasoning" -> Icons.Outlined.Lightbulb
+    tool == null -> Icons.Outlined.ChatBubbleOutline
+    tool.startsWith("Browser", ignoreCase = true) -> Icons.Outlined.Language
+    else -> Icons.Outlined.Build
 }

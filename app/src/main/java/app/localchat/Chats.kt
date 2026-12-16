@@ -20,14 +20,15 @@ data class Chat(val id: String, val title: String, val model: String, val update
 
 /**
  * One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the
- * server (0 until saved there); [files] are what a user message carried.
+ * server (0 until saved there); [files] are what a user message carried; [ms] how long the model
+ * thought, on a reasoning line the server timed. A tool line is "name: what it was asked", then its result.
  */
-data class Line(val role: String, val text: String, val seq: Long = 0, val files: List<Attached> = emptyList())
+data class Line(val role: String, val text: String, val seq: Long = 0, val files: List<Attached> = emptyList(), val ms: Long = 0)
 
 /** A file a message carried: [path] in the person's files on the server ("" until it is saved there); [missing] once deleted there. */
 data class Attached(val name: String, val mime: String, val size: Long = 0, val path: String = "", val missing: Boolean = false)
 
-/** One live event of a running turn: for tool events, text is the tool's name; [id] lets a stream resume after it. */
+/** One live event of a running turn: for tool events, text is the tool line (see [Line]); [id] lets a stream resume after it. */
 data class ChatEvent(val kind: String, val text: String, val id: String = "")
 
 /** A chat's own model settings; null or empty means the model's default. */
@@ -51,6 +52,10 @@ fun period(updated: String, today: LocalDate): String {
         else -> "Older"
     }
 }
+
+/** Puts a finished tool call's result into the line its start made. */
+fun List<Line>.finish(tool: String): List<Line> =
+    indexOfLast { it.role == "tool" && it.text == tool.substringBefore('\n') }.let { at -> if (at < 0) this else take(at) + this[at].copy(text = tool) + drop(at + 1) }
 
 /** Adds streamed text to the last line when it has the same role, or starts a new line. */
 fun List<Line>.extend(role: String, text: String): List<Line> =
@@ -79,7 +84,7 @@ object Chats {
     suspend fun lines(config: ServerConfig, id: String) =
         Json.objects(JSONObject(Api.get(config, path(id, "/messages?limit=1000"))).getJSONArray("messages"))
             .filter { it.getString("role") in shownRoles }
-            .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq"), attached(it.optJSONArray("attachments"))) }
+            .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq"), attached(it.optJSONArray("attachments")), it.optLong("dur_ms")) }
 
     /** Sends a message; with [files] as a form, which the server saves in the chat's folder. */
     suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()) =
@@ -98,8 +103,12 @@ object Chats {
      */
     fun events(config: ServerConfig, id: String, after: String = "", onOpen: suspend () -> Unit): Flow<ChatEvent> =
         Api.events(config, path(id, "/events") + after.takeIf(String::isNotEmpty)?.let { "?after=" + Api.encode(it) }.orEmpty(), onOpen).map { event ->
-            JSONObject(event.data).let { ChatEvent(it.getString("kind"), it.optJSONObject("tool")?.optString("name") ?: it.optString("text"), event.id) }
+            JSONObject(event.data).let { ChatEvent(it.getString("kind"), it.optJSONObject("tool")?.let(::toolLine) ?: it.optString("text"), event.id) }
         }
+
+    /** A tool event as the transcript keeps the call: its start gives the first line, its end adds the result. */
+    private fun toolLine(tool: JSONObject) =
+        tool.optString("name") + ": " + tool.optString("summary") + tool.optString("output").takeIf(String::isNotEmpty)?.let { "\n" + it }.orEmpty()
 
     /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn. */
     fun answer(config: ServerConfig, id: String, text: String): Flow<String> =
