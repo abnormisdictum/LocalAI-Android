@@ -77,7 +77,7 @@ object BrowserAgent {
                 val args = runCatching { JSONObject(call.getJSONObject("function").optString("arguments")) }.getOrDefault(JSONObject())
                 onStep(doing(name, args))
                 val result = act(name, args)
-                onLine(Line("tool", "Browser · " + done(result)))
+                onLine(Line("tool", "Browser: " + done(result)))
                 messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.optString("id")).put("content", withoutPicture(result)))
                 if (vision && result.optString("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
             }

@@ -46,7 +46,7 @@ class BrowserAgentTest {
         )
         assertEquals("Done, the page says hello.", answer)
         assertEquals(listOf("Opening example.com"), steps)
-        assertEquals(listOf(Line("tool", "Browser · Opened example.com")), lines)
+        assertEquals(listOf(Line("tool", "Browser: Opened example.com")), lines)
         assertEquals(6, requests.first().getJSONArray("tools").length())
         // system, user, assistant, user: the tool line from the earlier chat is left out.
         assertEquals(4, requests.first().getJSONArray("messages").length())
