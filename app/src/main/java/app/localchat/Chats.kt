@@ -1,11 +1,5 @@
 package app.localchat
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.takeWhile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -21,15 +15,22 @@ data class Chat(val id: String, val title: String, val model: String, val update
 /**
  * One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the
  * server (0 until saved there); [files] are what a user message carried; [ms] how long the model
- * thought, on a reasoning line the server timed. A tool line is "name: what it was asked", then its result.
+ * thought, on a reasoning line the server timed. A tool line is "name: what it was asked", then its result
+ * (see [ToolCall]); [call] is its call's id while it is streamed live, so its result finds it.
  */
-data class Line(val role: String, val text: String, val seq: Long = 0, val files: List<Attached> = emptyList(), val ms: Long = 0)
+data class Line(val role: String, val text: String, val seq: Long = 0, val files: List<Attached> = emptyList(), val ms: Long = 0, val call: String = "")
 
 /** A file a message carried: [path] in the person's files on the server ("" until it is saved there); [missing] once deleted there. */
 data class Attached(val name: String, val mime: String, val size: Long = 0, val path: String = "", val missing: Boolean = false)
 
-/** One live event of a running turn: for tool events, text is the tool line (see [Line]); [id] lets a stream resume after it. */
-data class ChatEvent(val kind: String, val text: String, val id: String = "")
+/**
+ * What the server did with a message: it [started] a turn, or the chat is busy and it waits as
+ * [pendingId] for the running turn's next step, or the chat [waiting] in line for its agent runs it later.
+ */
+data class Sent(val started: Boolean, val pendingId: String = "", val waiting: Boolean = false) {
+    /** True when a turn of its own will run it (now or later), rather than the turn already running. */
+    val ownTurn get() = started || waiting
+}
 
 /** A chat's own model settings; null or empty means the model's default. */
 data class ChatSettings(
@@ -53,22 +54,22 @@ fun period(updated: String, today: LocalDate): String {
     }
 }
 
-/** Puts a finished tool call's result into the line its start made. */
-fun List<Line>.finish(tool: String): List<Line> =
-    indexOfLast { it.role == "tool" && it.text == tool.substringBefore('\n') }.let { at -> if (at < 0) this else take(at) + this[at].copy(text = tool) + drop(at + 1) }
+/** Puts a finished tool call's result ([done], a tool line with its call's id) into the line its start made. */
+fun List<Line>.finish(done: Line): List<Line> =
+    indexOfLast { it.role == "tool" && it.call == done.call }.let { at -> if (at < 0) this + done else take(at) + done + drop(at + 1) }
 
 /** Adds streamed text to the last line when it has the same role, or starts a new line. */
 fun List<Line>.extend(role: String, text: String): List<Line> =
     if (lastOrNull()?.role == role) dropLast(1) + last().let { it.copy(text = it.text + text) } else this + Line(role, text)
 
-/** The server's chats (/api/chats): the list, one chat's transcript, live events, and every change to a chat. */
+/** The server's chats (/api/chats): the list, one chat's transcript, and every change to a chat. Live events are in ChatFeed.kt. */
 object Chats {
     private const val BASE = "/api/chats"
 
     /** Transcript roles the app shows; bookkeeping lines (checkpoints, goals...) stay on the server. */
     private val shownRoles = setOf("user", "assistant", "reasoning", "tool", "failure")
 
-    private fun path(id: String, rest: String = "") = Api.path(BASE, id) + rest
+    fun path(id: String, rest: String = "") = Api.path(BASE, id) + rest
 
     suspend fun list(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE?kind=chat")).getJSONArray("conversations")).map(::chat)
 
@@ -87,37 +88,22 @@ object Chats {
             .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq"), attached(it.optJSONArray("attachments")), it.optLong("dur_ms")) }
 
     /** Sends a message; with [files] as a form, which the server saves in the chat's folder. */
-    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()) =
-        if (files.isEmpty()) Api.post(config, path(id, "/messages"), JSONObject().put("text", text).toString())
-        else Api.form(config, path(id, "/messages"), "files", files, mapOf("text" to text))
+    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()): Sent =
+        if (files.isEmpty()) sent(Api.post(config, path(id, "/messages"), JSONObject().put("text", text).toString()))
+        else sent(Api.form(config, path(id, "/messages"), "files", files, mapOf("text" to text)))
+
+    /** A server that doesn't say (an older one) has started the turn. */
+    private fun sent(reply: String) = runCatching { JSONObject(reply) }.getOrDefault(JSONObject()).let {
+        Sent(it.optBoolean("started", !it.has("pending_id")), it.optString("pending_id"), it.optBoolean("waiting"))
+    }
 
     /** One of the person's files on the server, such as a photo sent in a chat. */
     suspend fun file(config: ServerConfig, path: String) = Api.bytes(config, "$BASE/files/content?path=" + Api.encode(path), limit = 25 shl 20)
 
     suspend fun stop(config: ServerConfig, id: String) = Api.post(config, path(id, "/stop"))
 
-    /**
-     * Live events of a chat. With [after] (the id of the last event received) the server first replays
-     * what was missed, or sends "resync" when it can't. [onOpen] runs once the stream is connected,
-     * so nothing sent from it is missed.
-     */
-    fun events(config: ServerConfig, id: String, after: String = "", onOpen: suspend () -> Unit): Flow<ChatEvent> =
-        Api.events(config, path(id, "/events") + after.takeIf(String::isNotEmpty)?.let { "?after=" + Api.encode(it) }.orEmpty(), onOpen).map { event ->
-            JSONObject(event.data).let { ChatEvent(it.getString("kind"), it.optJSONObject("tool")?.let(::toolLine) ?: it.optString("text"), event.id) }
-        }
-
-    /** A tool event as the transcript keeps the call: its start gives the first line, its end adds the result. */
-    private fun toolLine(tool: JSONObject) =
-        tool.optString("name") + ": " + tool.optString("summary") + tool.optString("output").takeIf(String::isNotEmpty)?.let { "\n" + it }.orEmpty()
-
-    /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn. */
-    fun answer(config: ServerConfig, id: String, text: String): Flow<String> =
-        events(config, id) { send(config, id, text) }
-            .dropWhile { it.kind != "turn_start" } // a chat that is busy runs the message once its current turn ends
-            .takeWhile { it.kind != "turn_end" }
-            .onEach { if (it.kind == "error") error(it.text) }
-            .filter { it.kind == "text" }
-            .map { it.text }
+    /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn (see [answerTo]). */
+    fun answer(config: ServerConfig, id: String, text: String) = answerTo(config, id, text)
 
     suspend fun rename(config: ServerConfig, id: String, title: String) = Api.patch(config, path(id), JSONObject().put("title", title).toString())
 

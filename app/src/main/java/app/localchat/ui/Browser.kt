@@ -74,10 +74,10 @@ fun BrowserButton(vm: AppViewModel) {
 fun BrowserBubble(vm: AppViewModel) {
     val chat = vm.conversation.current?.takeIf { it.id in vm.browser.open } ?: return
     val context = LocalContext.current
-    val step = vm.browser.steps[chat.id]
+    val step = vm.browser.step(chat.id)
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Surface(
-            onClick = { context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, chat.id)) },
+            onClick = { context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, vm.browser.tab(chat.id))) },
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.primaryContainer,
             shadowElevation = 3.dp,

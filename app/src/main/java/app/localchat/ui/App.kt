@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,16 +70,24 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         val dock: @Composable () -> Unit = { Dock(screen, go) }
         BackHandler(enabled = screen != (if (connected) Screens.CHAT else Screens.SETTINGS)) { go(Screens.parent(screen)) }
         LaunchedEffect(vm.showChat) { if (vm.showChat) screen = Screens.CHAT.also { vm.showChat = false } }
-        when (screen) {
-            Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
-            Screens.KNOWLEDGE -> KnowledgeScreen(vm.session.config, dock)
-            Screens.MODELS -> ModelsScreen(vm.session.config, dock)
-            Screens.SETTINGS -> SettingsScreen(vm, dock.takeIf { connected }, go)
-            Screens.SERVER_SETTINGS -> ServerSettingsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
-            Screens.CONNECTORS -> ConnectorsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
-            Screens.API_KEYS -> ApiKeysScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
-            Screens.LICENSES -> LicensesScreen(onBack = { go(Screens.SETTINGS) })
-            else -> ChatScreen(vm, go)
-        }
+        // Another server, key or proxy: every screen reads afresh, nothing of the last one is shown.
+        key(vm.session.config.baseUrl, vm.session.config.apiKey, vm.session.config.headers) { Screen(vm, screen, go, dock) }
+    }
+}
+
+/** The screen named [screen]. */
+@Composable
+private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, dock: @Composable () -> Unit) {
+    val connected = vm.session.connected
+    when (screen) {
+        Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
+        Screens.KNOWLEDGE -> KnowledgeScreen(vm.session.config, dock)
+        Screens.MODELS -> ModelsScreen(vm.session.config, dock)
+        Screens.SETTINGS -> SettingsScreen(vm, dock.takeIf { connected }, go)
+        Screens.SERVER_SETTINGS -> ServerSettingsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
+        Screens.CONNECTORS -> ConnectorsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
+        Screens.API_KEYS -> ApiKeysScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
+        Screens.LICENSES -> LicensesScreen(onBack = { go(Screens.SETTINGS) })
+        else -> ChatScreen(vm, go)
     }
 }

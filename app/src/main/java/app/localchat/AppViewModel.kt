@@ -8,7 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.localchat.browser.BrowserChats
 import app.localchat.browser.BrowserLink
-import java.time.Instant
+import app.localchat.browser.saveClosed
 
 /**
  * Everything the screens show, in four parts that each do one job: the [session] (server and this
@@ -17,18 +17,22 @@ import java.time.Instant
  * chats live on the server.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    val session = Session(Settings(app))
+    private val settings = Settings(app)
+    val session = Session(settings)
     val feedback = Feedback(viewModelScope) { session.devMode }
     val chatList: ChatList = ChatList(session, viewModelScope) { conversation.current?.id }
-    val conversation: Conversation = Conversation(session, chatList, feedback, viewModelScope)
-    val browser = BrowserChats(
+    val browser: BrowserChats = BrowserChats(
         session, feedback, viewModelScope, BrowserLink(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
-        onTurnEnd = { chat -> if (chat == conversation.current?.id) conversation.working(false) else chatList.finishedElsewhere(chat) },
+        onTurnEnd = ::browserTurnEnded,
     )
+    val conversation = Conversation(session, chatList, feedback, viewModelScope, local = browser::unsaved, localWork = browser::working)
 
     /** The message being written. */
     val draft = Draft()
+
+    /** Whether the app is on screen; browser chats are saved to the server when it leaves. */
+    private var visible = false
 
     init {
         outbox(app.cacheDir).listFiles()?.forEach { it.delete() } // left over from a send the app didn't see finish
@@ -37,11 +41,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reads what the user may do, the models and the chats from the server again. */
     fun refresh() {
-        if (session.connected) feedback.attempt { session.load(); chatList.load() }
+        if (session.connected) feedback.report { session.load(); chatList.load() }
     }
 
+    /**
+     * Uses another server, or the same one with another key or headers. Moving to another server
+     * leaves nothing of the last one: its open chat, browsers (saved there first) and list go.
+     */
     fun connect(baseUrl: String, apiKey: String, headers: String) {
+        val before = session.config
         session.connect(baseUrl, apiKey, headers)
+        if (session.config.baseUrl != before.baseUrl) {
+            val closed = browser.closeAll()
+            conversation.newChat()
+            chatList.reset()
+            if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
+        }
         refresh()
     }
 
@@ -62,7 +77,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(chat: Chat) {
         chatList.seen(chat.id)
-        conversation.open(chat, browser.unsaved(chat.id), browser.working(chat.id))
+        conversation.open(chat)
     }
 
     /** True while [chat]'s model is answering: on the server, in this phone's browser, or in the open chat. */
@@ -70,12 +85,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sends the draft. A browser chat runs on this phone with words only, so it never takes files. */
     fun send() {
-        feedback.notice = null
         val (text, files) = draft.take()
         val chat = conversation.current
         if (chat != null && browser.isOpen(chat.id)) {
-            conversation.working(true)
-            browser.send(chat, text)
+            feedback.notice = null
+            browser.send(chat.id, text)
         } else {
             val resolver = getApplication<Application>().contentResolver
             conversation.send(text, files.map { it.upload(resolver) }) { files.forEach(PendingFile::discard) }
@@ -106,24 +120,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * first, so the conversation has somewhere to be saved. Ad blockers that failed are mentioned,
      * with the reason in developer mode.
      */
-    fun startBrowser() = feedback.attempt {
-        feedback.notice = null
+    fun startBrowser() = conversation.attempt {
         val problems = browser.start(conversation.ensureChat(), conversation.lines)
         if (problems.isNotEmpty()) {
             feedback.notice = listOfNotNull("Ad blocking is partly off in this browser: some blockers couldn't load.", problems.joinToString("\n").takeIf { session.devMode }).joinToString("\n")
         }
     }
 
-    /** Closes the open chat's browser and saves what was said meanwhile to the server's copy of the chat. */
+    /** Saves what the open chat's browser said to the server's copy of the chat, then closes it. If saving fails, it stays open. */
     fun closeBrowser() {
         val chat = conversation.current ?: return
-        val unsaved = browser.close(chat.id)
-        if (unsaved.isNotEmpty()) feedback.attempt {
-            val saved = Chats.saveLines(session.config, chat, unsaved, Instant.now().toString())
-            chatList.load()
-            if (chat.id == conversation.current?.id) open(saved)
+        feedback.attempt {
+            val now = saveBrowser(chat.id)?.id ?: chat.id
+            browser.close(now)
         }
     }
 
-    override fun onCleared() = browser.closeAll()
+    /** The app is on screen again. */
+    fun shown() {
+        visible = true
+    }
+
+    /** The app left the screen: every browser chat is saved, so nothing said in it is lost if Android closes the app. */
+    fun hidden() {
+        visible = false
+        browser.open.forEach { chat -> feedback.report { saveBrowser(chat) } }
+    }
+
+    /** A browser turn ended: the side panel marks it when the chat isn't open, and with the app out of sight it is saved at once. */
+    private fun browserTurnEnded(chat: String) {
+        if (chat != conversation.current?.id) chatList.finishedElsewhere(chat)
+        if (!visible) feedback.report { saveBrowser(chat) }
+    }
+
+    /** Saves [chat]'s browser lines; the chat goes on under its new id everywhere (screen, side panel, talk). */
+    private suspend fun saveBrowser(chat: String): Chat? = browser.save(chat)?.also { saved ->
+        conversation.replaced(chat, saved)
+        chatList.replaced(chat, saved.id)
+        settings.replaceTalkChat(chat, saved.id)
+        chatList.load()
+    }
+
+    override fun onCleared() {
+        browser.closeAll()
+    }
 }

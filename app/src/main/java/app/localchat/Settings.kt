@@ -7,8 +7,8 @@ import app.localchat.voice.VoiceSettings
 import org.json.JSONObject
 
 /** Persists the server address, optional API key, proxy headers and chosen model in app-private storage. */
-class Settings(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class Settings(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
 
     fun load() = ServerConfig(
         baseUrl = prefs.getString(KEY_URL, "").orEmpty(),
@@ -49,10 +49,22 @@ class Settings(context: Context) {
     fun onVoiceSaved(changed: () -> Unit) =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_VOICE) changed() }.also(prefs::registerOnSharedPreferenceChangeListener)
 
-    /** The chat the last voice talk with [who] (a model, or a saved agent's id) was saved in, so the next one can carry on there. */
-    fun loadTalkChat(who: String): String? = talkChats().optString(who).ifEmpty { null }
+    /**
+     * The chat the last voice talk with [who] (a model, or a saved agent's id) was saved in on the
+     * server set now, so the next one can carry on there.
+     */
+    fun loadTalkChat(who: String): String? = talkChats().optString(talkKey(who)).ifEmpty { null }
 
-    fun saveTalkChat(who: String, id: String) = prefs.edit { putString(KEY_TALK_CHAT, talkChats().put(who, id).toString()) }
+    fun saveTalkChat(who: String, id: String) = prefs.edit { putString(KEY_TALK_CHAT, talkChats().put(talkKey(who), id).toString()) }
+
+    /** Chat [old] was saved again as [next]: a talk that would carry on in it carries on in [next]. */
+    fun replaceTalkChat(old: String, next: String) {
+        val chats = talkChats()
+        chats.keys().asSequence().toList().filter { chats.optString(it) == old }.forEach { chats.put(it, next) }
+        prefs.edit { putString(KEY_TALK_CHAT, chats.toString()) }
+    }
+
+    private fun talkKey(who: String) = prefs.getString(KEY_URL, "").orEmpty().trimEnd('/') + " " + who
 
     private fun talkChats() = runCatching { JSONObject(prefs.getString(KEY_TALK_CHAT, "{}").orEmpty()) }.getOrElse { JSONObject() }
 
