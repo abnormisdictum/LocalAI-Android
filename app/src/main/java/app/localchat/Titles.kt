@@ -18,6 +18,16 @@ object Titles {
         return start.isEmpty() || start == "New chat" || firstMessage.replace(Regex("\\s+"), " ").trim().startsWith(start)
     }
 
+    /**
+     * Names chat [id] after what it is about, once its first reply is in, unless its [title] is one the
+     * person chose. Returns the new title, or null when it was left as it is.
+     */
+    suspend fun name(config: ServerConfig, id: String, title: String, model: String, lines: List<Line>): String? {
+        val first = lines.firstOrNull { it.role == "user" }?.text ?: return null
+        if (lines.none { it.role == "assistant" } || !isPlaceholder(title, first)) return null
+        return suggest(config, model, lines).takeIf(String::isNotEmpty)?.also { Chats.rename(config, id, it) }
+    }
+
     /** Asks [model] for a title for the start of [lines]; empty when it gives nothing usable. */
     suspend fun suggest(config: ServerConfig, model: String, lines: List<Line>): String {
         val excerpt = lines.filter { it.role == "user" || it.role == "assistant" }.take(4).joinToString("\n\n") { "${it.role}: ${it.text.take(1500)}" }

@@ -20,17 +20,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** True while a talk has the microphone; always-listening steps aside meanwhile. */
-val talkOpen = MutableStateFlow(false)
 
 /** How long to wait for someone to start speaking. */
 const val WAIT_MS = 8_000L
@@ -88,18 +85,25 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
     private var speaking: Job? = null
     private val taps = Channel<Unit>(Channel.CONFLATED)
 
-    /** Starts listening; also starts a new round once a talk is done. Its work runs off the main thread. */
+    /**
+     * Starts listening; also starts a new round once a talk is done. Its work runs off the main thread,
+     * and only after the last round has wholly ended, so nothing of it is left to change what is shown.
+     */
     fun start() {
-        if (job?.isActive == true) return
-        heard = ""
-        reply = ""
-        problem = null
-        note = null
-        phase = Phase.STARTING
-        job = scope.launch(Dispatchers.Default) { run() }
+        if (job?.isActive == true && phase != Phase.DONE) return
+        val last = job
+        job = scope.launch(Dispatchers.Default) {
+            last?.cancelAndJoin()
+            heard = ""
+            reply = ""
+            problem = null
+            note = null
+            phase = Phase.STARTING
+            run()
+        }
     }
 
-    /** Ends the talk; what was said so far stays in the chat. */
+    /** Ends the talk; what was said so far stays in the chat, and a reply being written is stopped on the server too. */
     fun stop() {
         job?.cancel()
         phase = Phase.DONE
@@ -126,8 +130,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         runCatching { Agents.list(config).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList()) + Models.installed(config).map { Target(it) }
     }
 
-    private suspend fun run() {
-        talkOpen.value = true
+    private suspend fun run() = Mic.use {
         val audio = context.getSystemService(AudioManager::class.java)
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(assistantAudio).build()
         try {
@@ -139,7 +142,6 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
             problem = Errors.plain(failure)
         } finally {
             audio.abandonAudioFocusRequest(focus)
-            talkOpen.value = false
             phase = Phase.DONE
         }
     }
@@ -198,7 +200,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         phase = Phase.ANSWERING
         val speaker = speaker(engines)
         while (taps.tryReceive().isSuccess) continue // a tap before this reply doesn't stop it
-        val ending = coroutineScope {
+        val ending = untilEnded(chat) {
             val stopped = CompletableDeferred<Ending>()
             val jobs = listOfNotNull(
                 launch {
@@ -216,6 +218,14 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         if (chat.id != continuing?.id) TalkChats.remember(context, target, chat)
         if (isNew) name(chat)
         return ending
+    }
+
+    /** Runs [reply] (the reply to a message in [chat]); a talk that ends meanwhile stops that reply on the server too. */
+    private suspend fun untilEnded(chat: Chat, reply: suspend CoroutineScope.() -> Ending): Ending = try {
+        coroutineScope(reply)
+    } catch (ended: CancellationException) {
+        withContext(NonCancellable) { runCatching { Chats.stop(config, chat.id) } }
+        throw ended
     }
 
     /** The voice replies are read with; when it can't be loaded, replies come as text and say why. */
@@ -276,8 +286,6 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
 
     /** Names a new chat after what the talk is about, as the chat screen does; a title is a nicety, never worth an error. */
     private fun name(chat: Chat) = scope.launch {
-        runCatching {
-            Titles.suggest(config, chat.model.ifBlank { config.model }, Chats.lines(config, chat.id)).takeIf(String::isNotEmpty)?.let { Chats.rename(config, chat.id, it) }
-        }
+        runCatching { Titles.name(config, chat.id, chat.title, chat.model.ifBlank { config.model }, Chats.lines(config, chat.id)) }
     }
 }

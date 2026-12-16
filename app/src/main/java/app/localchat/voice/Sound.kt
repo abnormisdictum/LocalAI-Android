@@ -15,6 +15,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
@@ -25,6 +29,28 @@ const val RATE = 16_000
 
 /** How the app's speech is played: as an assistant speaking, so the phone routes and ducks it as such. */
 val assistantAudio: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+/**
+ * Who listens with the microphone besides the wake listener: talks and the speech service other apps
+ * call. Each one holds it while it [use]s it, so one ending never frees it for another still
+ * listening; the wake listener steps aside while it is [busy].
+ */
+object Mic {
+    private val users = MutableStateFlow(0)
+
+    /** True while a talk or the speech service listens. */
+    val busy: Flow<Boolean> = users.map { it > 0 }.distinctUntilChanged()
+
+    /** Runs [block] with the microphone held. */
+    suspend fun <T> use(block: suspend () -> T): T {
+        users.update { it + 1 }
+        try {
+            return block()
+        } finally {
+            users.update { it - 1 }
+        }
+    }
+}
 
 /**
  * The microphone, 16 kHz mono, in 0.1 s frames for as long as it is collected; it is released as
