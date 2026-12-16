@@ -3,9 +3,6 @@ package app.localchat.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import android.content.ClipData
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
@@ -16,11 +13,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,18 +108,6 @@ private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier
     IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = tint) }
     actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, "Write this reply again", Modifier.size(20.dp), tint = tint) } }
     actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, "Fork from here", Modifier.size(20.dp), tint = tint) } }
-}
-
-/** Puts text on the clipboard; Android 13 and newer confirm it themselves, older ones get a short note. */
-@Composable
-private fun rememberCopy(): (String) -> Unit {
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    return { text ->
-        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Message", text))) }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-    }
 }
 
 /** A tool the model used, as a small chip. */

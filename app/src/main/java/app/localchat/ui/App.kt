@@ -45,6 +45,7 @@ object Screens {
     const val SERVER_SETTINGS = "server_settings"
     const val CONNECTORS = "connectors"
     const val API_KEYS = "api_keys"
+    const val LICENSES = "licenses"
     val dock = listOf(
         Destination(CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
         Destination(AGENTS, "Agents", Icons.Outlined.SmartToy),
@@ -54,7 +55,7 @@ object Screens {
     )
 
     /** Where Back leads: from a settings page to Settings, from anywhere else to the chat. */
-    fun parent(screen: String) = if (screen in listOf(SERVER_SETTINGS, CONNECTORS, API_KEYS)) SETTINGS else CHAT
+    fun parent(screen: String) = if (screen in listOf(SERVER_SETTINGS, CONNECTORS, API_KEYS, LICENSES)) SETTINGS else CHAT
 }
 
 /** Shows Settings until a server is set, then the chat or another place of the dock. */
@@ -66,7 +67,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         if (!vm.session.access.shows(screen)) screen = Screens.CHAT
         val go = { next: String -> screen = next; if (next == Screens.CHAT) vm.refresh() }
         val dock: @Composable () -> Unit = { Dock(screen, go) }
-        BackHandler(enabled = connected && screen != Screens.CHAT) { go(Screens.parent(screen)) }
+        BackHandler(enabled = screen != (if (connected) Screens.CHAT else Screens.SETTINGS)) { go(Screens.parent(screen)) }
         LaunchedEffect(vm.showChat) { if (vm.showChat) screen = Screens.CHAT.also { vm.showChat = false } }
         when (screen) {
             Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
@@ -76,6 +77,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
             Screens.SERVER_SETTINGS -> ServerSettingsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
             Screens.CONNECTORS -> ConnectorsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
             Screens.API_KEYS -> ApiKeysScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
+            Screens.LICENSES -> LicensesScreen(onBack = { go(Screens.SETTINGS) })
             else -> ChatScreen(vm, go)
         }
     }

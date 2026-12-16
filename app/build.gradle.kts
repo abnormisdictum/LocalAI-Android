@@ -163,6 +163,8 @@ val bundlePinned = tasks.register<BundlePinned>("bundlePinned") {
     files.put("tts", "$sherpa/tts-models/kitten-nano-en-v0_8-int8.tar.bz2 6fa5be852612ce761094ba74ee6123b4fc4acfefa79bf64dc63acae4a83af2fd assets/voice/tts model.int8.onnx voices.bin tokens.txt")
     files.put("lexicon", "$sherpa/tts-models/lexicon-en-us.txt 8b67ae549a465eee78f92ecb74644ad90c3c58ce65f19c68baf85878a10ef73a assets/voice/tts")
     files.put("numbers", "$sherpa/tts-models/english-tn.tar.bz2 d8155f6f4ce83840b740061691594beff9d2d6513e254c727022152457b8d3d0 assets/voice/tts english_tn.fst")
+    // ONNX Runtime's own third-party notices (it is inside sherpa-onnx), shown on the open-source licenses page.
+    files.put("onnxruntime-notices", "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt 0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2 assets/licenses/onnxruntime")
     assetsDir.set(layout.buildDirectory.dir("generated/pinned/assets"))
     resDir.set(layout.buildDirectory.dir("generated/pinned/res"))
     libsDir.set(layout.buildDirectory.dir("generated/pinned/libs"))

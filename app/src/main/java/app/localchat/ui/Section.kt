@@ -1,6 +1,12 @@
 package app.localchat.ui
 
 import androidx.compose.runtime.getValue
+import android.content.ClipData
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 
 import androidx.compose.ui.text.input.KeyboardType
@@ -404,4 +410,16 @@ fun SettingSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange
     val state = remember(range, steps) { SliderState(value, steps, range) }
     SideEffect { state.value = value }
     Slider(state, onValueChange = onChange, onValueChangeFinished = onDone)
+}
+
+/** Puts text on the clipboard; Android 13 and newer confirm it themselves, older ones get a short note. */
+@Composable
+fun rememberCopy(): (String) -> Unit {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return { text ->
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Text", text))) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    }
 }
