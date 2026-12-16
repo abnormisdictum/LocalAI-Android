@@ -28,7 +28,7 @@ data class EntryContent(val text: String, val chunks: Int)
 object Knowledge {
     private const val BASE = "/api/collections"
 
-    private fun path(name: String, rest: String = "") = "$BASE/${Api.segment(name)}$rest"
+    private fun path(name: String, rest: String = "") = Api.path(BASE, name) + rest
 
     suspend fun library(config: ServerConfig) = JSONObject(Api.get(config, BASE)).let { json ->
         Library(
@@ -54,7 +54,7 @@ object Knowledge {
     suspend fun entries(config: ServerConfig, name: String) = Json.strings(JSONObject(Api.get(config, path(name, "/entries"))).optJSONArray("entries"))
 
     suspend fun content(config: ServerConfig, name: String, entry: String) =
-        JSONObject(Api.get(config, path(name, "/entries/${Api.segment(entry)}"))).let { EntryContent(it.optString("content"), it.optInt("chunk_count")) }
+        JSONObject(Api.get(config, Api.path(path(name, "/entries"), entry))).let { EntryContent(it.optString("content"), it.optInt("chunk_count")) }
 
     suspend fun upload(config: ServerConfig, name: String, fileName: String, content: InputStream) =
         Api.upload(config, path(name, "/upload"), fileName, content)

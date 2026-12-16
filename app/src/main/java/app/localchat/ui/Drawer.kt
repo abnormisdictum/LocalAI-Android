@@ -1,12 +1,8 @@
 package app.localchat.ui
 
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,11 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.localchat.Branding
 import app.localchat.Chat
-import app.localchat.ChatViewModel
+import app.localchat.AppViewModel
 import app.localchat.period
 import java.net.URI
 import java.time.LocalDate
@@ -71,35 +65,35 @@ import java.time.LocalDate
  * The other places of the app are in the dock, so they are not repeated here.
  */
 @Composable
-fun ChatDrawer(vm: ChatViewModel, onClose: () -> Unit) =
+fun ChatDrawer(vm: AppViewModel, onClose: () -> Unit) =
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         var filter by rememberSaveable { mutableStateOf("") }
         var agentsOnly by rememberSaveable { mutableStateOf(false) }
         val today = LocalDate.now()
-        val groups = vm.chats
+        val groups = vm.chatList.chats
             .filter { it.title.contains(filter, ignoreCase = true) && (!agentsOnly || it.agentId.isNotEmpty()) }
             .groupBy { period(it.updated, today) }
-        DrawerHeader(vm.branding) { vm.newChat(); onClose() }
+        DrawerHeader(vm.session.branding) { vm.conversation.newChat(); onClose() }
         SearchField(filter) { filter = it }
-        if (vm.chats.any { it.agentId.isNotEmpty() }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (vm.chatList.chats.any { it.agentId.isNotEmpty() }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !agentsOnly, onClick = { agentsOnly = false }, label = { Text("All") })
             FilterChip(selected = agentsOnly, onClick = { agentsOnly = true }, label = { Text("Agents") })
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            if (vm.chats.isEmpty()) item { EmptyChats() }
+            if (vm.chatList.chats.isEmpty()) item { EmptyChats() }
             groups.forEach { (title, chats) ->
                 item(key = "header $title") { GroupHeader(title) }
                 items(chats, key = { it.id }) { chat ->
                     ChatRow(
-                        chat, vm, selected = chat.id == vm.current?.id, browsing = chat.id in vm.browserChats,
-                        status = when { vm.working(chat) -> Status.WORKING; chat.id in vm.unread -> Status.DONE; else -> Status.NONE },
+                        chat, vm, selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.browser.open,
+                        working = vm.working(chat), unread = chat.id in vm.chatList.unread,
                         onOpen = { vm.open(chat); onClose() },
                     )
                 }
             }
         }
         Text(
-            vm.branding.tagline.ifBlank { runCatching { URI(vm.config.baseUrl).host }.getOrNull() ?: vm.config.baseUrl },
+            vm.session.branding.tagline.ifBlank { runCatching { URI(vm.session.config.baseUrl).host }.getOrNull() ?: vm.session.config.baseUrl },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -157,7 +151,7 @@ private fun GroupHeader(title: String) = Text(
 /** One past chat: tap to open it, hold for rename, duplicate and delete. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: Boolean, status: Status, onOpen: () -> Unit) {
+private fun ChatRow(chat: Chat, vm: AppViewModel, selected: Boolean, browsing: Boolean, working: Boolean, unread: Boolean, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     val title = chat.title.ifBlank { "New chat" }
@@ -173,7 +167,10 @@ private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: 
             if (chat.agentId.isNotEmpty()) Icon(Icons.Outlined.SmartToy, "Agent chat", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             if (browsing) Icon(Icons.Outlined.Language, "Browser open", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            StatusDot(status)
+            when {
+                working -> Dot(MaterialTheme.colorScheme.onSurfaceVariant, pulsing = true, label = "Working")
+                unread -> Dot(NEW_REPLY, pulsing = false, label = "New reply")
+            }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; dialog = "rename" })
@@ -187,29 +184,12 @@ private fun ChatRow(chat: Chat, vm: ChatViewModel, selected: Boolean, browsing: 
     }
     val close = { dialog = "" }
     when (dialog) {
-        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.suggestTitle(chat) })
+        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
         "delete" -> Confirm("Delete \"$title\"?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
 }
 
-/** What a chat's dot says: its model is working, or a reply came in that the person has not seen. */
-private enum class Status { NONE, WORKING, DONE }
-
-/** A grey dot that blinks while the model works, or a green one for a finished reply not yet seen. */
-@Composable
-private fun StatusDot(status: Status) {
-    if (status == Status.NONE) return
-    val blink = if (status == Status.WORKING) {
-        rememberInfiniteTransition(label = "working").animateFloat(1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "blink").value
-    } else 1f
-    Box(
-        Modifier.size(8.dp).alpha(blink).clip(CircleShape)
-            .background(if (status == Status.WORKING) MaterialTheme.colorScheme.onSurfaceVariant else NEW_REPLY)
-            .semantics { contentDescription = if (status == Status.WORKING) "Working" else "New reply" },
-    )
-}
-
-/** The green of a finished reply; it reads well on both light and dark panels. */
+/** The green of a finished reply not yet seen; it reads well on light and dark panels. */
 private val NEW_REPLY = Color(0xFF34A853)
 
 @Composable

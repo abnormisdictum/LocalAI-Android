@@ -1,5 +1,8 @@
 package app.localchat.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,24 +39,21 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import app.localchat.Branding
-import app.localchat.ChatViewModel
+import app.localchat.AppViewModel
 import app.localchat.Line
 import kotlinx.coroutines.launch
 
 /** The conversation; the dock shows under the box only on a fresh chat while the keyboard is down. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit) {
+fun ChatScreen(vm: AppViewModel, dock: @Composable () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     ModalNavigationDrawer(
@@ -64,7 +64,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit) {
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { ModelPicker(vm.current?.model ?: vm.config.model, vm.models.takeIf { !vm.busy }.orEmpty(), vm::chooseModel) },
+                    title = { ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Filled.Menu, "Chats")
@@ -72,7 +72,7 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit) {
                     },
                     actions = {
                         BrowserButton(vm)
-                        IconButton(onClick = { vm.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
+                        IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
                         ChatMenu(vm)
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -82,27 +82,27 @@ fun ChatScreen(vm: ChatViewModel, dock: @Composable () -> Unit) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
                     BrowserBubble(vm)
                     Composer(
-                        busy = vm.busy,
-                        canSend = vm.config.model.isNotBlank(),
-                        error = vm.error,
-                        notice = vm.notice,
+                        busy = vm.conversation.busy,
+                        canSend = vm.session.config.model.isNotBlank(),
+                        error = vm.feedback.error,
+                        notice = vm.feedback.notice,
                         onSend = vm::send,
                         onStop = vm::stop,
                     )
-                    if (vm.lines.isEmpty() && !WindowInsets.isImeVisible) dock()
+                    if (vm.conversation.lines.isEmpty() && !WindowInsets.isImeVisible) dock()
                 }
             },
         ) { padding ->
-            if (vm.lines.isEmpty()) Greeting(vm.agent?.name, Modifier.padding(padding), browser = vm.current?.id in vm.browserChats, branding = vm.branding) else Messages(vm, padding)
+            if (vm.conversation.lines.isEmpty()) Greeting(vm, Modifier.padding(padding)) else Messages(vm, padding)
         }
     }
 }
 
 @Composable
-private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
+private fun Messages(vm: AppViewModel, padding: PaddingValues) {
     val list = rememberLazyListState()
     var editing by remember { mutableStateOf<Line?>(null) }
-    val shown = if (vm.busy && vm.lines.last().role == "user") vm.lines + Line("assistant", "…") else vm.lines
+    val shown = if (vm.conversation.busy && vm.conversation.lines.last().role == "user") vm.conversation.lines + Line("assistant", "…") else vm.conversation.lines
     // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
     LaunchedEffect(shown.size, shown.last().text.length, padding.calculateBottomPadding()) {
         list.scrollToItem(shown.lastIndex, Int.MAX_VALUE)
@@ -112,12 +112,12 @@ private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        itemsIndexed(shown) { index, line -> MessageItem(line, vm.thinkTags, actionsFor(vm, shown, index) { editing = it }) }
+        itemsIndexed(shown) { index, line -> MessageItem(line, vm.session.thinkTags, actionsFor(vm, shown, index) { editing = it }) }
     }
     editing?.let { line ->
         AskText(
             "Edit message", "Message", Icons.Outlined.Edit, initial = line.text, action = "Send", lines = 4,
-            onDismiss = { editing = null }, onDone = { editing = null; vm.edit(line, it) },
+            onDismiss = { editing = null }, onDone = { editing = null; vm.conversation.edit(line, it) },
         )
     }
 }
@@ -127,26 +127,28 @@ private fun Messages(vm: ChatViewModel, padding: PaddingValues) {
  * on the server and no reply running. Browser chats keep their new lines on the phone until the browser
  * closes, so they offer copy only.
  */
-private fun actionsFor(vm: ChatViewModel, shown: List<Line>, index: Int, onEdit: (Line) -> Unit): MessageActions? {
+private fun actionsFor(vm: AppViewModel, shown: List<Line>, index: Int, onEdit: (Line) -> Unit): MessageActions? {
     val line = shown[index]
     if (line.role != "user" && line.role != "assistant") return null
-    if (vm.busy && index == shown.lastIndex) return null // still being written
-    val onServer = !vm.busy && line.seq > 0 && vm.current?.id !in vm.browserChats
+    if (vm.conversation.busy && index == shown.lastIndex) return null // still being written
+    val onServer = !vm.conversation.busy && line.seq > 0 && vm.conversation.current?.id !in vm.browser.open
     val lastReply = line.role == "assistant" && shown.drop(index + 1).none { it.role == "user" || it.role == "assistant" }
     return MessageActions(
         edit = { onEdit(line) }.takeIf { onServer && line.role == "user" },
-        regenerate = { vm.regenerate(); Unit }.takeIf { onServer && lastReply },
-        fork = { vm.fork(line); Unit }.takeIf { onServer },
+        regenerate = { vm.conversation.regenerate(); Unit }.takeIf { onServer && lastReply },
+        fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
     )
 }
 
 @Composable
-private fun Greeting(agent: String?, modifier: Modifier, browser: Boolean = false, branding: Branding = Branding()) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun Greeting(vm: AppViewModel, modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val agent = vm.conversation.agent?.name
+    val browser = vm.conversation.current?.id in vm.browser.open
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when {
             browser -> Icon(Icons.Outlined.Language, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
             agent != null -> Icon(Icons.Outlined.SmartToy, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            else -> BrandLogo(branding, 64.dp)
+            else -> BrandLogo(vm.session.branding, 64.dp)
         }
         Text(
             if (browser) "What should I do on the web?" else agent?.let { "What should $it do?" } ?: "How can I help you today?",

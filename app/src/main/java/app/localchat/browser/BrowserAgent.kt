@@ -1,6 +1,6 @@
 package app.localchat.browser
 
-import app.localchat.Api
+import app.localchat.Completions
 import app.localchat.Json
 import app.localchat.Line
 import app.localchat.ServerConfig
@@ -50,11 +50,9 @@ object BrowserAgent {
     )
 
     /** The model's starting messages: the browser instructions, then the chat so far. */
-    fun start(lines: List<Line>) = JSONArray().put(message("system", instructions)).apply {
-        lines.filter { it.role == "user" || it.role == "assistant" }.forEach { put(message(it.role, it.text)) }
+    fun start(lines: List<Line>) = JSONArray().put(Completions.message("system", instructions)).apply {
+        lines.filter { it.role == "user" || it.role == "assistant" }.forEach { put(Completions.message(it.role, it.text)) }
     }
-
-    fun message(role: String, text: String): JSONObject = JSONObject().put("role", role).put("content", text)
 
     /**
      * Runs one turn: asks the model, carries out the browser steps it asks for, and repeats until it
@@ -70,12 +68,10 @@ object BrowserAgent {
         onLine: (Line) -> Unit,
     ): String {
         repeat(MAX_STEPS) {
-            val request = JSONObject().put("model", model).put("messages", compact(messages)).put("tools", tools)
-            val reply = JSONObject(Api.post(config, "/v1/chat/completions", request.toString()))
-                .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+            val reply = Completions.reply(config, Completions.request(model, compact(messages)).put("tools", tools))
             messages.put(reply)
             val calls = Json.objects(reply.optJSONArray("tool_calls"))
-            if (calls.isEmpty()) return if (reply.isNull("content")) "" else reply.getString("content")
+            if (calls.isEmpty()) return Completions.text(reply)
             calls.forEach { call ->
                 val name = call.getJSONObject("function").getString("name")
                 val args = runCatching { JSONObject(call.getJSONObject("function").optString("arguments")) }.getOrDefault(JSONObject())
@@ -123,7 +119,7 @@ object BrowserAgent {
         return JSONArray(
             all.mapIndexed { i, m ->
                 when (i) {
-                    in pictures -> message(m.getString("role"), "(An older picture of the page was here.)")
+                    in pictures -> Completions.message(m.getString("role"), "(An older picture of the page was here.)")
                     in pages -> JSONObject(m.toString()).put("content", brief(m.getString("content")))
                     else -> m
                 }

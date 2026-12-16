@@ -1,5 +1,8 @@
 package app.localchat.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,9 +10,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.OutputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,11 +22,8 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -36,15 +33,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import app.localchat.Branding
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.localchat.ChatViewModel
+import app.localchat.AppViewModel
 import app.localchat.Thinking
 
 /**
@@ -52,21 +46,21 @@ import app.localchat.Thinking
  * Without a [dock] it is the first-run setup, which opens the chat once saved.
  */
 @Composable
-fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (String) -> Unit) {
+fun SettingsScreen(vm: AppViewModel, dock: (@Composable () -> Unit)?, onOpen: (String) -> Unit) {
     val dev = LocalDevMode.current
-    var url by rememberSaveable { mutableStateOf(vm.config.baseUrl) }
-    val key = rememberTextFieldState(vm.config.apiKey)
-    val headers = rememberTextFieldState(vm.config.headers)
-    var thinkOpen by rememberSaveable { mutableStateOf(vm.thinkTags.open) }
-    var thinkClose by rememberSaveable { mutableStateOf(vm.thinkTags.close) }
-    val edited = url != vm.config.baseUrl || key.text.toString() != vm.config.apiKey || headers.text.toString() != vm.config.headers ||
-        thinkOpen != vm.thinkTags.open || thinkClose != vm.thinkTags.close
+    var url by rememberSaveable { mutableStateOf(vm.session.config.baseUrl) }
+    val key = rememberTextFieldState(vm.session.config.apiKey)
+    val headers = rememberTextFieldState(vm.session.config.headers)
+    var thinkOpen by rememberSaveable { mutableStateOf(vm.session.thinkTags.open) }
+    var thinkClose by rememberSaveable { mutableStateOf(vm.session.thinkTags.close) }
+    val edited = url != vm.session.config.baseUrl || key.text.toString() != vm.session.config.apiKey || headers.text.toString() != vm.session.config.headers ||
+        thinkOpen != vm.session.thinkTags.open || thinkClose != vm.session.thinkTags.close
     Section(if (dock == null) "Welcome" else "Settings", dock = dock, button = {
         if (edited && url.isNotBlank()) {
             ExtendedFloatingActionButton(
                 onClick = {
-                    vm.saveThinkTags(thinkOpen, thinkClose)
-                    vm.saveConfig(url, key.text.toString(), headers.text.toString())
+                    vm.session.saveThinkTags(thinkOpen, thinkClose)
+                    vm.connect(url, key.text.toString(), headers.text.toString())
                     if (dock == null) onOpen(Screens.CHAT)
                 },
                 icon = { Icon(Icons.Outlined.Link, null) },
@@ -78,7 +72,7 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
             Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp).imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ServerBrand(vm.branding, connected = dock != null)
+            ServerBrand(vm.session.branding, connected = dock != null)
             if (dock == null) Text("Enter the address of your LocalAI server to start. The app talks only to this server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Panel("Server connection", Icons.Outlined.Dns, "The app talks only to this server.") {
                 OutlinedTextField(
@@ -105,13 +99,13 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
                     if (connections) PanelRow("Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onClick = { onOpen(Screens.CONNECTORS) })
                 }
             }
-            if (dock != null && vm.access.signedIn) AccountPanel(vm.config, onKeys = { onOpen(Screens.API_KEYS) })
+            if (dock != null && vm.session.access.signedIn) AccountPanel(vm.session.config, onKeys = { onOpen(Screens.API_KEYS) })
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
                 PanelRow(
                     "Developer mode",
                     "Show every server setting, tool connections, proxy headers and error details.",
                     Icons.Outlined.DeveloperMode,
-                    trailing = { Switch(dev, onCheckedChange = vm::saveDevMode) },
+                    trailing = { Switch(dev, onCheckedChange = vm.session::saveDevMode) },
                 )
                 if (dev) {
                     Field(thinkOpen, { thinkOpen = it }, "Thinking start tag, e.g. <think>", Icons.Outlined.Code)
@@ -121,31 +115,6 @@ fun SettingsScreen(vm: ChatViewModel, dock: (@Composable () -> Unit)?, onOpen: (
             }
         }
     }
-}
-
-/** A text field that shows dots (keeping line breaks) until the eye icon is tapped. */
-@Composable
-fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleLine: Boolean) {
-    var shown by rememberSaveable { mutableStateOf(false) }
-    OutlinedTextField(
-        state = state,
-        label = { Text(label) },
-        leadingIcon = { Icon(icon, null) },
-        trailingIcon = {
-            IconButton(onClick = { shown = !shown }) {
-                Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (shown) "Hide" else "Show")
-            }
-        },
-        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = 3),
-        outputTransformation = if (shown) null else Dots,
-        keyboardOptions = KeyboardOptions(keyboardType = if (singleLine) KeyboardType.Password else KeyboardType.Ascii, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-/** Shows every character but line breaks as a dot. */
-private val Dots = OutputTransformation {
-    (0 until length).filter { charAt(it) != '\n' }.forEach { replace(it, it + 1, "•") }
 }
 
 /** The server's logo and name, as its LocalAI branding sets them (LocalAI's own before connecting). */

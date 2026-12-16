@@ -133,8 +133,8 @@ class ApiTest {
     @Test fun editsAndForksMessages() = runBlocking {
         server.route("/api/chats/c1/messages/1/edit") { """{"started":true}""" }
         server.route("/api/chats/c1/fork") { """{"id":"c2","title":"Hi (fork)","model":"llama-3"}""" }
-        ChatEdits.edit(config, "c1", 1, "hello")
-        assertEquals(Chat("c2", "Hi (fork)", "llama-3"), ChatEdits.fork(config, "c1", 3))
+        Chats.edit(config, "c1", 1, "hello")
+        assertEquals(Chat("c2", "Hi (fork)", "llama-3"), Chats.fork(config, "c1", 3))
         assertTrue("POST /api/chats/c1/messages/1/edit {\"text\":\"hello\"}" in seen)
         assertTrue("POST /api/chats/c1/fork {\"from_seq\":3}" in seen)
     }

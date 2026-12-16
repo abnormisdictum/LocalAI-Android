@@ -42,11 +42,11 @@ object Models {
 
     /** A disabled model stays installed but can't be used. */
     suspend fun setEnabled(config: ServerConfig, name: String, on: Boolean) =
-        Api.put(config, "/models/toggle-state/${Api.segment(name)}/${if (on) "enable" else "disable"}", "{}")
+        Api.put(config, Api.path("/models/toggle-state", name) + if (on) "/enable" else "/disable")
 
     /** A pinned model is never unloaded to make room for another. */
     suspend fun setPinned(config: ServerConfig, name: String, on: Boolean) =
-        Api.put(config, "/models/toggle-pinned/${Api.segment(name)}/${if (on) "pin" else "unpin"}", "{}")
+        Api.put(config, Api.path("/models/toggle-pinned", name) + if (on) "/pin" else "/unpin")
 
     /** Reads the model files on the server again, after changes made outside LocalAI. */
     suspend fun reloadAll(config: ServerConfig) = Api.post(config, "/models/reload")
@@ -67,11 +67,11 @@ object Models {
         follow(config, Api.post(config, "/models/apply", JSONObject().put("id", id).toString()), progress)
 
     suspend fun remove(config: ServerConfig, name: String) =
-        follow(config, Api.post(config, "/models/delete/${Api.segment(name)}"), {})
+        follow(config, Api.post(config, Api.path("/models/delete", name)), {})
 
     /** Polls a gallery job until it ends; a failed job becomes an exception with the server's message. */
     private suspend fun follow(config: ServerConfig, response: String, progress: (Double) -> Unit) {
-        val job = "/models/jobs/" + JSONObject(response).getString("uuid")
+        val job = Api.path("/models/jobs", JSONObject(response).getString("uuid"))
         while (true) {
             val status = JSONObject(Api.get(config, job))
             progress(status.optDouble("progress", 0.0))
