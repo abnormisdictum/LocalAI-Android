@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.log10
 import kotlin.math.sqrt
@@ -86,32 +87,38 @@ class SpeechService : RecognitionService() {
         }
         job = scope.launch {
             val settings = Settings(this@SpeechService)
+            val voice = settings.loadVoice()
             try {
-                val transcriber = Speech.transcriber(this@SpeechService, settings.load(), settings.loadVoice())
-                try {
-                    VoiceDetector(VoiceModels.folder(this@SpeechService, Stage.VAD), settings.loadVoice().pauseMs).use { detector ->
-                        val heard = Channel<FloatArray>(capacity = 300, onBufferOverflow = BufferOverflow.DROP_OLDEST).also { frames = it }
-                        val feed = launch { microphone().collect { heard.trySend(it) } }
-                        listener.readyForSpeech(Bundle())
-                        var began = false
-                        val speech = hear(heard, detector, WAIT_MS) { frame ->
-                            if (!began && detector.speaking) listener.beginningOfSpeech().also { began = true }
-                            listener.rmsChanged(decibels(frame))
-                        }.also { feed.cancel() } ?: detector.cutShort()
-                        listener.endOfSpeech()
-                        if (speech == null) return@launch listener.error(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                        val text = transcriber.text(speech)
-                        if (text.isBlank()) return@launch listener.error(SpeechRecognizer.ERROR_NO_MATCH)
-                        listener.results(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) })
-                    }
-                } finally {
-                    transcriber.close()
-                }
+                // The same speech to text a talk uses: it loads (if it isn't loaded already) while the person speaks.
+                val engines = Engines.get(this@SpeechService, settings.load(), voice)
+                val speech = Mic.use { listenOnce(listener, voice.pauseMs) }
+                if (speech == null) return@launch listener.error(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                val text = engines.hearing.await().text(speech)
+                if (text.isBlank()) return@launch listener.error(SpeechRecognizer.ERROR_NO_MATCH)
+                listener.results(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) })
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                listener.error(if (settings.loadVoice().onPhone) SpeechRecognizer.ERROR_CLIENT else SpeechRecognizer.ERROR_NETWORK)
+                listener.error(if (voice.onPhone) SpeechRecognizer.ERROR_CLIENT else SpeechRecognizer.ERROR_NETWORK)
+            } finally {
+                Engines.idle(keep = voice.alwaysListen)
             }
+        }
+    }
+
+    /** Hears one thing said, telling [listener] as it goes; what was said, or null when nobody spoke. */
+    private suspend fun listenOnce(listener: Callback, pauseMs: Int): FloatArray? = coroutineScope {
+        VoiceDetector(VoiceModels.folder(this@SpeechService, Stage.VAD), pauseMs).use { detector ->
+            val heard = Channel<FloatArray>(capacity = 300, onBufferOverflow = BufferOverflow.DROP_OLDEST).also { frames = it }
+            val feed = launch { microphone().collect { heard.trySend(it) } }
+            listener.readyForSpeech(Bundle())
+            var began = false
+            val speech = hear(heard, detector, WAIT_MS) { frame ->
+                if (!began && detector.speaking) listener.beginningOfSpeech().also { began = true }
+                listener.rmsChanged(decibels(frame))
+            }.also { feed.cancel() } ?: detector.cutShort()
+            listener.endOfSpeech()
+            speech
         }
     }
 

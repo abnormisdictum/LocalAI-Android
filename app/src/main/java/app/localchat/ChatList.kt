@@ -85,9 +85,8 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
     /** Once the first reply is in, names the chat after what it is about, unless the person named it. Returns the new title. */
     suspend fun nameIfNeeded(id: String, lines: List<Line>): String? {
         val chat = chats.firstOrNull { it.id == id } ?: return null
-        val first = lines.firstOrNull { it.role == "user" }?.text ?: return null
-        if (lines.none { it.role == "assistant" } || !Titles.isPlaceholder(chat.title, first) || !named.add(id)) return null
-        return Titles.suggest(session.config, modelOf(chat), lines).takeIf(String::isNotEmpty)?.also { rename(chat, it) }
+        if (lines.none { it.role == "assistant" } || !named.add(id)) return null // tried once, after the first reply
+        return Titles.name(session.config, id, chat.title, modelOf(chat), lines)?.also { load() }
     }
 
     fun modelOf(chat: Chat) = chat.model.ifBlank { session.config.model }

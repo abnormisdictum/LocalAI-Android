@@ -11,13 +11,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.localchat.MainActivity
 import app.localchat.R
 import app.localchat.Settings
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -34,8 +37,11 @@ import java.time.format.FormatStyle
  * background; it is kept on the quietest channel (no sound, no dot, folded at the bottom).
  */
 class WakeService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var listening: Job? = null
+    /** A failure no step below expected (a model file that can't be read) ends listening rather than the app. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> stopSelf() })
+
+    /** What the service does now: listening, or paused until a time. Starting one ends the other. */
+    private var state: Job? = null
 
     override fun onBind(intent: Intent?) = null
 
@@ -46,8 +52,8 @@ class WakeService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            PAUSE -> pause()
-            else -> if (listening == null) listen()
+            PAUSE -> become { pause() }
+            else -> if (state == null) become { listen() }
         }
         return START_STICKY
     }
@@ -58,35 +64,54 @@ class WakeService : Service() {
         super.onDestroy()
     }
 
-    /** Listens until stopped, stepping aside while a talk has the microphone. */
-    private fun listen() {
-        val phrase = Settings(this).loadVoice().wakePhrase
-        if (!show(notification("Listening for “$phrase”"))) return
-        listening = scope.launch {
-            val settings = Settings(this@WakeService).loadVoice()
-            val models = VoiceModels.folder(this@WakeService, Stage.WAKE)
-            val pieces = WakePhrase.pieces(settings.wakePhrase, WakePhrase.scores(models.bytes("bpe.model"))) ?: return@launch stopSelf()
-            // Speech to text and the voice stay loaded while listening, so a talk starts at once.
-            Engines.get(this@WakeService, Settings(this@WakeService).load(), settings)
-            Engines.idle(keep = true)
-            WakeWord(models, WakePhrase.keyword(pieces, settings.sensitivity)).use { wake ->
-                talkOpen.collectLatest { talking ->
-                    if (!talking) microphone().collect { frame -> if (wake.heard(frame)) AssistantService.talk() }
+    /** Ends what the service did and does [next] instead. */
+    private fun become(next: suspend () -> Unit) {
+        state?.cancel()
+        state = scope.launch { next() }
+    }
+
+    /**
+     * Listens until stopped, stepping aside while a talk or the speech service has the microphone.
+     * When the microphone can't be had (another app records, a call), it tries again a little later.
+     */
+    private suspend fun listen() {
+        val settings = Settings(this).loadVoice()
+        if (!show(notification("Listening for “${settings.wakePhrase}”"))) return
+        val models = VoiceModels.folder(this, Stage.WAKE)
+        val pieces = WakePhrase.pieces(settings.wakePhrase, WakePhrase.scores(models.bytes("bpe.model"))) ?: return stopSelf()
+        // Speech to text and the voice stay loaded while listening, so a talk starts at once.
+        Engines.get(this, Settings(this).load(), settings)
+        Engines.idle(keep = true)
+        WakeWord(models, WakePhrase.keyword(pieces, settings.sensitivity)).use { wake ->
+            while (true) {
+                try {
+                    Mic.busy.collectLatest { busy -> if (!busy) hearPhrase(wake) }
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (_: Exception) {
+                    delay(RETRY_MS)
                 }
             }
         }
     }
 
+    /** Opens a talk each time the phrase is heard; it is heard once, however long the talk takes to open. */
+    private suspend fun hearPhrase(wake: WakeWord) {
+        var quietUntil = 0L
+        microphone().collect { frame ->
+            if (wake.heard(frame) && SystemClock.elapsedRealtime() > quietUntil) {
+                quietUntil = SystemClock.elapsedRealtime() + OPENING_MS
+                AssistantService.talk()
+            }
+        }
+    }
+
     /** Stops listening for an hour, then starts again by itself. */
-    private fun pause() {
-        listening?.cancel()
-        listening = null
+    private suspend fun pause() {
         val until = LocalTime.now().plusHours(1).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
         show(notification("Paused until $until"))
-        scope.launch {
-            delay(3_600_000)
-            listen()
-        }
+        delay(3_600_000)
+        listen()
     }
 
     /** Puts the service in the foreground with [notification]; false (and stopped) when Android won't allow it now. */
@@ -128,6 +153,12 @@ class WakeService : Service() {
         private const val CHANNEL = "listening"
         private const val PAUSE = "pause"
         private const val OFF = "off"
+
+        /** How long to wait before trying the microphone again when it couldn't be had. */
+        private const val RETRY_MS = 30_000L
+
+        /** After the phrase is heard, how long the talk may take to open before the phrase counts again. */
+        private const val OPENING_MS = 3_000L
 
         /**
          * Starts or stops listening to match the settings: it runs only when always listening is on,
