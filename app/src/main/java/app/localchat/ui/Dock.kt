@@ -7,7 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +45,54 @@ fun Dock(current: String, onGo: (String) -> Unit) = Box(Modifier.fillMaxWidth().
         Row(Modifier.padding(6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Screens.dock.filter { LocalAccess.current.shows(it.screen) }.forEach { place -> DockItem(place, place.screen == current, Modifier.weight(1f)) { onGo(place.screen) } }
         }
+    }
+}
+
+/**
+ * The dock folded into one round button, beside the message box of an open chat. Tapped, the places
+ * open above it; a place, the × or a tap anywhere else folds it again. [open] is held by the screen,
+ * which dims itself behind the open dock.
+ */
+@Composable
+fun FoldedDock(current: String, open: Boolean, onOpen: (Boolean) -> Unit, onGo: (String) -> Unit) = Box {
+    DockButton(open = false) { onOpen(true) }
+    if (open) {
+        Popup(alignment = Alignment.BottomEnd, onDismissRequest = { onOpen(false) }, properties = PopupProperties(focusable = true)) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Screens.dock.filter { LocalAccess.current.shows(it.screen) }.forEach { place ->
+                    FoldedItem(place, place.screen == current) { onOpen(false); onGo(place.screen) }
+                }
+                DockButton(open = true) { onOpen(false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockButton(open: Boolean, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    shape = CircleShape,
+    color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+    shadowElevation = 2.dp,
+    modifier = Modifier.size(56.dp),
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(if (open) Icons.Outlined.Close else Icons.Outlined.Apps, if (open) "Close navigation" else "Open navigation")
+    }
+}
+
+/** One place of the open dock: its name on a pill, then its round icon, lined up above the button. */
+@Composable
+private fun FoldedItem(place: Destination, selected: Boolean, onClick: () -> Unit) = Row(
+    Modifier.clip(CircleShape).selectable(selected, onClick = onClick, role = Role.Tab).padding(end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Text(place.label, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+    }
+    Surface(shape = CircleShape, color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Icon(place.icon, null, Modifier.padding(12.dp).size(24.dp))
     }
 }
 

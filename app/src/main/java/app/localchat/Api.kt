@@ -36,20 +36,30 @@ object Api {
     suspend fun bytes(config: ServerConfig, path: String, limit: Int = 5 shl 20): ByteArray =
         withContext(Dispatchers.IO) { open(config, "GET", path).withResponse { it.readAtMost(limit) } }
 
-    /** Sends one file as the multipart/form-data field "file". */
-    suspend fun upload(config: ServerConfig, path: String, fileName: String, content: InputStream): String = withContext(Dispatchers.IO) {
-        val boundary = "----localchat" + System.nanoTime()
-        open(config, "POST", path).apply {
-            doOutput = true
-            setChunkedStreamingMode(0)
-            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            outputStream.use { out ->
-                out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"${fileName.replace("\"", "")}\"\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray())
-                content.use { it.copyTo(out) }
-                out.write("\r\n--$boundary--\r\n".toByteArray())
-            }
-        }.withResponse { it.bufferedReader().readText() }
-    }
+    /**
+     * Sends a multipart/form-data form: the [fields] as text, then each of [files] under the field
+     * [fileField]. Files are streamed, so a large video never sits in memory.
+     */
+    suspend fun form(config: ServerConfig, path: String, fileField: String, files: List<Upload>, fields: Map<String, String> = emptyMap()): String =
+        withContext(Dispatchers.IO) {
+            val boundary = "----localchat" + System.nanoTime()
+            open(config, "POST", path).apply {
+                doOutput = true
+                setChunkedStreamingMode(0)
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                outputStream.use { out ->
+                    fields.forEach { (name, value) -> out.write("--$boundary\r\n${disposition(name)}\r\n\r\n$value\r\n".toByteArray()) }
+                    files.forEach { file ->
+                        out.write("--$boundary\r\n${disposition(fileField)}; filename=\"${file.name.replace("\"", "")}\"\r\nContent-Type: ${file.mime}\r\n\r\n".toByteArray())
+                        file.open().use { it.copyTo(out) }
+                        out.write("\r\n".toByteArray())
+                    }
+                    out.write("--$boundary--\r\n".toByteArray())
+                }
+            }.withResponse { it.bufferedReader().readText() }
+        }
+
+    private fun disposition(field: String) = "Content-Disposition: form-data; name=\"$field\""
 
     /** Server-sent events from [path], each with its id ("" when it has none). [onOpen] runs once the stream is connected. */
     fun events(config: ServerConfig, path: String, onOpen: suspend () -> Unit): Flow<ServerEvent> = flow {
@@ -119,6 +129,9 @@ object Api {
         }
     }.toByteArray()
 }
+
+/** A file to send in a form: its [name], its type and how to read it. */
+class Upload(val name: String, val mime: String = "application/octet-stream", val open: () -> InputStream)
 
 /** One server-sent event: its [id] (for resuming after it) and its JSON [data]. */
 data class ServerEvent(val id: String, val data: String)

@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The only permission the app needs: talking to your LocalAI server. -->
+    <!-- Talking to your LocalAI server. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Voice notes; asked for the first time you record one, and never used otherwise. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Added by the browser engine for calls and audio routing, which the in-chat browser never needs. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
@@ -48,6 +50,17 @@
             android:exported="false"
             android:process=":browser"
             android:label="Browser" />
+
+        <!-- Lets the camera app write a photo you take for a message into the app's outbox; never exported. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.outbox"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/outbox_paths" />
+        </provider>
 
         <!-- EmojiCompat would ask Google Play Services to download an emoji font: never fetch anything at runtime. -->
         <provider

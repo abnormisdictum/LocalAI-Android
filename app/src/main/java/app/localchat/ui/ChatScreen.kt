@@ -3,6 +3,7 @@ package app.localchat.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,12 +51,17 @@ import app.localchat.AppViewModel
 import app.localchat.Line
 import kotlinx.coroutines.launch
 
-/** The conversation; the dock shows under the box only on a fresh chat while the keyboard is down. */
+/**
+ * The conversation. On a fresh chat the dock shows under the box while the keyboard is down; once
+ * the chat has started it folds into a button beside the box, leaving the room to the messages.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: AppViewModel, dock: @Composable () -> Unit) {
+fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val started = vm.conversation.lines.isNotEmpty()
+    var dockOpen by remember { mutableStateOf(false) }
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = { ChatDrawer(vm, onClose = { scope.launch { drawer.close() } }) },
@@ -82,19 +88,23 @@ fun ChatScreen(vm: AppViewModel, dock: @Composable () -> Unit) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
                     BrowserBubble(vm)
                     Composer(
+                        draft = vm.draft,
                         busy = vm.conversation.busy,
                         canSend = vm.session.config.model.isNotBlank(),
+                        canAttach = vm.canAttach,
                         error = vm.feedback.error,
                         notice = vm.feedback.notice,
                         onSend = vm::send,
                         onStop = vm::stop,
+                        trailing = { if (started) FoldedDock(Screens.CHAT, dockOpen, { dockOpen = it }, onGo) },
                     )
-                    if (vm.conversation.lines.isEmpty() && !WindowInsets.isImeVisible) dock()
+                    if (!started && !WindowInsets.isImeVisible) Dock(Screens.CHAT, onGo)
                 }
             },
         ) { padding ->
-            if (vm.conversation.lines.isEmpty()) Greeting(vm, Modifier.padding(padding)) else Messages(vm, padding)
+            if (started) Messages(vm, padding) else Greeting(vm, Modifier.padding(padding))
         }
+        if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
     }
 }
 
@@ -112,7 +122,7 @@ private fun Messages(vm: AppViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        itemsIndexed(shown) { index, line -> MessageItem(line, vm.session.thinkTags, actionsFor(vm, shown, index) { editing = it }) }
+        itemsIndexed(shown) { index, line -> MessageItem(line, vm.session.thinkTags, vm.session.config, actionsFor(vm, shown, index) { editing = it }) }
     }
     editing?.let { line ->
         AskText(

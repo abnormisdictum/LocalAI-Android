@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the outbox folder (photos taken for a message) can be shared, and only with the camera app it is lent to. -->
+<paths>
+    <cache-path name="outbox" path="outbox/" />
+</paths>

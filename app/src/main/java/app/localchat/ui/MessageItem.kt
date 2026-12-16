@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Line
+import app.localchat.ServerConfig
 import app.localchat.ThinkTags
 import app.localchat.Thinking
 
@@ -64,27 +65,33 @@ class MessageActions(
 
 /** Draws one transcript line in the style its role calls for; [tags] find thinking written inside a reply. */
 @Composable
-fun MessageItem(line: Line, tags: ThinkTags, actions: MessageActions? = null) = when (line.role) {
-    "user" -> UserBubble(line.text, actions)
+fun MessageItem(line: Line, tags: ThinkTags, config: ServerConfig, actions: MessageActions? = null) = when (line.role) {
+    "user" -> UserBubble(line, config, actions)
     "reasoning" -> Reasoning(line.text)
     "tool" -> Tool(line.text.lineSequence().first())
     "failure" -> ErrorBanner(line.text.ifBlank { "The turn failed." })
     else -> Reply(line.text, tags, actions)
 }
 
-/** User turns sit in a bubble on the right; tap or hold it for copy, edit and fork. */
+/** User turns sit in a bubble on the right, under the files they carried; tap or hold it for copy, edit and fork. */
 @Composable
-private fun UserBubble(text: String, actions: MessageActions?) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions?) = Column(
+    Modifier.fillMaxWidth(),
+    horizontalAlignment = Alignment.End,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
     var menu by remember { mutableStateOf(false) }
     val copy = rememberCopy()
+    if (line.files.isNotEmpty()) Box(Modifier.widthIn(max = 300.dp)) { SentFiles(line.files, config) }
     Surface(
         shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.widthIn(max = 300.dp).combinedClickable(enabled = actions != null, onLongClick = { menu = true }, onClickLabel = "Message options") { menu = true },
     ) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
+        // A message of files alone still gets a small bubble, so its options stay in reach.
+        Text(line.text.ifBlank { "Sent ${line.files.size} " + if (line.files.size == 1) "file" else "files" }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; copy(text) })
+            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; copy(line.text) })
             actions?.edit?.let { edit -> DropdownMenuItem(text = { Text("Edit and send again") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; edit() }) }
             actions?.fork?.let { fork -> DropdownMenuItem(text = { Text("Fork from here") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, null) }, onClick = { menu = false; fork() }) }
         }

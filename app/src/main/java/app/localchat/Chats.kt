@@ -14,8 +14,14 @@ import java.time.ZoneId
  */
 data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "", val running: Boolean = false)
 
-/** One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the server (0 until saved there). */
-data class Line(val role: String, val text: String, val seq: Long = 0)
+/**
+ * One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the
+ * server (0 until saved there); [files] are what a user message carried.
+ */
+data class Line(val role: String, val text: String, val seq: Long = 0, val files: List<Attached> = emptyList())
+
+/** A file a message carried: [path] in the person's files on the server ("" until it is saved there); [missing] once deleted there. */
+data class Attached(val name: String, val mime: String, val size: Long = 0, val path: String = "", val missing: Boolean = false)
 
 /** One live event of a running turn: for tool events, text is the tool's name; [id] lets a stream resume after it. */
 data class ChatEvent(val kind: String, val text: String, val id: String = "")
@@ -66,9 +72,15 @@ object Chats {
     suspend fun lines(config: ServerConfig, id: String) =
         Json.objects(JSONObject(Api.get(config, path(id, "/messages?limit=1000"))).getJSONArray("messages"))
             .filter { it.getString("role") in shownRoles }
-            .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq")) }
+            .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq"), attached(it.optJSONArray("attachments"))) }
 
-    suspend fun send(config: ServerConfig, id: String, text: String) = Api.post(config, path(id, "/messages"), JSONObject().put("text", text).toString())
+    /** Sends a message; with [files] as a form, which the server saves in the chat's folder. */
+    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()) =
+        if (files.isEmpty()) Api.post(config, path(id, "/messages"), JSONObject().put("text", text).toString())
+        else Api.form(config, path(id, "/messages"), "files", files, mapOf("text" to text))
+
+    /** One of the person's files on the server, such as a photo sent in a chat. */
+    suspend fun file(config: ServerConfig, path: String) = Api.bytes(config, "$BASE/files/content?path=" + Api.encode(path), limit = 25 shl 20)
 
     suspend fun stop(config: ServerConfig, id: String) = Api.post(config, path(id, "/stop"))
 
@@ -145,6 +157,10 @@ object Chats {
     fun appended(export: JSONObject, lines: List<Line>, at: String): JSONObject = JSONObject(export.toString()).apply {
         val messages = optJSONArray("messages") ?: JSONArray().also { put("messages", it) }
         lines.forEach { messages.put(JSONObject().put("role", it.role).put("text", it.text).put("at", at)) }
+    }
+
+    private fun attached(files: JSONArray?) = Json.objects(files).map {
+        Attached(it.optString("name"), it.optString("mime"), it.optLong("size"), it.optString("path"), it.optBoolean("missing"))
     }
 
     private fun chat(json: JSONObject) = Chat(
