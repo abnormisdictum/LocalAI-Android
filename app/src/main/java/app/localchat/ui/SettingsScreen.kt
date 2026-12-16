@@ -40,6 +40,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Thinking
+import app.localchat.Notices
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * The app's settings: how to reach the server, the server's own settings, and this phone's choices.
@@ -115,6 +122,7 @@ fun SettingsScreen(vm: AppViewModel, dock: (@Composable () -> Unit)?, onOpen: (S
                     Hint("How replies mark the model's thinking, which the app folds away. Leave empty to detect " + Thinking.known.joinToString { it.open } + " automatically. Never sent to the server.")
                 }
             }
+            AboutPanel(onLicenses = { onOpen(Screens.LICENSES) })
         }
     }
 }
@@ -134,5 +142,21 @@ private fun ServerBrand(branding: Branding, connected: Boolean) = Row(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** The app's version, license notice and source, and the way to the open-source licenses: the notices the GPL asks an app to show. */
+@Composable
+private fun AboutPanel(onLicenses: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+    val app = Notices.all.first()
+    val copy = rememberCopy()
+    Panel("About", Icons.Outlined.Info, "${app.name}, version $version") {
+        Text("${app.copyright} ${app.about}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PanelRow("Open-source licenses", "The app's license and everything it's built with.", Icons.AutoMirrored.Outlined.Article, onClick = onLicenses)
+        PanelRow("Source code", Notices.SOURCE, Icons.Outlined.Code, trailing = {
+            IconButton(onClick = { copy("https://${Notices.SOURCE}") }) { Icon(Icons.Outlined.ContentCopy, "Copy the address") }
+        })
     }
 }
