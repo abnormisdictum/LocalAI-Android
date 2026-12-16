@@ -1,6 +1,7 @@
 package app.localchat
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -100,9 +101,10 @@ object Chats {
             JSONObject(event.data).let { ChatEvent(it.getString("kind"), it.optJSONObject("tool")?.optString("name") ?: it.optString("text"), event.id) }
         }
 
-    /** Sends [text] and gives the reply's words as they are written, ending with the turn. */
+    /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn. */
     fun answer(config: ServerConfig, id: String, text: String): Flow<String> =
         events(config, id) { send(config, id, text) }
+            .dropWhile { it.kind != "turn_start" } // a chat that is busy runs the message once its current turn ends
             .takeWhile { it.kind != "turn_end" }
             .onEach { if (it.kind == "error") error(it.text) }
             .filter { it.kind == "text" }

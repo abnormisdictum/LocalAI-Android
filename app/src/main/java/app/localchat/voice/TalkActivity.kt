@@ -21,7 +21,7 @@ import app.localchat.ui.TalkSheet
 
 /** Keeps the talk going when the screen turns. The starting intent's extras name the chat it continues, if any. */
 class TalkModel(app: Application, extras: SavedStateHandle) : AndroidViewModel(app) {
-    val talk = Talk(app, viewModelScope, extras.get<String>(TalkActivity.CHAT)?.let { Chat(it, extras[TalkActivity.TITLE] ?: "", extras[TalkActivity.MODEL] ?: "") })
+    val talk = Talk(app, viewModelScope, extras.get<String>(TalkActivity.CHAT)?.let { Chat(it, extras[TalkActivity.TITLE] ?: "", extras[TalkActivity.MODEL] ?: "", agentId = extras[TalkActivity.AGENT] ?: "") })
 
     override fun onCleared() = talk.stop()
 }
@@ -66,14 +66,15 @@ class TalkActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Extras: the chat to continue (its id, title and model); the result's [CHAT] is the chat the talk was saved in. */
+        /** Extras: the chat to continue (its id, title, model and agent); the result's [CHAT] is the chat the talk was saved in. */
         const val CHAT = "chat"
         const val TITLE = "title"
         const val MODEL = "model"
+        const val AGENT = "agent"
 
         /** Opens the talk sheet, continuing [chat], or in a new chat when it is null. */
         fun intent(context: Context, chat: Chat?): Intent = Intent(context, TalkActivity::class.java).apply {
-            chat?.let { putExtra(CHAT, it.id).putExtra(TITLE, it.title).putExtra(MODEL, it.model) }
+            chat?.let { putExtra(CHAT, it.id).putExtra(TITLE, it.title).putExtra(MODEL, it.model).putExtra(AGENT, it.agentId) }
         }
     }
 }

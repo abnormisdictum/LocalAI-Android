@@ -1,6 +1,7 @@
 package app.localchat
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.localchat.voice.VoiceSettings
 import org.json.JSONObject
@@ -40,6 +41,13 @@ class Settings(context: Context) {
     fun loadVoice() = VoiceSettings.fromJson(prefs.getString(KEY_VOICE, "").orEmpty())
 
     fun saveVoice(voice: VoiceSettings) = prefs.edit { putString(KEY_VOICE, voice.toJson()) }
+
+    /**
+     * Calls [changed] whenever talk mode's choices are saved, also from the talk window or the
+     * notification, so no screen keeps an old copy. Android holds the returned listener weakly: keep it.
+     */
+    fun onVoiceSaved(changed: () -> Unit) =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_VOICE) changed() }.also(prefs::registerOnSharedPreferenceChangeListener)
 
     /** The chat the last voice talk with [who] (a model, or a saved agent's id) was saved in, so the next one can carry on there. */
     fun loadTalkChat(who: String): String? = talkChats().optString(who).ifEmpty { null }
