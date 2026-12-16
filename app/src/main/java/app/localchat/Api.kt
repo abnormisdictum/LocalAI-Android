@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -35,6 +36,25 @@ object Api {
     /** A file from the server (such as its logo), refused when larger than [limit] bytes. */
     suspend fun bytes(config: ServerConfig, path: String, limit: Int = 5 shl 20): ByteArray =
         withContext(Dispatchers.IO) { open(config, "GET", path).withResponse { it.readAtMost(limit) } }
+
+    /** Sends [json] and returns the reply's bytes (such as speech), refused when larger than [limit] bytes. */
+    suspend fun postBytes(config: ServerConfig, path: String, json: String, limit: Int = 50 shl 20): ByteArray =
+        withContext(Dispatchers.IO) { open(config, "POST", path).apply { send(json) }.withResponse { it.readAtMost(limit) } }
+
+    /** Saves a file from the server to [target], streamed, refused when larger than [limit] bytes. */
+    suspend fun download(config: ServerConfig, path: String, target: File, limit: Long): Unit = withContext(Dispatchers.IO) {
+        open(config, "GET", path, readTimeout = 600_000).withResponse { body ->
+            target.outputStream().use { out ->
+                val buffer = ByteArray(1 shl 16)
+                var total = 0L
+                generateSequence { body.read(buffer).takeIf { it >= 0 } }.forEach { count ->
+                    total += count
+                    check(total <= limit) { "File too large" }
+                    out.write(buffer, 0, count)
+                }
+            }
+        }
+    }
 
     /**
      * Sends a multipart/form-data form: the [fields] as text, then each of [files] under the field
@@ -85,10 +105,14 @@ object Api {
     /** [text] made safe for one path segment or query value. */
     fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
-    /** The server address plus [path]; anything that is not http(s) is refused before a connection is made. */
+    /**
+     * The server address plus [path]; anything that is not http(s), or a path that would lead to
+     * another host (such as one starting with "@"), is refused before a connection is made.
+     */
     fun endpoint(baseUrl: String, path: String): URL =
         URL(baseUrl.trim().trimEnd('/') + path).also {
             require(it.protocol == "http" || it.protocol == "https") { "Server address must start with http:// or https://" }
+            require(it.authority == URL(baseUrl.trim()).authority) { "Only addresses on your server can be used" }
         }
 
     private suspend fun text(config: ServerConfig, method: String, path: String, json: String? = null): String = withContext(Dispatchers.IO) {

@@ -1,6 +1,9 @@
 package app.localchat
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.localchat.browser.BrowserChats
@@ -40,6 +43,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun connect(baseUrl: String, apiKey: String, headers: String) {
         session.connect(baseUrl, apiKey, headers)
         refresh()
+    }
+
+    /** A chat another part of the phone (a talk) asked to show; the app shows it on the chat screen. */
+    var shown by mutableStateOf<String?>(null)
+
+    fun openChat(id: String) {
+        open(chatList.chats.firstOrNull { it.id == id } ?: Chat(id, title = "", model = ""))
+        shown = id
     }
 
     fun open(chat: Chat) {

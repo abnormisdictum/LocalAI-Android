@@ -4,8 +4,12 @@
 
     <!-- Talking to your LocalAI server. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Voice notes; asked for the first time you record one, and never used otherwise. -->
+    <!-- Voice notes and talk mode; asked for the first time either is used, and never used otherwise. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Always listening for the wake phrase (only when turned on): a microphone service with a silent notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Added by the browser engine for calls and audio routing, which the in-chat browser never needs. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
@@ -50,6 +54,51 @@
             android:exported="false"
             android:process=":browser"
             android:label="Browser" />
+
+        <!-- Talk mode: the sheet that listens and answers, opened by the assistant gesture or the wake phrase. -->
+        <activity
+            android:name=".voice.TalkActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.LocalChat.Talk"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The app as the phone's digital assistant. Only Android itself may bind these (a system-only permission). -->
+        <service
+            android:name=".voice.AssistantService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/assistant" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".voice.AssistantSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!-- Speech recognition, which Android requires of an assistant. Callers must hold the microphone permission themselves. -->
+        <service
+            android:name=".voice.SpeechService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognizer" />
+        </service>
+
+        <!-- Always listening for the wake phrase; started by the app only. -->
+        <service
+            android:name=".voice.WakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Lets the camera app write a photo you take for a message into the app's outbox; never exported. -->
         <provider

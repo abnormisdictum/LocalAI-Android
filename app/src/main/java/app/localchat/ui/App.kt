@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         val go = { next: String -> screen = next; if (next == Screens.CHAT) vm.refresh() }
         val dock: @Composable () -> Unit = { Dock(screen, go) }
         BackHandler(enabled = connected && screen != Screens.CHAT) { go(Screens.parent(screen)) }
+        LaunchedEffect(vm.shown) { if (vm.shown != null) screen = Screens.CHAT.also { vm.shown = null } }
         when (screen) {
             Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
             Screens.KNOWLEDGE -> KnowledgeScreen(vm.session.config, dock)

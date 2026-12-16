@@ -100,10 +100,12 @@ fun SettingsScreen(vm: AppViewModel, dock: (@Composable () -> Unit)?, onOpen: (S
                 }
             }
             if (dock != null && vm.session.access.signedIn) AccountPanel(vm.session.config, onKeys = { onOpen(Screens.API_KEYS) })
+            if (dock != null) VoicePanel(vm)
+            if (dock != null && dev) VoiceModelsPanel(vm)
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
                 PanelRow(
                     "Developer mode",
-                    "Show every server setting, tool connections, proxy headers and error details.",
+                    "Show every server setting, tool connections, voice models, proxy headers and error details.",
                     Icons.Outlined.DeveloperMode,
                     trailing = { Switch(dev, onCheckedChange = vm.session::saveDevMode) },
                 )
