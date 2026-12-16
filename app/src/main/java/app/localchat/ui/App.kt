@@ -74,7 +74,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
             Screens.SERVER_SETTINGS -> ServerSettingsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
             Screens.CONNECTORS -> ConnectorsScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
             Screens.API_KEYS -> ApiKeysScreen(vm.session.config, onBack = { go(Screens.SETTINGS) })
-            else -> ChatScreen(vm, dock)
+            else -> ChatScreen(vm, go)
         }
     }
 }

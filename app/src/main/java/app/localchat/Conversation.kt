@@ -55,12 +55,14 @@ class Conversation(
     /** The open chat, created on the server first when this is a new one. */
     suspend fun ensureChat(): Chat = current ?: Chats.create(session.config, agent?.id).also { opened = it; list.load() }
 
-    fun send(text: String) {
-        lines = lines + Line("user", text)
+    /** Sends a message with [files]; [sent] runs once the server has them, or the sending failed. */
+    fun send(text: String, files: List<Upload> = emptyList(), sent: () -> Unit = {}) {
+        lines = lines + Line("user", text, files = files.map { Attached(it.name, it.mime) })
         busy = true
-        feedback.attempt(::idle) {
+        feedback.attempt({ idle(); sent() }) {
             val chat = ensureChat()
-            if (stream?.isActive == true) Chats.send(session.config, chat.id, text) else follow(chat) { Chats.send(session.config, chat.id, text) }
+            val post: suspend () -> Unit = { try { Chats.send(session.config, chat.id, text, files) } finally { sent() } }
+            if (stream?.isActive == true) post() else follow(chat, post)
             list.load()
         }
     }

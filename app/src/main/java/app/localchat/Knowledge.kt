@@ -1,7 +1,6 @@
 package app.localchat
 
 import org.json.JSONObject
-import java.io.InputStream
 
 /** The knowledge page in one read: your collections, those shared with you, and how searching works on this server. */
 data class Library(
@@ -56,8 +55,7 @@ object Knowledge {
     suspend fun content(config: ServerConfig, name: String, entry: String) =
         JSONObject(Api.get(config, Api.path(path(name, "/entries"), entry))).let { EntryContent(it.optString("content"), it.optInt("chunk_count")) }
 
-    suspend fun upload(config: ServerConfig, name: String, fileName: String, content: InputStream) =
-        Api.upload(config, path(name, "/upload"), fileName, content)
+    suspend fun upload(config: ServerConfig, name: String, file: Upload) = Api.form(config, path(name, "/upload"), "file", listOf(file))
 
     suspend fun deleteEntry(config: ServerConfig, name: String, entry: String) =
         Api.delete(config, path(name, "/entry/delete"), JSONObject().put("entry", entry).toString())

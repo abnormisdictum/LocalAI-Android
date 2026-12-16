@@ -78,13 +78,19 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - Change your name and password.
 - Create API keys with an expiry date (shown once) and revoke them.
 
+### Photos, files and voice notes
+- **The + button** beside the message box adds photos and videos, a new photo from the camera, any file, or a voice note. They wait above the box until you send, and the server saves them in the chat's folder.
+- **Voice notes** are recorded in the app; the server writes down what you said for the model.
+- **Long pastes** (over 250 characters) become a "Pasted text" card instead of filling the box. Tap it to read and edit it full screen. The model gets it as part of your message.
+- Sent messages show their files, with photos loaded from your server.
+
 ### Your server's branding
 - The app shows your server's name, tagline, logo and accent colours exactly as set in LocalAI (Settings > Branding in the web interface): in the side panel, on the welcome and Settings screens, and on a new chat.
 - Until the app connects, and if a logo is in a format Android can't show (SVG), LocalAI's own logo stands in.
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **A floating dock** for Chat, Agents, Knowledge, Models and Settings.
+- **A floating dock** for Chat, Agents, Knowledge, Models and Settings. In a running chat it folds into a round button beside the message box, so the messages keep the room.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.
 - **Developer mode** (Settings > This phone) shows the technical extras when you want them: every server setting with its real name, tool connections, reverse-proxy headers, custom thinking tags, and the technical detail behind each message. It is kept on the phone only.
@@ -112,9 +118,9 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 - **One server, nothing else.** Every request goes to the address you entered. Redirects are never followed, and only `http` and `https` addresses are accepted.
 - **Nothing is fetched at runtime.** There are no web fonts, remote images, CDNs, analytics or Google Play Services. Everything the app shows is built into it, and links and images in replies are shown as text, never opened.
-- **Minimal permissions.** The app needs only network access. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Only the main screen can be opened by other apps.
+- **Minimal permissions.** The app needs network access, and the microphone for voice notes (asked the first time you record one). Photos, the camera and files go through Android's own pickers and camera app, which need no permission. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Only the main screen can be opened by other apps.
 - **No backups of your data.** The app's data is excluded from cloud backup and from device-to-device transfer.
-- **Files:** the app only reads documents you pick yourself, to upload to a knowledge collection.
+- **Files:** the app only reads files you pick yourself, to send in a chat or add to a knowledge collection. Photos taken and voice notes recorded for a message wait in the app's private cache and are deleted once sent.
 - **HTTPS** trusts only the system's certificate authorities. Plain `http` is allowed because LocalAI usually runs on a home network. Use HTTPS if your network isn't trusted.
 - **The browser is the one exception**, because visiting websites is its job, and it is opt-in for each chat. It runs in its own sealed-off process, with private sessions, strict tracking protection, no saved passwords, no remote debugging and no Google Safe Browsing lookups. It opens only web pages. It refuses downloads and links to other apps, and it never gives pages your camera, microphone, location or notifications. uBlock Origin may refresh its filter lists from the internet while the browser is open. Passkeys aren't supported in this browser.
 - **Release builds** are minified and not debuggable.

@@ -28,7 +28,7 @@ class ApiTest {
         route("/api/chats") { if (it.requestMethod == "POST") """{"id":"c1","title":"","model":"llama-3"}""" else """{"conversations":[{"id":"c1","title":"Hi","model":"llama-3"}]}""" }
         route("/api/chats/c1/messages") {
             if (it.requestMethod == "POST") """{"started":true}"""
-            else """{"messages":[{"seq":1,"role":"user","text":"hi"},{"seq":2,"role":"checkpoint","text":"x"},{"seq":3,"role":"assistant","text":"Hello"}]}"""
+            else """{"messages":[{"seq":1,"role":"user","text":"hi","attachments":[{"path":"/Chats/c1/a.png","name":"a.png","size":5,"mime":"image/png"}]},{"seq":2,"role":"checkpoint","text":"x"},{"seq":3,"role":"assistant","text":"Hello"}]}"""
         }
         route("/api/chats/c1/events") {
             listOf(
@@ -103,7 +103,7 @@ class ApiTest {
     @Test fun chatsLiveOnTheServer() = runBlocking {
         assertEquals(listOf(Chat("c1", "Hi", "llama-3")), Chats.list(config))
         assertEquals("c1", Chats.create(config).id)
-        assertEquals(listOf(Line("user", "hi", 1), Line("assistant", "Hello", 3)), Chats.lines(config, "c1"))
+        assertEquals(listOf(Line("user", "hi", 1, listOf(Attached("a.png", "image/png", 5, "/Chats/c1/a.png"))), Line("assistant", "Hello", 3)), Chats.lines(config, "c1"))
     }
 
     @Test fun eventsArriveAfterTheMessageIsSent() = runBlocking {
@@ -112,6 +112,15 @@ class ApiTest {
         assertEquals("search", events[2].text)
         assertEquals(listOf("", "r1.1", "", ""), events.map { it.id }) // an id belongs to its own event only
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
+    }
+
+    @Test fun sendsFilesWithTheWordsAsAForm() = runBlocking {
+        Chats.send(config, "c1", "what is this?", listOf(Upload("a.png", "image/png") { "PNG".byteInputStream() }, Upload("b.txt", "text/plain") { "B".byteInputStream() }))
+        val sent = seen.single { it.startsWith("POST /api/chats/c1/messages") }
+        assertTrue("name=\"text\"\r\n\r\nwhat is this?" in sent)
+        assertTrue("name=\"files\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nPNG" in sent)
+        assertTrue("filename=\"b.txt\"" in sent)
+        assertTrue(lastHeaders.getFirst("Content-Type").startsWith("multipart/form-data; boundary="))
     }
 
     @Test fun readsTheServersBranding() = runBlocking {
@@ -178,7 +187,7 @@ class ApiTest {
 
     @Test fun knowledgeUploadsAndSearches() = runBlocking {
         assertEquals(listOf("docs"), Knowledge.collections(config))
-        Knowledge.upload(config, "docs", "notes.txt", "hello".byteInputStream())
+        Knowledge.upload(config, "docs", Upload("notes.txt") { "hello".byteInputStream() })
         assertTrue(seen.any { it.startsWith("POST /api/collections/docs/upload") && "filename=\"notes.txt\"" in it && "hello" in it })
         assertEquals(listOf(Passage("passage", "a.md", 0.8)), Knowledge.search(config, "docs", "hi", 3))
         assertTrue(seen.any { it.startsWith("POST /api/collections/docs/search") && "\"max_results\":3" in it })

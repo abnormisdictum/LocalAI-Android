@@ -3,9 +3,6 @@ package app.localchat.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import android.content.ContentResolver
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +74,7 @@ import app.localchat.Library
 import app.localchat.Passage
 import app.localchat.ServerConfig
 import app.localchat.SharedCollection
+import app.localchat.pending
 
 /** An open collection: its address, the name to show, and whether you may change it (viewers of a shared one may not). */
 private data class Opened(val name: String, val title: String, val canEdit: Boolean)
@@ -174,7 +172,7 @@ private fun CollectionScreen(config: ServerConfig, opened: Opened, onBack: () ->
     val resolver = LocalContext.current.contentResolver
     val documents = rememberRemote { Knowledge.entries(config, opened.name) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        documents.act { uris.forEach { uri -> Knowledge.upload(config, opened.name, displayName(resolver, uri), resolver.openInputStream(uri)!!) } }
+        documents.act { uris.forEach { uri -> Knowledge.upload(config, opened.name, resolver.pending(uri).upload(resolver)) } }
     }
     Section(opened.title, onBack, button = {
         if (tab == 0 && opened.canEdit) {
@@ -349,9 +347,3 @@ private fun Notice(icon: ImageVector, text: String) = Card(
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-/** The file name the document picker reports, for the server to keep. */
-private fun displayName(resolver: ContentResolver, uri: Uri): String =
-    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        cursor.takeIf { it.moveToFirst() }?.getString(0)
-    } ?: uri.lastPathSegment.orEmpty().ifBlank { "document" }

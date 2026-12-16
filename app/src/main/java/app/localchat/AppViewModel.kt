@@ -24,7 +24,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onTurnEnd = { chat -> if (chat == conversation.current?.id) conversation.working(false) else chatList.finishedElsewhere(chat) },
     )
 
+    /** The message being written. */
+    val draft = Draft()
+
     init {
+        outbox(app.cacheDir).listFiles()?.forEach { it.delete() } // left over from a send the app didn't see finish
         refresh()
     }
 
@@ -46,16 +50,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True while [chat]'s model is answering: on the server, in this phone's browser, or in the open chat. */
     fun working(chat: Chat) = chat.running || browser.working(chat.id) || (chat.id == conversation.current?.id && conversation.busy)
 
-    fun send(text: String) {
+    /** Sends the draft. A browser chat runs on this phone with words only, so it never takes files. */
+    fun send() {
         feedback.notice = null
+        val (text, files) = draft.take()
         val chat = conversation.current
         if (chat != null && browser.isOpen(chat.id)) {
             conversation.working(true)
-            browser.send(chat, text.trim())
+            browser.send(chat, text)
         } else {
-            conversation.send(text.trim())
+            val resolver = getApplication<Application>().contentResolver
+            conversation.send(text, files.map { it.upload(resolver) }) { files.forEach(PendingFile::discard) }
         }
     }
+
+    /** Whether the open chat can take files: everywhere but in a browser chat. */
+    val canAttach get() = conversation.current?.id?.let { !browser.isOpen(it) } ?: true
 
     fun stop() {
         val chat = conversation.current ?: return
