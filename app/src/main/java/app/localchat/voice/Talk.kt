@@ -130,7 +130,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope) {
     /** [hear] what is said next; a [fresh] listen forgets what the microphone heard meanwhile. */
     private suspend fun listen(mic: ReceiveChannel<FloatArray>, detector: VoiceDetector, fresh: Boolean): FloatArray? {
         if (fresh) {
-            while (mic.tryReceive().isSuccess) Unit
+            while (mic.tryReceive().isSuccess) continue
             detector.reset()
         }
         return hear(mic, detector, WAIT_MS)

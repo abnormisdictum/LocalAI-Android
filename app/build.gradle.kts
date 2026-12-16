@@ -32,6 +32,11 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    lint {
+        // ChromeOS would need x86_64 builds of both engines, roughly doubling the app's size: phones only, on purpose.
+        disable += "ChromeOsAbiSupport"
+    }
+
     signingConfigs {
         keystoreProps?.let { props ->
             create("release") {

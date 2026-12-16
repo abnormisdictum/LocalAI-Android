@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# New checkouts start on "main", which keeps git's default-branch hint out of the logs.
+env:
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
 jobs:
   check:
     runs-on: ubuntu-latest

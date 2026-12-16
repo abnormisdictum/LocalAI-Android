@@ -35,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -132,7 +131,7 @@ private fun Optional(title: String, help: String, value: Double?, range: ClosedF
             }
             Switch(value != null, onCheckedChange = { onChange(if (it) start else null) })
         }
-        if (value != null) Slider(value.toFloat(), onValueChange = { onChange(it.toDouble()) }, valueRange = range)
+        if (value != null) SettingSlider(value.toFloat(), range, onChange = { onChange(it.toDouble()) })
     }
 
 @Composable

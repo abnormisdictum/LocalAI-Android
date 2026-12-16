@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -96,7 +95,7 @@ fun VoicePanel(vm: AppViewModel) {
                 else "Your server's speech models do it: often more accurate, but your recorded voice is sent to it.",
             )
         }
-        PanelRow("Read replies aloud", "Off: replies show as text only.", Icons.Outlined.VolumeUp, trailing = { Switch(voice.readAloud, onCheckedChange = { save(voice.copy(readAloud = it)) }) })
+        PanelRow("Read replies aloud", "Off: replies show as text only.", Icons.AutoMirrored.Outlined.VolumeUp, trailing = { Switch(voice.readAloud, onCheckedChange = { save(voice.copy(readAloud = it)) }) })
         if (voice.onPhone) {
             Pick("Voice", Icons.Outlined.RecordVoiceOver, VoiceSettings.phoneVoices.withIndex().map { (index, name) -> index to name }, voice.phoneVoice) { save(voice.copy(phoneVoice = it)) }
         } else {
@@ -177,9 +176,9 @@ fun VoiceModelsPanel(vm: AppViewModel) {
         }
         FormGroup("Tuning") {
             Text("Pause before sending · %.1f s".format(voice.pauseMs / 1000f), style = MaterialTheme.typography.titleSmall)
-            Slider(voice.pauseMs.toFloat(), onValueChange = { save(voice.copy(pauseMs = it.toInt())) }, valueRange = 300f..2_000f, steps = 16)
+            SettingSlider(voice.pauseMs.toFloat(), 300f..2_000f, onChange = { save(voice.copy(pauseMs = it.toInt())) }, steps = 16)
             Text("Wake phrase sensitivity · ${listOf("Strict", "Normal", "Eager")[(voice.sensitivity * 2.99f).toInt()]}", style = MaterialTheme.typography.titleSmall)
-            Slider(voice.sensitivity, onValueChange = { save(voice.copy(sensitivity = it)) }, onValueChangeFinished = { WakeService.restart(context) })
+            SettingSlider(voice.sensitivity, 0f..1f, onChange = { save(voice.copy(sensitivity = it)) }, onDone = { WakeService.restart(context) })
             Hint("Eager hears the phrase more easily, and also by mistake more often.")
             PanelRow("Keep the conversation going", "Listen again after each reply until you stop talking.", null, trailing = { Switch(voice.keepGoing, onCheckedChange = { save(voice.copy(keepGoing = it)) }) })
         }
@@ -266,4 +265,6 @@ private fun <T> Pick(title: String, icon: ImageVector, options: List<Pair<T, Str
 }
 
 /** The microphone, and on Android 13 and later the right to show the listening notification. */
-private fun listeningPermissions() = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 }).toTypedArray()
+private fun listeningPermissions() =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+    else arrayOf(Manifest.permission.RECORD_AUDIO)
