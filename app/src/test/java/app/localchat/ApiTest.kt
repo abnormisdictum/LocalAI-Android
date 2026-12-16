@@ -37,7 +37,7 @@ class ApiTest {
                 """data: {"kind":"turn_start"}""",
                 "id: r1.1\ndata: {\"kind\":\"text\",\"text\":\"Hel\"}",
                 ": heartbeat",
-                """data: {"kind":"tool_start","tool":{"name":"search"}}""",
+                """data: {"kind":"tool_start","tool":{"name":"search","summary":"cats"}}""",
                 """data: {"kind":"turn_end"}""",
             ).joinToString("\n\n", postfix = "\n\n")
         }
@@ -124,7 +124,7 @@ class ApiTest {
     @Test fun eventsArriveAfterTheMessageIsSent() = runBlocking {
         val events = Chats.events(config, "c1") { Chats.send(config, "c1", "hi") }.take(4).toList()
         assertEquals(listOf("turn_start", "text", "tool_start", "turn_end"), events.map { it.kind })
-        assertEquals("search", events[2].text)
+        assertEquals("search: cats", events[2].text) // a tool line, as the transcript keeps it
         assertEquals(listOf("", "r1.1", "", ""), events.map { it.id }) // an id belongs to its own event only
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
     }
