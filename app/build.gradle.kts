@@ -76,6 +76,9 @@ android {
         jniLibs.useLegacyPackaging = true
         // The speech engine's C and C++ interfaces, for other languages; the app uses its Java one only.
         jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        // Every native library comes prebuilt and already stripped (GeckoView, sherpa-onnx, AndroidX), so there is
+        // nothing left to strip: package them as they are, without needing the NDK's strip tool.
+        jniLibs.keepDebugSymbols += "**/*.so"
         resources.excludes += setOf("META-INF/*.version", "META-INF/*.kotlin_module", "kotlin/**", "DebugProbesKt.bin")
     }
 }
