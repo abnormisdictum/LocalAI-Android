@@ -3,6 +3,7 @@ package app.localchat
 import android.content.Context
 import androidx.core.content.edit
 import app.localchat.voice.VoiceSettings
+import org.json.JSONObject
 
 /** Persists the server address, optional API key, proxy headers and chosen model in app-private storage. */
 class Settings(context: Context) {
@@ -40,10 +41,12 @@ class Settings(context: Context) {
 
     fun saveVoice(voice: VoiceSettings) = prefs.edit { putString(KEY_VOICE, voice.toJson()) }
 
-    /** The chat the last voice talk was saved in, so the next one can carry on there. */
-    fun loadTalkChat() = prefs.getString(KEY_TALK_CHAT, null)
+    /** The chat the last voice talk with [who] (a model, or a saved agent's id) was saved in, so the next one can carry on there. */
+    fun loadTalkChat(who: String): String? = talkChats().optString(who).ifEmpty { null }
 
-    fun saveTalkChat(id: String) = prefs.edit { putString(KEY_TALK_CHAT, id) }
+    fun saveTalkChat(who: String, id: String) = prefs.edit { putString(KEY_TALK_CHAT, talkChats().put(who, id).toString()) }
+
+    private fun talkChats() = runCatching { JSONObject(prefs.getString(KEY_TALK_CHAT, "{}").orEmpty()) }.getOrElse { JSONObject() }
 
     private companion object {
         const val KEY_URL = "base_url"

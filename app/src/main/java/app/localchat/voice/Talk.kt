@@ -73,6 +73,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
     /** The chat this talk is saved in, once known. */
     var chat by mutableStateOf(continuing); private set
 
+    /** This talk's chats, per who answers, so switching back returns to the same one. */
+    private val chats = mutableMapOf<String, Chat>()
+
     /** Whether a tap on the talk window, or talking over the reply, stops it. */
     val tapToInterrupt get() = voice.tapToInterrupt
     val talkOver get() = voice.talkOver
@@ -113,9 +116,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         settings.saveVoice(settings.loadVoice().copy(talkModel = if (next.isAgent) "" else next.model, talkAgent = next.agentId, talkAgentName = next.agentName))
     }
 
-    /** Who can answer: the person's saved agents, then the server's models. */
+    /** Who can answer: the person's saved agents, then the server's models. A talk inside a chat keeps that chat, so only models can answer there. */
     suspend fun targets(): List<Target> = withContext(Dispatchers.IO) {
-        val agents = runCatching { Agents.list(config).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList())
+        val agents = if (continuing != null) emptyList() else runCatching { Agents.list(config).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList())
         agents + Models.installed(config).map { Target(it) }
     }
 
@@ -195,7 +198,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
                 speaking = speaker?.let { voice -> launch { speak(voice, sentences) } }
                 var said = 0
                 var written = ""
-                Chats.answer(config, chat.id, text, target.agentId.ifEmpty { null }).collect { words ->
+                Chats.answer(config, chat.id, text).collect { words ->
                     written += words
                     reply = Thinking.split(written, tags).filterNot { it.thinking }.joinToString("\n\n") { it.text }
                     val (whole, rest) = Sentences.complete(reply, said)
@@ -215,7 +218,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
             watchers.forEach(Job::cancel)
         }
         if (ending != Ending.FULL) runCatching { Chats.stop(config, chat.id) }
-        if (continuing == null) TalkChats.remember(context, chat)
+        if (continuing == null) TalkChats.remember(context, target, chat)
         if (isNew) name(chat)
         return ending
     }
@@ -231,18 +234,20 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
     }
 
     /**
-     * The chat for [target], and whether it is new. A model answers in the chat itself (switched to it
-     * when another model was answering); an agent gets each message handed to it by the chat, so going
-     * to an agent and back stays in one chat.
+     * The chat for [target], and whether it is new. A talk in an existing chat stays there. Otherwise
+     * each agent, and the models together, have their own chat: the one this talk already used, the
+     * last talk's while recent, or a new one. Models share theirs, switched to the model that answers.
      */
     private suspend fun chatFor(target: Target): Pair<Chat, Boolean> {
-        val known = chat ?: TalkChats.recent(context, config, voice.continueMinutes)
-        val current = known ?: TalkChats.create(config, target.model, voice.voiceProject)
+        val key = target.agentId
+        val known = continuing ?: chats[key] ?: TalkChats.recent(context, config, target, voice.continueMinutes)
+        val current = known ?: TalkChats.create(config, target, voice.voiceProject)
         val switched = if (!target.isAgent && current.agentId.isEmpty() && target.model.isNotEmpty() && current.model != target.model) {
             Chats.switchModel(config, current.id, target.model)
             current.copy(model = target.model)
         } else current
         chat = switched
+        if (continuing == null) chats[key] = switched
         return switched to (known == null)
     }
 

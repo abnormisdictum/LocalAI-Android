@@ -113,7 +113,7 @@ fun VoicePanel(vm: AppViewModel) {
                 else "Your server's speech models do it: often more accurate, but your recorded voice is sent to it.",
             )
         }
-        PanelRow("Read replies aloud", "Off: replies show as text only.", Icons.AutoMirrored.Outlined.VolumeUp, trailing = { Switch(voice.readAloud, onCheckedChange = { save(voice.copy(readAloud = it)) }) })
+        PanelRow("Read replies aloud", if (voice.readAloud) "Replies are spoken as they come." else "Replies show as text only.", Icons.AutoMirrored.Outlined.VolumeUp, trailing = { Switch(voice.readAloud, onCheckedChange = { save(voice.copy(readAloud = it)) }) })
         if (voice.onPhone) {
             Pick("Voice", Icons.Outlined.RecordVoiceOver, VoiceSettings.phoneVoices.withIndex().map { (index, name) -> index to name }, voice.phoneVoice) { save(voice.copy(phoneVoice = it)) }
         } else {
