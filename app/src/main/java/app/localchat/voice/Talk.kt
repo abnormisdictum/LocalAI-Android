@@ -37,7 +37,7 @@ const val WAIT_MS = 8_000L
  * server, show and speak the reply, and (when set) listen again. Speaking over a reply stops it. The
  * conversation is saved on the server as an ordinary chat; the phone keeps none of it.
  */
-class Talk(private val context: Context, private val scope: CoroutineScope) {
+class Talk(private val context: Context, private val scope: CoroutineScope, val continuing: Chat? = null) {
     enum class Phase { STARTING, LISTENING, THINKING, ANSWERING, DONE }
 
     private val settings = Settings(context)
@@ -45,14 +45,14 @@ class Talk(private val context: Context, private val scope: CoroutineScope) {
     private val voice = settings.loadVoice()
     private val tags = settings.loadThinkTags()
 
-    val model get() = config.model
+    val model get() = continuing?.model?.ifBlank { null } ?: config.model
     var phase by mutableStateOf(Phase.STARTING); private set
     var heard by mutableStateOf(""); private set
     var reply by mutableStateOf(""); private set
     var problem by mutableStateOf<String?>(null); private set
 
-    /** The chat this talk is saved in, once it has said something. */
-    var chat by mutableStateOf<Chat?>(null); private set
+    /** The chat this talk is saved in: the one it [continuing], or a new one once it has said something. */
+    var chat by mutableStateOf(continuing); private set
 
     private var job: Job? = null
     private var speaking: Job? = null

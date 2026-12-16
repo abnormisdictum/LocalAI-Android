@@ -67,7 +67,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         val go = { next: String -> screen = next; if (next == Screens.CHAT) vm.refresh() }
         val dock: @Composable () -> Unit = { Dock(screen, go) }
         BackHandler(enabled = connected && screen != Screens.CHAT) { go(Screens.parent(screen)) }
-        LaunchedEffect(vm.shown) { if (vm.shown != null) screen = Screens.CHAT.also { vm.shown = null } }
+        LaunchedEffect(vm.showChat) { if (vm.showChat) screen = Screens.CHAT.also { vm.showChat = false } }
         when (screen) {
             Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
             Screens.KNOWLEDGE -> KnowledgeScreen(vm.session.config, dock)
