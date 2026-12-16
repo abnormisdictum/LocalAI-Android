@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -105,6 +106,7 @@ fun VoicePanel(vm: AppViewModel) {
             trailing = { AssistChip(onClick = { assistantSettings.launch(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }, label = { Text(if (isDefault) "On" else "Not set") }) },
         )
         TalkWith(vm)
+        TalkInstructions(vm)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Speech runs", style = MaterialTheme.typography.titleSmall)
             Choice(listOf(true to "On this phone", false to "On your server"), voice.onPhone) { save(voice.copy(onPhone = it)) }
@@ -147,6 +149,25 @@ private fun TalkWith(vm: AppViewModel) {
         vm.session.saveVoice(vm.session.voice.copy(talkModel = if (target.isAgent) "" else target.model, talkAgent = target.agentId, talkAgentName = target.agentName))
     }
     Hint("An agent brings its own instructions, tools, knowledge and memory. A model just answers. You can also switch while talking.")
+}
+
+/** Ground rules every new talk chat starts with (mockups N and O): one text, the default until the person changes it. */
+@Composable
+private fun TalkInstructions(vm: AppViewModel) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val voice = vm.session.voice
+    PanelRow("Talk instructions", voice.instructions.ifBlank { "None" }.lines().joinToString(" ").take(90), Icons.Outlined.EditNote, onClick = { editing = true })
+    Hint("Sent once, when a new talk chat is made. Chats you continue from the app keep their own settings.")
+    if (editing) TextEditor(
+        "Talk instructions",
+        voice.instructions,
+        onDone = { text ->
+            vm.session.saveVoice(vm.session.voice.copy(talkInstructions = text.takeUnless { it == VoiceSettings.DEFAULT_INSTRUCTIONS }))
+            editing = false
+        },
+        onDismiss = { editing = false },
+        about = "Every new talk chat starts with these. Keep the plain-speech part so replies read well aloud. They apply from the next new talk chat.",
+    ) { setText -> TextButton(onClick = { setText(VoiceSettings.DEFAULT_INSTRUCTIONS) }) { Text("Reset") } }
 }
 
 /** Reading speed: the phone's voice always takes one; on the server only some voice models do (mockup J). */

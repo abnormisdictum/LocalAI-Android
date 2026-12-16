@@ -21,10 +21,6 @@ import java.time.OffsetDateTime
 object TalkChats {
     const val PROJECT = "Voice"
 
-    /** Every talk chat is told its replies are heard, not read. */
-    const val SPOKEN = "Your replies are read aloud by a text-to-speech voice. Answer in plain spoken sentences, as one short paragraph. " +
-        "Use no Markdown, lists, headings, tables, code, links or emoji. Write numbers, symbols and units so they read naturally aloud."
-
     /** The last talk chat with [target] when its last message is less than [minutes] old; null starts a new one. */
     suspend fun recent(context: Context, config: ServerConfig, target: Target, minutes: Int): Chat? {
         val id = Settings(context).loadTalkChat(key(target))?.takeIf { minutes > 0 } ?: return null
@@ -35,12 +31,12 @@ object TalkChats {
 
     /**
      * A new chat with [target] for talking: in the Voice project when [inProject] (a server without
-     * projects still gets a plain chat), and told that its replies are heard.
+     * projects still gets a plain chat), given the talk [instructions] once, as its system prompt.
      */
-    suspend fun create(config: ServerConfig, target: Target, inProject: Boolean): Chat {
+    suspend fun create(config: ServerConfig, target: Target, inProject: Boolean, instructions: String): Chat {
         val project = if (inProject) runCatching { voiceProject(config) }.getOrNull() else null
         val chat = Chats.create(config, agentId = target.agentId.ifEmpty { null }, model = target.model, projectId = project)
-        runCatching { Chats.saveSettings(config, chat.id, ChatSettings(systemPrompt = SPOKEN)) }
+        if (instructions.isNotBlank()) runCatching { Chats.saveSettings(config, chat.id, ChatSettings(systemPrompt = instructions.trim())) }
         return chat
     }
 

@@ -41,7 +41,12 @@ data class VoiceSettings(
     val voiceProject: Boolean = true,
     /** A talk started within this many minutes of the last one's last message carries on in its chat; 0 always starts a new one. */
     val continueMinutes: Int = 30,
+    /** The person's own talk instructions; null until they change [DEFAULT_INSTRUCTIONS], so a better default still reaches them. */
+    val talkInstructions: String? = null,
 ) {
+    /** What every new talk chat is told: the person's instructions, or else the default ones. */
+    val instructions get() = talkInstructions ?: DEFAULT_INSTRUCTIONS
+
     fun toJson(): String = JSONObject()
         .put("onPhone", onPhone).put("readAloud", readAloud).put("alwaysListen", alwaysListen).put("wakePhrase", wakePhrase)
         .put("phoneVoice", phoneVoice).put("serverStt", serverStt).put("serverTts", serverTts).put("serverVoice", serverVoice)
@@ -49,10 +54,14 @@ data class VoiceSettings(
         .put("sources", JSONObject(sources.mapKeys { it.key.folder }))
         .put("talkModel", talkModel).put("talkAgent", talkAgent).put("talkAgentName", talkAgentName).put("speed", speed.toDouble())
         .put("talkOver", talkOver).put("ignoreBackground", ignoreBackground).put("onlyMyVoice", onlyMyVoice).put("tapToInterrupt", tapToInterrupt)
-        .put("voiceProject", voiceProject).put("continueMinutes", continueMinutes)
+        .put("voiceProject", voiceProject).put("continueMinutes", continueMinutes).putOpt("talkInstructions", talkInstructions)
         .toString()
 
     companion object {
+        /** That replies are heard, not read: plain spoken sentences in one short paragraph. */
+        const val DEFAULT_INSTRUCTIONS = "Your replies are read aloud by a text-to-speech voice. Answer in plain spoken sentences, as one short paragraph. " +
+            "Use no Markdown, lists, headings, tables, code, links or emoji. Write numbers, symbols and units so they read naturally aloud."
+
         /** The phone's voices (KittenTTS speakers, in the model's order). */
         /** The reading speeds offered. */
         val SPEEDS = 0.5f..2f
@@ -87,6 +96,7 @@ data class VoiceSettings(
                 tapToInterrupt = json.optBoolean("tapToInterrupt", default.tapToInterrupt),
                 voiceProject = json.optBoolean("voiceProject", default.voiceProject),
                 continueMinutes = json.optInt("continueMinutes", default.continueMinutes).coerceIn(0, 120),
+                talkInstructions = if (json.has("talkInstructions")) json.getString("talkInstructions") else null,
             )
         }
     }
