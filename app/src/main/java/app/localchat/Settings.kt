@@ -2,6 +2,7 @@ package app.localchat
 
 import android.content.Context
 import androidx.core.content.edit
+import app.localchat.voice.VoiceSettings
 
 /** Persists the server address, optional API key, proxy headers and chosen model in app-private storage. */
 class Settings(context: Context) {
@@ -34,6 +35,11 @@ class Settings(context: Context) {
 
     fun saveDevMode(on: Boolean) = prefs.edit { putBoolean(KEY_DEV_MODE, on) }
 
+    /** Talk mode's choices; they stay as set whether or not Developer mode is on. */
+    fun loadVoice() = VoiceSettings.fromJson(prefs.getString(KEY_VOICE, "").orEmpty())
+
+    fun saveVoice(voice: VoiceSettings) = prefs.edit { putString(KEY_VOICE, voice.toJson()) }
+
     private companion object {
         const val KEY_URL = "base_url"
         const val KEY_API_KEY = "api_key"
@@ -42,5 +48,6 @@ class Settings(context: Context) {
         const val KEY_THINK_OPEN = "think_open"
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
+        const val KEY_VOICE = "voice"
     }
 }

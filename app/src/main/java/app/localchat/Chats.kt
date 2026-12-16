@@ -1,7 +1,10 @@
 package app.localchat
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.takeWhile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -93,6 +96,14 @@ object Chats {
         Api.events(config, path(id, "/events") + after.takeIf(String::isNotEmpty)?.let { "?after=" + Api.encode(it) }.orEmpty(), onOpen).map { event ->
             JSONObject(event.data).let { ChatEvent(it.getString("kind"), it.optJSONObject("tool")?.optString("name") ?: it.optString("text"), event.id) }
         }
+
+    /** Sends [text] and gives the reply's words as they are written, ending with the turn. */
+    fun answer(config: ServerConfig, id: String, text: String): Flow<String> =
+        events(config, id) { send(config, id, text) }
+            .takeWhile { it.kind != "turn_end" }
+            .onEach { if (it.kind == "error") error(it.text) }
+            .filter { it.kind == "text" }
+            .map { it.text }
 
     suspend fun rename(config: ServerConfig, id: String, title: String) = Api.patch(config, path(id), JSONObject().put("title", title).toString())
 
