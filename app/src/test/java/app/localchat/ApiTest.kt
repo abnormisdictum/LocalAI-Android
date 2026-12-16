@@ -37,7 +37,7 @@ class ApiTest {
                 """data: {"kind":"turn_start"}""",
                 "id: r1.1\ndata: {\"kind\":\"text\",\"text\":\"Hel\"}",
                 ": heartbeat",
-                """data: {"kind":"tool_start","tool":{"name":"search","summary":"cats"}}""",
+                """data: {"kind":"tool_start","tool":{"name":"search","summary":"cats","call_id":"t1"}}""",
                 """data: {"kind":"turn_end"}""",
             ).joinToString("\n\n", postfix = "\n\n")
         }
@@ -76,6 +76,18 @@ class ApiTest {
                 listOf("text" to "Old", "turn_end" to "", "turn_start" to "", "text" to "Hi", "turn_end" to "").forEach { (kind, text) ->
                     out.write("data: {\"kind\":\"$kind\",\"text\":\"$text\"}\n\n".toByteArray())
                 }
+                out.flush()
+                runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
+            }
+        }
+        // A busy chat: the message waits, then reaches the running turn; only what comes after that is its reply.
+        route("/api/chats/c3/messages") { """{"started":false,"pending_id":"p3"}""" }
+        createContext("/api/chats/c3/events") { exchange ->
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                listOf(
+                    """{"kind":"text","text":"Old"}""", """{"kind":"pending_delivered","ids":["p3"]}""", """{"kind":"text","text":"New"}""", """{"kind":"turn_end"}""",
+                ).forEach { out.write("data: $it\n\n".toByteArray()) }
                 out.flush()
                 runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
             }
@@ -121,16 +133,52 @@ class ApiTest {
         assertEquals(listOf(Line("user", "hi", 1, listOf(Attached("a.png", "image/png", 5, "/Chats/c1/a.png"))), Line("assistant", "Hello", 3)), Chats.lines(config, "c1"))
     }
 
-    @Test fun eventsArriveAfterTheMessageIsSent() = runBlocking {
-        val events = Chats.events(config, "c1") { Chats.send(config, "c1", "hi") }.take(4).toList()
-        assertEquals(listOf("turn_start", "text", "tool_start", "turn_end"), events.map { it.kind })
-        assertEquals("search: cats", events[2].text) // a tool line, as the transcript keeps it
-        assertEquals(listOf("", "r1.1", "", ""), events.map { it.id }) // an id belongs to its own event only
+    @Test fun eventsComeTypedAfterTheConnection() = runBlocking {
+        val events = ChatFeed.of(config, "c1").take(5).toList()
+        assertEquals(
+            listOf(ChatEvent.Connected(caughtUp = false), ChatEvent.TurnStart, ChatEvent.Text("Hel"), ChatEvent.Tool(Line("tool", "search: cats", call = "t1"), done = false), ChatEvent.TurnEnd),
+            events,
+        )
+    }
+
+    @Test fun anIdBelongsToItsOwnEventOnly() = runBlocking {
+        val ids = Api.events(config, "/api/chats/c1/events").take(5).toList().filterIsInstance<Sse.Event>().map { it.id }
+        assertEquals(listOf("", "r1.1", "", ""), ids)
+    }
+
+    @Test fun aDroppedStreamIsConnectedAgainAndResumesAfterTheLastEvent() = runBlocking {
+        // c1's stream ends after its events: the feed says so, connects again and asks for what came after r1.1.
+        val events = withTimeout(10_000) { ChatFeed.of(config, "c1").take(7).toList() }
+        assertTrue(events[5] is ChatEvent.Dropped)
+        assertEquals(ChatEvent.Connected(caughtUp = true), events[6])
+        assertEquals("after=r1.1", lastQuery)
+    }
+
+    @Test fun aRefusedStreamEnds() {
+        assertThrows(ServerError::class.java) { runBlocking { ChatFeed.of(config, "missing").toList() } }
+    }
+
+    @Test fun readsWhatTheServerDidWithAMessage() = runBlocking {
+        assertEquals(Sent(started = true), Chats.send(config, "c1", "hi"))
+        assertEquals(Sent(started = false, pendingId = "p1"), Chats.send(config, "c2", "hi"))
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
+    }
+
+    @Test fun eventsAreReadAsTheAppUsesThem() {
+        assertEquals(ChatEvent.Tool(Line("tool", "search: cats\n3 found", seq = 7, call = "t1"), done = true), ChatFeed.parse("""{"kind":"tool_end","tool":{"name":"search","summary":"cats","output":"3 found","seq":7,"call_id":"t1"}}"""))
+        assertEquals(ChatEvent.Delivered(listOf("p1")), ChatFeed.parse("""{"kind":"pending_delivered","ids":["p1"]}"""))
+        assertEquals(ChatEvent.Connected(caughtUp = false), ChatFeed.parse("""{"kind":"resync"}"""))
+        assertEquals(ChatEvent.Failed("model_missing"), ChatFeed.parse("""{"kind":"error","detail":"model_missing"}"""))
+        assertEquals(null, ChatFeed.parse("""{"kind":"usage"}"""))
+        assertEquals(null, ChatFeed.parse("not json"))
     }
 
     @Test fun aReplyIsItsOwnTurnAndEndsWithItWhileTheStreamStaysOpen() = runBlocking {
         assertEquals(listOf("Hi"), withTimeout(5_000) { Chats.answer(config, "c2", "hi").toList() })
+    }
+
+    @Test fun aMessageToABusyChatIsAnsweredOnceItReachesTheRunningTurn() = runBlocking {
+        assertEquals(listOf("New"), withTimeout(5_000) { Chats.answer(config, "c3", "hi").toList() })
     }
 
     @Test fun sendsFilesWithTheWordsAsAForm() = runBlocking {
@@ -165,12 +213,6 @@ class ApiTest {
         assertEquals(Chat("c2", "Hi (fork)", "llama-3"), Chats.fork(config, "c1", 3))
         assertTrue("POST /api/chats/c1/messages/1/edit {\"text\":\"hello\"}" in seen)
         assertTrue("POST /api/chats/c1/fork {\"from_seq\":3}" in seen)
-    }
-
-    @Test fun resumesAfterTheLastEvent() = runBlocking {
-        Chats.events(config, "c1", after = "r1.1") {}.take(1).toList()
-        assertTrue(seen.any { it.startsWith("GET /api/chats/c1/events") })
-        assertEquals("after=r1.1", lastQuery)
     }
 
     @Test fun streamedTextJoinsTheLastLine() =

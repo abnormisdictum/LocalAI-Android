@@ -1,27 +1,36 @@
 package app.localchat
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-/** How many times in a row the live stream may drop before the app gives up and says so. */
-private const val MAX_RECONNECTS = 5
+/** How many drops in a row, while a reply is being written, before the person is told the connection is down. */
+private const val DROPS_SHOWN = 3
 
 /**
  * The chat on screen: its transcript, whether a reply is being written, and everything the person can
  * do in it. The transcript comes from the server and its live events; the phone keeps none of it.
+ *
+ * All work for the open chat runs in [work], its own scope: opening another chat cancels all of it,
+ * so nothing that finishes late can write into the chat that is shown by then. [lines] and the turn
+ * state are written only on the main thread, in the order events arrive.
+ *
+ * [local] gives the lines a chat's browser wrote on this phone that the server doesn't have yet, and
+ * [localWork] whether that browser is working now.
  */
 class Conversation(
     private val session: Session,
     private val list: ChatList,
     private val feedback: Feedback,
     private val scope: CoroutineScope,
+    private val local: (chat: String) -> List<Line>,
+    private val localWork: (chat: String) -> Boolean,
 ) {
     /** The open chat, kept fresh from the chat list (title, model); null on a new chat until its first message. */
     val current: Chat? get() = opened?.let { chat -> list.chats.firstOrNull { it.id == chat.id } ?: chat }
@@ -29,69 +38,86 @@ class Conversation(
     /** The saved agent a new chat will talk to, if one was picked. */
     var agent by mutableStateOf<Agent?>(null); private set
     var lines by mutableStateOf(emptyList<Line>()); private set
-    var busy by mutableStateOf(false); private set
+
+    /** True while a reply is being written: the server runs a turn, a message is on its way to start one, or this phone's browser works. */
+    val busy get() = turn || sending || opened?.let { localWork(it.id) } == true
 
     private var opened by mutableStateOf<Chat?>(null)
-    private var stream: Job? = null
+
+    /** The server runs a turn in the open chat, as its events and its chat record say. */
+    private var turn by mutableStateOf(false)
+
+    /** A message (or an edit, a regeneration) is on its way to the server. */
+    private var sending by mutableStateOf(false)
+
+    /** A turn just started: its first words begin a reply of their own rather than adding to the last one. */
+    private var fresh = false
+
+    /** Turns that ended so far, to tell whether a reply already came and went while a message was being sent. */
+    private var ends = 0
+    private var following = false
+    private var work = child()
 
     /** Starts a fresh chat; with an agent, the first message goes to that saved agent. */
     fun newChat(agent: Agent? = null) {
-        stream?.cancel()
+        show(null)
         this.agent = agent
-        opened = null
-        lines = emptyList()
-        busy = false
     }
 
-    /** Shows [chat] and follows its live events; [unsaved] lines and [working] come from a browser on this phone. */
-    fun open(chat: Chat, unsaved: List<Line> = emptyList(), working: Boolean = false) {
-        newChat()
-        opened = chat
-        busy = working
-        feedback.attempt { lines = Chats.lines(session.config, chat.id) + unsaved }
-        follow(chat) {}
+    /** Shows [chat] and follows its live events; its transcript is read once the stream is connected. */
+    fun open(chat: Chat) {
+        show(chat)
+        follow(chat)
     }
 
-    /** The open chat, created on the server first when this is a new one. */
-    suspend fun ensureChat(): Chat = current ?: Chats.create(session.config, agent?.id).also { opened = it; list.load() }
+    /** The open chat [old] goes on as [next] (saved again under a new id): what is shown stays until it is read again. */
+    fun replaced(old: String, next: Chat) {
+        if (opened?.id != old) return
+        val kept = lines
+        open(next)
+        lines = kept
+    }
+
+    /** Runs [call] for the open chat, as something the person asked for; it ends when the chat is left. */
+    fun attempt(onFailure: () -> Unit = {}, call: suspend () -> Unit) = feedback.attempt(onFailure, work, call)
+
+    /** The open chat, created on the server first when this is a new one, and followed from then on. */
+    suspend fun ensureChat(): Chat = current ?: created().also { follow(it) }
 
     /** Sends a message with [files]; [sent] runs once the server has them, or the sending failed. */
     fun send(text: String, files: List<Upload> = emptyList(), sent: () -> Unit = {}) {
         lines = lines + Line("user", text, files = files.map { Attached(it.name, it.mime) })
-        busy = true
-        feedback.attempt({ idle(); sent() }) {
-            val chat = ensureChat()
-            val post: suspend () -> Unit = { try { Chats.send(session.config, chat.id, text, files) } finally { sent() } }
-            if (stream?.isActive == true) post() else follow(chat, post)
-            list.load()
+        sending = true
+        attempt({ sending = false; sent() }) {
+            val chat = current ?: created()
+            val post: suspend () -> Unit = {
+                val seen = ends
+                val reply = try { Chats.send(session.config, chat.id, text, files) } finally { sent() }
+                posted(reply.ownTurn, seen)
+            }
+            // A new chat is followed before its first message goes, so no event of the reply is missed.
+            if (following) post() else follow(chat, post)
         }
     }
 
-    fun stop() = current?.let { chat -> feedback.attempt { Chats.stop(session.config, chat.id) } }
+    fun stop() = current?.let { chat -> attempt { Chats.stop(session.config, chat.id) } }
 
     /** Adds a line written on this phone (by the browser) to what is shown. */
     fun append(line: Line) {
         lines = lines + line
     }
 
-    /** For replies written on this phone: whether one is being written now. */
-    fun working(on: Boolean) {
-        busy = on
-    }
-
     /** Sends an edited version of one of your messages; the chat runs again from it. */
     fun edit(line: Line, text: String) = current?.let { chat ->
         val at = lines.indexOf(line).takeIf { it >= 0 } ?: return@let
         lines = lines.take(at) + line.copy(text = text)
-        busy = true
-        feedback.attempt(::idle) { Chats.edit(session.config, chat.id, line.seq, text) }
+        rerun { Chats.edit(session.config, chat.id, line.seq, text) }
     }
 
     /** Writes the last reply again: what came after your last message goes, and a new turn starts. */
     fun regenerate() = current?.let { chat ->
         lines = lines.take(lines.indexOfLast { it.role == "user" } + 1)
-        busy = true
-        feedback.attempt(::idle) { Chats.regenerate(session.config, chat.id) }
+        rerun { Chats.regenerate(session.config, chat.id) }
     }
 
     /** Copies the chat up to [line] into a new chat, and opens it. */
@@ -106,87 +132,151 @@ class Conversation(
 
     /** Runs a command on the open chat (clear, compact); the transcript is read again after it. */
     fun command(run: suspend (ServerConfig, String) -> Unit) = current?.let { chat ->
-        feedback.attempt { run(session.config, chat.id); lines = Chats.lines(session.config, chat.id) }
+        attempt { run(session.config, chat.id); catchUp(chat) }
     }
 
     /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
     fun switchModel(model: String) {
         session.selectModel(model)
-        current?.let { chat -> feedback.attempt { Chats.switchModel(session.config, chat.id, model); list.load() } }
+        current?.let { chat -> attempt { Chats.switchModel(session.config, chat.id, model); list.load() } }
     }
 
     suspend fun settings() = current?.let { Chats.settings(session.config, it.id) } ?: ChatSettings()
 
-    fun saveSettings(settings: ChatSettings) = current?.let { chat -> feedback.attempt { Chats.saveSettings(session.config, chat.id, settings) } }
+    fun saveSettings(settings: ChatSettings) = current?.let { chat -> attempt { Chats.saveSettings(session.config, chat.id, settings) } }
 
-    private fun idle() {
-        busy = false
+    /** Leaves whatever was open and shows [chat] (null: a new chat), with nothing of the last one carried over. */
+    private fun show(chat: Chat?) {
+        work.cancel()
+        work = child()
+        following = false
+        opened = chat
+        agent = null
+        lines = emptyList()
+        turn = chat?.running == true
+        sending = false
+    }
+
+    private fun child() = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
+
+    /** Creates the new chat on the server; it is the open chat from then on. */
+    private suspend fun created(): Chat = Chats.create(session.config, agent?.id).also {
+        opened = it
+        list.load()
+    }
+
+    /** Runs [call], which starts a new turn on the server (an edit, a regeneration). */
+    private fun rerun(call: suspend () -> Unit) {
+        sending = true
+        attempt({ sending = false }) {
+            val seen = ends
+            call()
+            posted(ownTurn = true, seen)
+        }
+    }
+
+    /** The server has the message: its turn runs from now on, unless that turn already came and went. */
+    private fun posted(ownTurn: Boolean, seen: Int) {
+        if (ownTurn && ends == seen) turn = true
+        sending = false
     }
 
     /**
-     * Follows the chat's live events; [onOpen] runs once listening, so its reply is never missed.
-     * The stream stays open between turns, so the phone sleeping or a network switch drops it now and
-     * then. That is not the person's problem: reconnect quietly and resume after the last event; the
-     * server replays what was missed, or says "resync" when it can't, and only then is the transcript
-     * read again. Speak up only when the server refuses, or a reply is waiting and the link can't return.
+     * Follows the chat's live events; [first] (sending the first message) runs once listening, so its
+     * reply is never missed. A dropped stream comes back by itself (see [ChatFeed]); the person hears
+     * of it only when it stays down while a reply is being written, and that goes once it is back.
      */
-    private fun follow(chat: Chat, onOpen: suspend () -> Unit) {
-        stream?.cancel()
-        stream = scope.launch {
-            var opened = false
-            var failures = 0
-            var last = ""
-            while (true) {
-                val dropped = runCatching {
-                    Chats.events(session.config, chat.id, after = last) {
-                        failures = 0
-                        when {
-                            !opened -> {
-                                opened = true
-                                // Sent once only, even if the stream reconnects later.
-                                runCatching { onOpen() }.onFailure { feedback.fail(it); idle() }
-                            }
-                            last.isEmpty() -> catchUp(chat) // no turn was running: nothing to replay, but one may have run meanwhile
+    private fun follow(chat: Chat, first: (suspend () -> Unit)? = null) {
+        following = true
+        var pending = first
+        work.launch {
+            var shown: String? = null
+            try {
+                ChatFeed.of(session.config, chat.id).collect { event ->
+                    when (event) {
+                        is ChatEvent.Connected -> {
+                            shown?.let(feedback::clear)
+                            shown = null
+                            pending?.let { post -> pending = null; safely({ sending = false }) { post() } }
+                            if (!event.caughtUp) catchUp(chat)
                         }
-                    }.collect { event ->
-                        if (event.id.isNotEmpty()) last = event.id
-                        if (event.kind == "resync") catchUp(chat) else apply(chat, event)
+                        is ChatEvent.Dropped -> if (event.times >= DROPS_SHOWN && busy && shown == null) {
+                            feedback.fail(event.cause)
+                            shown = feedback.error
+                        }
+                        else -> apply(chat, event)
                     }
-                }.exceptionOrNull()
-                if (dropped is CancellationException) throw dropped
-                if (dropped is ServerError || ++failures > MAX_RECONNECTS) {
-                    if (dropped != null && (busy || dropped is ServerError)) feedback.fail(dropped)
-                    idle()
-                    return@launch
                 }
-                delay(1_000L * failures)
+            } catch (refused: ServerError) {
+                following = false
+                turn = false
+                sending = false
+                feedback.fail(refused)
             }
         }
     }
 
-    private fun apply(chat: Chat, event: ChatEvent) {
-        when (event.kind) {
-            "turn_start" -> busy = true
-            "text" -> lines = lines.extend("assistant", event.text)
-            "reasoning" -> lines = lines.extend("reasoning", event.text)
-            "tool_start" -> lines = lines + Line("tool", event.text)
-            "tool_end" -> lines = lines.finish(event.text)
-            "error" -> feedback.fail(event.text)
-            "turn_end", "cleared", "compacted" -> settle(chat)
+    private suspend fun apply(chat: Chat, event: ChatEvent) {
+        when (event) {
+            ChatEvent.TurnStart -> {
+                turn = true
+                sending = false
+                fresh = true
+            }
+            is ChatEvent.Text -> add(Line("assistant", event.text))
+            is ChatEvent.Reasoning -> add(Line("reasoning", event.text))
+            is ChatEvent.Tool -> if (event.done) {
+                lines = lines.finish(event.line)
+            } else {
+                lines = lines + event.line
+                fresh = false
+            }
+            is ChatEvent.Failed -> feedback.fail(event.text)
+            ChatEvent.TurnEnd -> {
+                ends++
+                catchUp(chat)
+                named(chat)
+            }
+            ChatEvent.Changed -> catchUp(chat)
+            else -> Unit
         }
     }
 
-    /** At the end of a turn the server's transcript replaces the streamed copy, and a new chat gets its name. */
-    private fun settle(chat: Chat) = feedback.attempt {
-        catchUp(chat)
-        idle()
-        list.load()
-        runCatching { list.nameIfNeeded(chat.id, lines) } // a title is a nicety, never worth an error
+    /** Adds streamed words to the last line of the same kind, or starts a new one (always at the start of a turn). */
+    private fun add(words: Line) {
+        lines = if (fresh) lines + words else lines.extend(words.role, words.text)
+        fresh = false
     }
 
-    /** The transcript as the server has it, when streamed events are not enough. */
-    private suspend fun catchUp(chat: Chat) {
-        lines = Chats.lines(session.config, chat.id)
-        if (busy && lines.lastOrNull()?.role != "user") idle()
+    /**
+     * The transcript as the server has it (plus lines this phone's browser hasn't saved yet), and
+     * whether a turn runs: what streamed events add up to, from the source.
+     */
+    private suspend fun catchUp(chat: Chat) = safely {
+        val transcript = Chats.lines(session.config, chat.id)
+        val running = Chats.get(session.config, chat.id).running
+        lines = transcript + local(chat.id)
+        turn = running
+    }
+
+    /** At the end of a turn the side panel learns of it, and a new chat gets its name; neither belongs to the open chat. */
+    private fun named(chat: Chat) {
+        val transcript = lines
+        feedback.report {
+            list.load()
+            runCatching { list.nameIfNeeded(chat.id, transcript) } // a title is a nicety, never worth an error
+        }
+    }
+
+    /** Runs [call] inside the stream's work: a failure is shown, and the stream goes on. */
+    private suspend fun safely(onFailure: () -> Unit = {}, call: suspend () -> Unit) {
+        try {
+            call()
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            feedback.fail(failure)
+            onFailure()
+        }
     }
 }

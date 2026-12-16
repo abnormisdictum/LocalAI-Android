@@ -54,8 +54,9 @@ class RepliesTest {
         assertEquals(ToolCall("Browser", "Opened example.com", ""), ToolCall.of("Browser: Opened example.com"))
     }
 
-    @Test fun aFinishedToolFillsInTheLineItsStartMade() {
-        val lines = listOf(Line("tool", "a: x"), Line("tool", "b: y")).finish("a: x\nresult")
-        assertEquals(listOf("a: x\nresult", "b: y"), lines.map { it.text })
+    @Test fun aFinishedToolFillsInTheLineItsStartMadeByItsCallId() {
+        // Two calls of the same tool with the same input: only the call that ended gets its result.
+        val lines = listOf(Line("tool", "a: x", call = "1"), Line("tool", "a: x", call = "2")).finish(Line("tool", "a: x\nresult", call = "2"))
+        assertEquals(listOf("a: x", "a: x\nresult"), lines.map { it.text })
     }
 }

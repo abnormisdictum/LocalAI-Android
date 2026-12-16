@@ -20,6 +20,17 @@ class MainActivity : ComponentActivity() {
         WakeService.sync(applicationContext) // starts always-listening if Android refused it earlier (after a restart)
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.shown()
+    }
+
+    /** Leaving the screen saves browser chats, so nothing said in them is lost if Android closes the app meanwhile. */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) vm.hidden()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openFrom(intent)

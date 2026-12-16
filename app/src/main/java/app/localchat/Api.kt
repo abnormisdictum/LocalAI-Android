@@ -83,21 +83,25 @@ object Api {
 
     private fun disposition(field: String) = "Content-Disposition: form-data; name=\"$field\""
 
-    /** Server-sent events from [path], each with its id ("" when it has none). [onOpen] runs once the stream is connected. */
-    fun events(config: ServerConfig, path: String, onOpen: suspend () -> Unit): Flow<ServerEvent> = flow {
-        val connection = open(config, "GET", path, readTimeout = 0) // stays open between turns
+    /**
+     * Server-sent events from [path], for as long as they are collected: first [Sse.Open] once the
+     * stream is connected, then each event with its id ("" when it has none). The server sends a
+     * heartbeat every 15 s, so a link that stays silent for [SILENT_MS] has dropped (an IOException).
+     */
+    fun events(config: ServerConfig, path: String): Flow<Sse> = flow {
+        val connection = open(config, "GET", path, readTimeout = SILENT_MS)
         coroutineScope {
             // A blocked read doesn't notice that the stream is no longer wanted (the reply is complete,
             // the chat was left): closing the socket the moment that happens ends it.
             val closer = launch { try { awaitCancellation() } finally { connection.disconnect() } }
             try {
                 connection.withResponse { body ->
-                    onOpen()
+                    emit(Sse.Open)
                     var id = ""
                     body.bufferedReader().lineSequence().forEach { line ->
                         when {
                             line.startsWith("id:") -> id = line.removePrefix("id:").trim()
-                            line.startsWith("data:") -> emit(ServerEvent(id, line.removePrefix("data:").trim()))
+                            line.startsWith("data:") -> emit(Sse.Event(id, line.removePrefix("data:").trim()))
                             line.isEmpty() -> id = "" // an id belongs to its own event only
                         }
                     }
@@ -169,8 +173,15 @@ object Api {
 /** A file to send in a form: its [name], its type and how to read it. */
 class Upload(val name: String, val mime: String = "application/octet-stream", val open: () -> InputStream)
 
-/** One server-sent event: its [id] (for resuming after it) and its JSON [data]. */
-data class ServerEvent(val id: String, val data: String)
+/** What an event stream gives: [Open] once connected, then each [Event] with its [Event.id] (for resuming after it) and its JSON [Event.data]. */
+sealed interface Sse {
+    data object Open : Sse
+
+    data class Event(val id: String, val data: String) : Sse
+}
+
+/** How long an event stream may stay silent before it counts as dropped: three missed heartbeats. */
+const val SILENT_MS = 45_000
 
 /** A reply outside 200 to 299, with the server's status [code] and the start of its error text. */
 class ServerError(val code: Int, detail: String) : IOException("Server replied $code: $detail")

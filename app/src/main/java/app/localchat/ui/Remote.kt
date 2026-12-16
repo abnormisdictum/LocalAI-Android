@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import app.localchat.Errors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -23,10 +24,17 @@ class Remote<T>(private val scope: CoroutineScope, private val detail: Boolean, 
     /** Runs a change on the server, then loads the screen's data again. */
     fun act(change: suspend () -> Unit) = scope.launch {
         busy = true
-        runCatching { change(); data = load() }
-            .onSuccess { error = null }
-            .onFailure { error = Errors.describe(it, detail) }
-        busy = false
+        try {
+            change()
+            data = load()
+            error = null
+        } catch (failure: CancellationException) {
+            throw failure // the screen was left: nothing to show
+        } catch (failure: Exception) {
+            error = Errors.describe(failure, detail)
+        } finally {
+            busy = false
+        }
     }
 }
 
