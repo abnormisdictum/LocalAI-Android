@@ -1,6 +1,7 @@
 package app.localchat
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -66,21 +67,9 @@ object Chats {
 
     suspend fun list(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE?kind=chat")).getJSONArray("conversations")).map(::chat)
 
-    /**
-     * Starts a chat with [model], or with a saved agent (which brings its own model); in a project when
-     * [projectId] is given, and with the opt-in built-in tool groups [toolsOn] (such as "saved_agents") on.
-     */
-    suspend fun create(config: ServerConfig, agentId: String? = null, model: String = config.model, projectId: String? = null, toolsOn: List<String> = emptyList()) =
-        chat(
-            JSONObject(
-                Api.post(
-                    config, BASE,
-                    JSONObject().put("model", model).putOpt("agent_id", agentId).putOpt("project_id", projectId)
-                        .putOpt("switches", toolsOn.takeIf { it.isNotEmpty() }?.let { JSONObject().put("builtins_on", JSONArray(it)) })
-                        .toString(),
-                ),
-            ),
-        )
+    /** Starts a chat with [model], or with a saved agent (which brings its own model); in a project when [projectId] is given. */
+    suspend fun create(config: ServerConfig, agentId: String? = null, model: String = config.model, projectId: String? = null) =
+        chat(JSONObject(Api.post(config, BASE, JSONObject().put("model", model).putOpt("agent_id", agentId).putOpt("project_id", projectId).toString())))
 
     /** One chat, as the list shows it. */
     suspend fun get(config: ServerConfig, id: String) = chat(JSONObject(Api.get(config, path(id))))
@@ -92,13 +81,10 @@ object Chats {
             .filter { it.getString("role") in shownRoles }
             .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq"), attached(it.optJSONArray("attachments"))) }
 
-    /**
-     * Sends a message; with [files] as a form, which the server saves in the chat's folder. With [agent]
-     * (a saved agent's id) the chat hands the message to that agent and tells what it answered.
-     */
-    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList(), agent: String? = null) =
-        if (files.isEmpty()) Api.post(config, path(id, "/messages"), JSONObject().put("text", text).putOpt("agent", agent).toString())
-        else Api.form(config, path(id, "/messages"), "files", files, mapOf("text" to text) + listOfNotNull(agent?.let { "agent" to it }))
+    /** Sends a message; with [files] as a form, which the server saves in the chat's folder. */
+    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()) =
+        if (files.isEmpty()) Api.post(config, path(id, "/messages"), JSONObject().put("text", text).toString())
+        else Api.form(config, path(id, "/messages"), "files", files, mapOf("text" to text))
 
     /** One of the person's files on the server, such as a photo sent in a chat. */
     suspend fun file(config: ServerConfig, path: String) = Api.bytes(config, "$BASE/files/content?path=" + Api.encode(path), limit = 25 shl 20)
@@ -115,9 +101,10 @@ object Chats {
             JSONObject(event.data).let { ChatEvent(it.getString("kind"), it.optJSONObject("tool")?.optString("name") ?: it.optString("text"), event.id) }
         }
 
-    /** Sends [text] (to a saved [agent] when given) and gives the reply's words as they are written, ending with the turn. */
-    fun answer(config: ServerConfig, id: String, text: String, agent: String? = null): Flow<String> =
-        events(config, id) { send(config, id, text, agent = agent) }
+    /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn. */
+    fun answer(config: ServerConfig, id: String, text: String): Flow<String> =
+        events(config, id) { send(config, id, text) }
+            .dropWhile { it.kind != "turn_start" } // a chat that is busy runs the message once its current turn ends
             .takeWhile { it.kind != "turn_end" }
             .onEach { if (it.kind == "error") error(it.text) }
             .filter { it.kind == "text" }

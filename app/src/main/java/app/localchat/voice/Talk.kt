@@ -47,10 +47,11 @@ data class Target(val model: String, val agentId: String = "", val agentName: St
 
 /**
  * One spoken conversation: listen until a pause, turn the speech into text, send it to a chat on the
- * server, show and speak the reply, and (when set) listen again. The person stops a reply by talking
- * over it or tapping, as they chose. A talk started in the app [continuing] carries on in that chat;
- * others go to the Voice project, carrying on in the last talk's chat while it is recent. Nothing of
- * the conversation is kept on the phone.
+ * server, show the reply as it is written, read it aloud in one go once it is complete, and (when set)
+ * listen again. The person stops a reply by talking over it or tapping, as they chose. Whoever they
+ * talked with last answers. A talk started in the app [continuing] a chat carries on there when that
+ * chat can be answered by them; otherwise talks go to the Voice project, carrying on in the last
+ * talk's chat while it is recent. Nothing of the conversation is kept on the phone.
  */
 class Talk(private val context: Context, private val scope: CoroutineScope, val continuing: Chat? = null) {
     enum class Phase { STARTING, LISTENING, THINKING, ANSWERING, DONE }
@@ -63,15 +64,21 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
     private val voice = settings.loadVoice()
     private val tags = settings.loadThinkTags()
 
-    /** Who answers. A talk in an existing chat starts with that chat's own model. */
-    var target by mutableStateOf(continuing?.let { Target(it.model.ifBlank { config.model }) } ?: Target.of(voice, config.model)); private set
+    /** Who answers: whoever the person talked with last; "same as your chats" is the open chat's model, or else the app's. */
+    var target by mutableStateOf(Target.of(voice, continuing?.model?.ifBlank { null } ?: config.model)); private set
     var phase by mutableStateOf(Phase.STARTING); private set
     var heard by mutableStateOf(""); private set
     var reply by mutableStateOf(""); private set
     var problem by mutableStateOf<String?>(null); private set
 
+    /** Why the last reply stopped before its end, when the person may not know (it heard a voice). */
+    var note by mutableStateOf<String?>(null); private set
+
     /** The chat this talk is saved in, once known. */
-    var chat by mutableStateOf(continuing); private set
+    var chat by mutableStateOf(continuing?.takeIf { fits(it, target) }); private set
+
+    /** This talk's chats, per who answers, so switching back returns to the same one. */
+    private val chats = mutableMapOf<String, Chat>()
 
     /** Whether a tap on the talk window, or talking over the reply, stops it. */
     val tapToInterrupt get() = voice.tapToInterrupt
@@ -87,6 +94,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         heard = ""
         reply = ""
         problem = null
+        note = null
         phase = Phase.STARTING
         job = scope.launch(Dispatchers.Default) { run() }
     }
@@ -115,8 +123,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
 
     /** Who can answer: the person's saved agents, then the server's models. */
     suspend fun targets(): List<Target> = withContext(Dispatchers.IO) {
-        val agents = runCatching { Agents.list(config).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList())
-        agents + Models.installed(config).map { Target(it) }
+        runCatching { Agents.list(config).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList()) + Models.installed(config).map { Target(it) }
     }
 
     private suspend fun run() {
@@ -155,9 +162,8 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
                 heard = engines.hearing.await().text(speech)
                 fresh = true
                 if (heard.isBlank()) continue // a cough or a door: keep listening
-                reply = ""
                 val overTalk = if (voice.talkOver) OverTalk(detector, voice.ignoreBackground, mine, prints) else null
-                val ending = answer(heard, mic, engines.speaking.await(), overTalk)
+                val ending = answer(heard, mic, engines, overTalk)
                 if (ending == Ending.FULL && !voice.keepGoing) break
                 fresh = ending != Ending.VOICE // talked over: their words are already being heard
             }
@@ -181,70 +187,92 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
     }
 
     /**
-     * Sends [text] and shows the reply as it comes. Each whole sentence is made into speech while the
-     * one before it plays. The reply stops when [overTalk] hears the person, or on a tap.
+     * Sends [text], shows the reply as it is written, and then reads all of it aloud in one go. The
+     * reply stops when [overTalk] hears the person, or on a tap.
      */
-    private suspend fun answer(text: String, mic: ReceiveChannel<FloatArray>, speaker: Voice?, overTalk: OverTalk?): Ending {
+    private suspend fun answer(text: String, mic: ReceiveChannel<FloatArray>, engines: Engines.Loaded, overTalk: OverTalk?): Ending {
+        reply = ""
+        problem = null
+        note = null
         val (chat, isNew) = chatFor(target)
         phase = Phase.ANSWERING
-        var ending = Ending.FULL
+        val speaker = speaker(engines)
         while (taps.tryReceive().isSuccess) continue // a tap before this reply doesn't stop it
-        coroutineScope {
-            val sentences = Channel<String>(Channel.UNLIMITED)
-            val replying = launch {
-                speaking = speaker?.let { voice -> launch { speak(voice, sentences) } }
-                var said = 0
-                var written = ""
-                Chats.answer(config, chat.id, text, target.agentId.ifEmpty { null }).collect { words ->
-                    written += words
-                    reply = Thinking.split(written, tags).filterNot { it.thinking }.joinToString("\n\n") { it.text }
-                    val (whole, rest) = Sentences.complete(reply, said)
-                    whole.forEach { sentences.send(it) }
-                    said = rest
-                }
-                Sentences.rest(reply, said).takeIf(String::isNotEmpty)?.let { sentences.send(it) }
-                sentences.close()
-            }
+        val ending = coroutineScope {
             val stopped = CompletableDeferred<Ending>()
-            val watchers = listOfNotNull(
+            val jobs = listOfNotNull(
+                launch {
+                    write(chat, text)
+                    speaker?.let { readAloud(it) }
+                    stopped.complete(Ending.FULL)
+                },
                 overTalk?.takeIf { speaker != null }?.let { launch { while (!it.heard(mic.receive())) continue; stopped.complete(Ending.VOICE) } },
                 if (voice.tapToInterrupt) launch { taps.receive(); stopped.complete(Ending.TAP) } else null,
-                launch { ending = stopped.await(); replying.cancel() },
             )
-            replying.join()
-            watchers.forEach(Job::cancel)
+            stopped.await().also { jobs.forEach(Job::cancel) }
         }
         if (ending != Ending.FULL) runCatching { Chats.stop(config, chat.id) }
-        if (continuing == null) TalkChats.remember(context, chat)
+        if (ending == Ending.VOICE) note = "Stopped: it heard you talk."
+        if (chat.id != continuing?.id) TalkChats.remember(context, target, chat)
         if (isNew) name(chat)
         return ending
     }
 
-    /** Makes each sentence into speech while the one before it plays, so the voice runs without gaps. */
-    private suspend fun speak(voice: Voice, sentences: ReceiveChannel<String>) = coroutineScope {
-        val sounds = Channel<Pcm>(capacity = 1)
-        launch {
-            for (sentence in sentences) sounds.send(voice.speech(sentence))
-            sounds.close()
+    /** The voice replies are read with; when it can't be loaded, replies come as text and say why. */
+    private suspend fun speaker(engines: Engines.Loaded): Voice? = try {
+        engines.speaking.await()
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (failure: Exception) {
+        problem = "Replies can't be read aloud: " + Errors.plain(failure)
+        null
+    }
+
+    /** Shows the reply to [text] in [chat] as it is written, without its thinking. */
+    private suspend fun write(chat: Chat, text: String) {
+        var written = ""
+        Chats.answer(config, chat.id, text).collect { words ->
+            written += words
+            reply = Thinking.split(written, tags).filterNot { it.thinking }.joinToString("\n\n") { it.text }
         }
-        for (sound in sounds) play(sound)
+    }
+
+    /** Reads the whole reply aloud as one piece, until it ends or [quiet] stops it. If the voice fails, the reply stays as text and says why. */
+    private suspend fun readAloud(voice: Voice) = coroutineScope {
+        val words = Spoken.text(reply).ifEmpty { return@coroutineScope }
+        speaking = launch {
+            try {
+                play(voice.speech(words))
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                problem = "The reply couldn't be read aloud: " + Errors.plain(failure)
+            }
+        }
     }
 
     /**
-     * The chat for [target], and whether it is new. A model answers in the chat itself (switched to it
-     * when another model was answering); an agent gets each message handed to it by the chat, so going
-     * to an agent and back stays in one chat.
+     * The chat for [target], and whether it is new. A talk in an existing chat stays there while that
+     * chat [fits] who answers. Otherwise each agent, and the models together, have their own chat: the
+     * one this talk already used, the last talk's while recent, or a new one. A model chat is switched
+     * to the model that answers.
      */
     private suspend fun chatFor(target: Target): Pair<Chat, Boolean> {
-        val known = chat ?: TalkChats.recent(context, config, voice.continueMinutes)
-        val current = known ?: TalkChats.create(config, target.model, voice.voiceProject)
+        val key = target.agentId
+        val here = continuing?.takeIf { fits(it, target) }
+        val known = here ?: chats[key] ?: TalkChats.recent(context, config, target, voice.continueMinutes)
+        val current = known ?: TalkChats.create(config, target, voice.voiceProject)
         val switched = if (!target.isAgent && current.agentId.isEmpty() && target.model.isNotEmpty() && current.model != target.model) {
             Chats.switchModel(config, current.id, target.model)
             current.copy(model = target.model)
         } else current
         chat = switched
+        if (here == null) chats[key] = switched
         return switched to (known == null)
     }
+
+    /** Whether [chat] can be answered by [target]: an agent only in its own chat (a chat's agent can't change), a model in any chat without one. */
+    private fun fits(chat: Chat, target: Target) = chat.agentId == target.agentId
 
     /** Names a new chat after what the talk is about, as the chat screen does; a title is a nicety, never worth an error. */
     private fun name(chat: Chat) = scope.launch {

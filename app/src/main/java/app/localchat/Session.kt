@@ -15,6 +15,7 @@ class Session(private val settings: Settings) {
     var devMode by mutableStateOf(settings.loadDevMode()); private set
     var thinkTags by mutableStateOf(settings.loadThinkTags()); private set
     var voice by mutableStateOf(settings.loadVoice()); private set
+    private val voiceSaved = settings.onVoiceSaved { voice = settings.loadVoice() }
     var access by mutableStateOf(Access.FULL); private set
 
     /** The server's name, logo and colours; LocalAI's own until the server says otherwise. */

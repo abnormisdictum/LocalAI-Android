@@ -63,7 +63,7 @@ import app.localchat.voice.Target
 import app.localchat.voice.Talk.Phase
 
 /**
- * The talk sheet (mockups A and B): what was heard, the reply as it is written and spoken, and
+ * The talk sheet (mockups A and B): what was heard, the reply as it is written and then read aloud, and
  * buttons to stop, to quieten the voice, to carry on in the app, or to close.
  */
 @Composable
@@ -85,6 +85,7 @@ fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Header(talk)
                 if (talk.phase == Phase.ANSWERING || talk.reply.isNotEmpty()) Answer(talk) else Listening(talk)
+                talk.note?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                 talk.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 Buttons(talk, onOpen, onClose)
             }
@@ -98,13 +99,15 @@ private fun Header(talk: Talk) = Row(verticalAlignment = Alignment.CenterVertica
     BrandLogo(Branding(), 28.dp)
     Column(Modifier.weight(1f)) {
         Text("LocalAI", style = MaterialTheme.typography.titleSmall)
-        val where = talk.continuing?.let { "Continuing “${it.title.ifBlank { "this chat" }}”" } ?: talk.chat?.title?.takeIf(String::isNotBlank)?.let { "Voice · $it" }
+        val where = talk.chat?.let { chat ->
+            if (chat.id == talk.continuing?.id) "Continuing “${chat.title.ifBlank { "this chat" }}”" else chat.title.takeIf(String::isNotBlank)?.let { "Voice · $it" }
+        }
         where?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     TargetPicker(talk)
 }
 
-/** Who answers, as a chip; the list holds the saved agents, then the models, and a pick applies from the next sentence. */
+/** Who answers, as a chip; the list holds the saved agents, then the models, and a pick answers from the next thing said, in this talk and the next ones. */
 @Composable
 private fun TargetPicker(talk: Talk) = Box {
     var open by remember { mutableStateOf(false) }

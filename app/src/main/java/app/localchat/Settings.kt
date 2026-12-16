@@ -1,8 +1,10 @@
 package app.localchat
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.localchat.voice.VoiceSettings
+import org.json.JSONObject
 
 /** Persists the server address, optional API key, proxy headers and chosen model in app-private storage. */
 class Settings(context: Context) {
@@ -40,10 +42,19 @@ class Settings(context: Context) {
 
     fun saveVoice(voice: VoiceSettings) = prefs.edit { putString(KEY_VOICE, voice.toJson()) }
 
-    /** The chat the last voice talk was saved in, so the next one can carry on there. */
-    fun loadTalkChat() = prefs.getString(KEY_TALK_CHAT, null)
+    /**
+     * Calls [changed] whenever talk mode's choices are saved, also from the talk window or the
+     * notification, so no screen keeps an old copy. Android holds the returned listener weakly: keep it.
+     */
+    fun onVoiceSaved(changed: () -> Unit) =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_VOICE) changed() }.also(prefs::registerOnSharedPreferenceChangeListener)
 
-    fun saveTalkChat(id: String) = prefs.edit { putString(KEY_TALK_CHAT, id) }
+    /** The chat the last voice talk with [who] (a model, or a saved agent's id) was saved in, so the next one can carry on there. */
+    fun loadTalkChat(who: String): String? = talkChats().optString(who).ifEmpty { null }
+
+    fun saveTalkChat(who: String, id: String) = prefs.edit { putString(KEY_TALK_CHAT, talkChats().put(who, id).toString()) }
+
+    private fun talkChats() = runCatching { JSONObject(prefs.getString(KEY_TALK_CHAT, "{}").orEmpty()) }.getOrElse { JSONObject() }
 
     private companion object {
         const val KEY_URL = "base_url"
