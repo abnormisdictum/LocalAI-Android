@@ -28,7 +28,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -128,7 +128,7 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
 private fun Buttons(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
     FilledTonalIconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Keyboard, "Type instead") }
     when (talk.phase) {
-        Phase.ANSWERING -> FilledTonalButton(onClick = talk::quiet) { Icon(Icons.Outlined.VolumeOff, null); Text("Quiet", Modifier.padding(start = 8.dp)) }
+        Phase.ANSWERING -> FilledTonalButton(onClick = talk::quiet) { Icon(Icons.AutoMirrored.Outlined.VolumeOff, null); Text("Quiet", Modifier.padding(start = 8.dp)) }
         Phase.DONE -> FilledTonalButton(onClick = talk::start) { Icon(Icons.Outlined.Mic, null); Text("Talk", Modifier.padding(start = 8.dp)) }
         else -> FilledTonalButton(onClick = talk::stop) { Icon(Icons.Outlined.Stop, null); Text("Stop", Modifier.padding(start = 8.dp)) }
     }

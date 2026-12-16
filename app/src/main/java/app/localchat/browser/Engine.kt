@@ -82,7 +82,10 @@ object Engine {
         .build()
 }
 
-/** Waits for a GeckoView result without blocking the thread. */
-suspend fun <T> GeckoResult<T>.await(): T = suspendCancellableCoroutine { waiting ->
-    accept({ waiting.resume(it as T) }, { waiting.resumeWithException(it ?: IllegalStateException("Browser error")) })
+/** Waits for a GeckoView result without blocking the thread; a result that comes back empty is an error. */
+suspend fun <T : Any> GeckoResult<T>.await(): T = suspendCancellableCoroutine { waiting ->
+    accept(
+        { value -> value?.let(waiting::resume) ?: waiting.resumeWithException(IllegalStateException("Browser gave no result")) },
+        { waiting.resumeWithException(it ?: IllegalStateException("Browser error")) },
+    )
 }

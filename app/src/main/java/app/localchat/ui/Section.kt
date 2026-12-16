@@ -90,11 +90,14 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -393,4 +396,12 @@ fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleL
 /** Shows every character but line breaks as a dot. */
 private val Dots = OutputTransformation {
     (0 until length).filter { charAt(it) != '\n' }.forEach { replace(it, it + 1, "•") }
+}
+
+/** A slider for a setting: shows [value], reports each move to [onChange] and the end of a drag to [onDone]. */
+@Composable
+fun SettingSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0, onDone: () -> Unit = {}) {
+    val state = remember(range, steps) { SliderState(value, steps, range) }
+    SideEffect { state.value = value }
+    Slider(state, onValueChange = onChange, onValueChangeFinished = onDone)
 }

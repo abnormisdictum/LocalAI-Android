@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
@@ -67,14 +71,14 @@ import java.time.LocalDate
 @Composable
 fun ChatDrawer(vm: AppViewModel, onClose: () -> Unit) =
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        var filter by rememberSaveable { mutableStateOf("") }
+        val search = rememberTextFieldState()
         var agentsOnly by rememberSaveable { mutableStateOf(false) }
         val today = LocalDate.now()
         val groups = vm.chatList.chats
-            .filter { it.title.contains(filter, ignoreCase = true) && (!agentsOnly || it.agentId.isNotEmpty()) }
+            .filter { it.title.contains(search.text, ignoreCase = true) && (!agentsOnly || it.agentId.isNotEmpty()) }
             .groupBy { period(it.updated, today) }
         DrawerHeader(vm.session.branding) { vm.conversation.newChat(); onClose() }
-        SearchField(filter) { filter = it }
+        SearchField(search)
         if (vm.chatList.chats.any { it.agentId.isNotEmpty() }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !agentsOnly, onClick = { agentsOnly = false }, label = { Text("All") })
             FilterChip(selected = agentsOnly, onClick = { agentsOnly = true }, label = { Text("Agents") })
@@ -116,13 +120,18 @@ private fun DrawerHeader(branding: Branding, onNew: () -> Unit) = Row(
 
 /** A quiet, filled search box. */
 @Composable
-private fun SearchField(value: String, onChange: (String) -> Unit) = BasicTextField(
-    value, onChange,
-    singleLine = true,
+private fun SearchField(state: TextFieldState) = BasicTextField(
+    state,
+    lineLimits = TextFieldLineLimits.SingleLine,
     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(44.dp).semantics { contentDescription = "Search chats" },
-) { field ->
+    decorator = { field -> SearchDecoration(state, field) },
+)
+
+/** The search box's look: a magnifier, a placeholder while empty, and a clear button once typed in. */
+@Composable
+private fun SearchDecoration(state: TextFieldState, field: @Composable () -> Unit) =
     Row(
         Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -130,12 +139,11 @@ private fun SearchField(value: String, onChange: (String) -> Unit) = BasicTextFi
     ) {
         Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text("Search chats", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.text.isEmpty()) Text("Search chats", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             field()
         }
-        if (value.isNotEmpty()) Icon(Icons.Outlined.Close, "Clear search", Modifier.size(18.dp).clickable { onChange("") }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.text.isNotEmpty()) Icon(Icons.Outlined.Close, "Clear search", Modifier.size(18.dp).clickable { state.clearText() }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
 
 /** A small heading over a group of chats. */
 @Composable
