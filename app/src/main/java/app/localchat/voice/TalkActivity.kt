@@ -2,6 +2,7 @@ package app.localchat.voice
 
 import android.Manifest
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -11,14 +12,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import app.localchat.Chat
 import app.localchat.MainActivity
 import app.localchat.ui.AppTheme
 import app.localchat.ui.TalkSheet
 
-/** Keeps the talk going when the screen turns. */
-class TalkModel(app: Application) : AndroidViewModel(app) {
-    val talk = Talk(app, viewModelScope)
+/** Keeps the talk going when the screen turns. The starting intent's extras name the chat it continues, if any. */
+class TalkModel(app: Application, extras: SavedStateHandle) : AndroidViewModel(app) {
+    val talk = Talk(app, viewModelScope, extras.get<String>(TalkActivity.CHAT)?.let { Chat(it, extras[TalkActivity.TITLE] ?: "", extras[TalkActivity.MODEL] ?: "") })
 
     override fun onCleared() = talk.stop()
 }
@@ -43,16 +46,34 @@ class TalkActivity : ComponentActivity() {
         }
     }
 
+    /** Tells the app which chat the talk was saved in, so it can show what was said. */
+    override fun finish() {
+        model.talk.chat?.let { setResult(RESULT_OK, Intent().putExtra(CHAT, it.id)) }
+        super.finish()
+    }
+
     /** Leaving the sheet ends the talk: listening never goes on out of sight. */
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) finish()
     }
 
-    /** Opens this talk's chat in the app, to read it or carry on by typing. */
+    /** Opens this talk's chat in the app, to read it or carry on by typing; started from the app, the result does that. */
     private fun openChat() {
         model.talk.stop()
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.CHAT, model.talk.chat?.id))
+        if (callingActivity == null) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.CHAT, model.talk.chat?.id))
         finish()
+    }
+
+    companion object {
+        /** Extras: the chat to continue (its id, title and model); the result's [CHAT] is the chat the talk was saved in. */
+        const val CHAT = "chat"
+        const val TITLE = "title"
+        const val MODEL = "model"
+
+        /** Opens the talk sheet, continuing [chat], or in a new chat when it is null. */
+        fun intent(context: Context, chat: Chat?): Intent = Intent(context, TalkActivity::class.java).apply {
+            chat?.let { putExtra(CHAT, it.id).putExtra(TITLE, it.title).putExtra(MODEL, it.model) }
+        }
     }
 }

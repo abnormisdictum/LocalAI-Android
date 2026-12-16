@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ fun Composer(
     notice: String?,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onTalk: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) = Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
     val context = LocalContext.current
@@ -121,7 +123,10 @@ fun Composer(
                         )
                         when {
                             busy -> FilledIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, "Stop") }
-                            draft.isEmpty && canAttach -> IconButton(onClick = voice) { Icon(Icons.Outlined.Mic, "Record a voice note") }
+                            draft.isEmpty && (canAttach || onTalk != null) -> {
+                                if (canAttach) IconButton(onClick = voice) { Icon(Icons.Outlined.Mic, "Record a voice note") }
+                                onTalk?.let { FilledIconButton(onClick = it, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, "Talk") } }
+                            }
                             else -> FilledIconButton(onClick = onSend, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
                         }
                     }

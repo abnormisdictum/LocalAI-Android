@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Branding
 import app.localchat.voice.Talk
@@ -69,7 +70,7 @@ fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
                 .animateContentSize(),
         ) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Header(talk.model)
+                Header(talk.model, talk.continuing?.title)
                 if (talk.phase == Phase.ANSWERING || talk.reply.isNotEmpty()) Answer(talk) else Listening(talk)
                 talk.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 Buttons(talk, onOpen, onClose)
@@ -79,9 +80,12 @@ fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Header(model: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Header(model: String, continuing: String?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     BrandLogo(Branding(), 28.dp)
-    Text("LocalAI", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+    Column(Modifier.weight(1f)) {
+        Text("LocalAI", style = MaterialTheme.typography.titleSmall)
+        continuing?.let { Text("Continuing “${it.ifBlank { "this chat" }}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
     Text(model, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

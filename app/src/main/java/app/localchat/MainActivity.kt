@@ -25,13 +25,17 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
-    /** A talk asked to carry on in the app: shows its chat. */
+    /** A talk asked to carry on in the app (shows its chat), or the "New chat" shortcut was used. */
     private fun openFrom(intent: Intent) {
         intent.getStringExtra(CHAT)?.let(vm::openChat)
+        if (intent.action == NEW_CHAT) vm.startChat()
     }
 
     companion object {
         /** Extra: the id of a chat to show. */
         const val CHAT = "chat"
+
+        /** Action of the app icon's "New chat" shortcut (res/xml/shortcuts.xml). */
+        const val NEW_CHAT = "app.localchat.action.NEW_CHAT"
     }
 }

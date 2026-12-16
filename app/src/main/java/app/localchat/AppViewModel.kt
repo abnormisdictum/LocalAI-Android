@@ -45,12 +45,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** A chat another part of the phone (a talk) asked to show; the app shows it on the chat screen. */
-    var shown by mutableStateOf<String?>(null)
+    /** Set when something outside the chat screen (a talk, a shortcut) asked for it; the app then shows the chat screen. */
+    var showChat by mutableStateOf(false)
 
+    /** Shows chat [id] on the chat screen, read fresh from the server. */
     fun openChat(id: String) {
         open(chatList.chats.firstOrNull { it.id == id } ?: Chat(id, title = "", model = ""))
-        shown = id
+        showChat = true
+    }
+
+    /** Shows an empty chat on the chat screen. */
+    fun startChat() {
+        conversation.newChat()
+        showChat = true
     }
 
     fun open(chat: Chat) {

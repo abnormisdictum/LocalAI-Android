@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: talk in a new chat, or open the app on an empty chat. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="talk"
+        android:icon="@drawable/ic_shortcut_talk"
+        android:shortcutShortLabel="@string/shortcut_talk">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.localchat.voice.TalkActivity"
+            android:targetPackage="app.localchat" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_chat"
+        android:icon="@drawable/ic_shortcut_new_chat"
+        android:shortcutShortLabel="@string/shortcut_new_chat">
+        <intent
+            android:action="app.localchat.action.NEW_CHAT"
+            android:targetClass="app.localchat.MainActivity"
+            android:targetPackage="app.localchat" />
+    </shortcut>
+</shortcuts>
