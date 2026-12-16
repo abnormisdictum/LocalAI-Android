@@ -97,3 +97,44 @@ suspend fun hear(frames: ReceiveChannel<FloatArray>, detector: VoiceDetector, wa
         if (!detector.speaking && SystemClock.elapsedRealtime() > until) return null
     }
 }
+
+/**
+ * Decides when the person talks over a reply. It takes half a second of voice, so a cough or a word
+ * from the radio doesn't count. With [aboveNoise], the voice must also be clearly louder than the
+ * room's own sound between words: in a quiet room that is any voice, even from across it, while in a
+ * crowd only one close by. With [mine] (a voice print) it must also be the person's own voice.
+ */
+class OverTalk(private val detector: VoiceDetector, private val aboveNoise: Boolean, private val mine: FloatArray?, private val prints: VoicePrint.Maker?) {
+    private var noise = 0.002f
+    private val speech = ArrayList<FloatArray>()
+
+    /** Adds [frame]; true once it is the person interrupting. */
+    fun heard(frame: FloatArray): Boolean {
+        detector.utterance(frame)
+        val level = level(frame)
+        if (!detector.speaking) {
+            noise = noise * 0.9f + level * 0.1f
+            speech.clear()
+            return false
+        }
+        speech += frame
+        if (speech.size < HALF_SECOND) return false
+        if (aboveNoise && speech.sumOf { level(it).toDouble() } / speech.size < noise * LOUDER) return false
+        if (mine == null || prints == null) return true
+        // A voice print needs about a second of speech; it is checked again as more comes.
+        return speech.size >= SECOND && speech.size % HALF_SECOND == 0 && VoicePrint.same(prints.print(speech.flatten()), mine)
+    }
+
+    private fun level(frame: FloatArray) = kotlin.math.sqrt(frame.sumOf { (it * it).toDouble() } / frame.size.coerceAtLeast(1)).toFloat()
+
+    private fun List<FloatArray>.flatten() = FloatArray(sumOf { it.size }).also { all -> fold(0) { at, part -> part.copyInto(all, at); at + part.size } }
+
+    private companion object {
+        /** Microphone frames are a tenth of a second. */
+        const val HALF_SECOND = 5
+        const val SECOND = 10
+
+        /** About 10 dB above the room. */
+        const val LOUDER = 3f
+    }
+}

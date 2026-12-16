@@ -159,6 +159,8 @@ val bundlePinned = tasks.register<BundlePinned>("bundlePinned") {
         "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx tokens.txt bpe.model keywords.txt")
     // Voice detection: Silero VAD.
     files.put("vad", "$sherpa/asr-models/silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6 assets/voice/vad")
+    // Telling the person's voice from others ("Only my voice"): WeSpeaker ResNet34, trained on VoxCeleb.
+    files.put("speaker", "$sherpa/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b assets/voice/speaker")
     // Speech to text: Moonshine v2 tiny, English.
     files.put("stt", "$sherpa/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2 9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d assets/voice/stt " +
         "encoder_model.ort decoder_model_merged.ort tokens.txt")

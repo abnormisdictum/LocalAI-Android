@@ -38,6 +38,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Hexagon
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Branding
 import app.localchat.voice.Talk
+import app.localchat.voice.Target
 import app.localchat.voice.Talk.Phase
 
 /**
@@ -66,11 +78,12 @@ fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.navigationBarsPadding().padding(8.dp).fillMaxWidth()
-                .clickable(remember { MutableInteractionSource() }, indication = null) {} // taps on the sheet don't close it
+                // Taps on the sheet don't close it; while a reply is read they stop it, when the person chose that.
+                .clickable(remember { MutableInteractionSource() }, indication = null) { if (talk.phase == Phase.ANSWERING && talk.tapToInterrupt) talk.interrupt() }
                 .animateContentSize(),
         ) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Header(talk.model, talk.continuing?.title)
+                Header(talk)
                 if (talk.phase == Phase.ANSWERING || talk.reply.isNotEmpty()) Answer(talk) else Listening(talk)
                 talk.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 Buttons(talk, onOpen, onClose)
@@ -79,14 +92,43 @@ fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
     }
 }
 
+/** The name, the chat the talk is saved in, and who answers (mockup K): tap to pick an agent or a model. */
 @Composable
-private fun Header(model: String, continuing: String?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Header(talk: Talk) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     BrandLogo(Branding(), 28.dp)
     Column(Modifier.weight(1f)) {
         Text("LocalAI", style = MaterialTheme.typography.titleSmall)
-        continuing?.let { Text("Continuing “${it.ifBlank { "this chat" }}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        val where = talk.continuing?.let { "Continuing “${it.title.ifBlank { "this chat" }}”" } ?: talk.chat?.title?.takeIf(String::isNotBlank)?.let { "Voice · $it" }
+        where?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
-    Text(model, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TargetPicker(talk)
+}
+
+/** Who answers, as a chip; the list holds the saved agents, then the models, and a pick applies from the next sentence. */
+@Composable
+private fun TargetPicker(talk: Talk) = Box {
+    var open by remember { mutableStateOf(false) }
+    val targets by produceState(emptyList<Target>(), open) { if (open && value.isEmpty()) value = runCatching { talk.targets() }.getOrDefault(emptyList()) }
+    AssistChip(
+        onClick = { open = true },
+        label = { Text(talk.target.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
+        leadingIcon = { Icon(if (talk.target.isAgent) Icons.Outlined.SmartToy else Icons.Outlined.Hexagon, null, Modifier.size(16.dp)) },
+        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "Choose who answers", Modifier.size(18.dp)) },
+    )
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (targets.isEmpty()) DropdownMenuItem(text = { Text("Loading…") }, onClick = {}, enabled = false)
+        targets.groupBy { it.isAgent }.toSortedMap(compareBy { !it }).forEach { (agents, group) ->
+            Text(if (agents) "AGENTS" else "MODELS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            group.forEach { target ->
+                DropdownMenuItem(
+                    text = { Text(target.label) },
+                    leadingIcon = { if (target == talk.target) Icon(Icons.Filled.Check, null) },
+                    trailingIcon = { if (target.isAgent && target.model.isNotBlank()) Text(target.model, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { talk.choose(target); open = false },
+                )
+            }
+        }
+    }
 }
 
 /** Mockup A: the breathing microphone while listening, and the words once heard. */
@@ -124,7 +166,14 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
     )
-    if (talk.phase == Phase.ANSWERING) Hint("Talk to interrupt. It listens again when it is done.")
+    if (talk.phase == Phase.ANSWERING) Hint(
+        when {
+            talk.tapToInterrupt && talk.talkOver -> "Tap anywhere or talk to interrupt."
+            talk.tapToInterrupt -> "Tap anywhere to interrupt."
+            talk.talkOver -> "Talk to interrupt. It listens again when it is done."
+            else -> "It listens again when it is done."
+        },
+    )
 }
 
 /** Type instead (open the chat in the app), the main action of the moment, and close. */

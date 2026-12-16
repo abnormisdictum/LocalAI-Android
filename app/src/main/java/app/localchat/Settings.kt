@@ -40,6 +40,11 @@ class Settings(context: Context) {
 
     fun saveVoice(voice: VoiceSettings) = prefs.edit { putString(KEY_VOICE, voice.toJson()) }
 
+    /** The chat the last voice talk was saved in, so the next one can carry on there. */
+    fun loadTalkChat() = prefs.getString(KEY_TALK_CHAT, null)
+
+    fun saveTalkChat(id: String) = prefs.edit { putString(KEY_TALK_CHAT, id) }
+
     private companion object {
         const val KEY_URL = "base_url"
         const val KEY_API_KEY = "api_key"
@@ -49,5 +54,6 @@ class Settings(context: Context) {
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
         const val KEY_VOICE = "voice"
+        const val KEY_TALK_CHAT = "talk_chat"
     }
 }

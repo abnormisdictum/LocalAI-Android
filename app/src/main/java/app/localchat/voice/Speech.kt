@@ -2,6 +2,7 @@ package app.localchat.voice
 
 import android.content.Context
 import app.localchat.Api
+import app.localchat.InstalledModel
 import app.localchat.Models
 import app.localchat.ServerConfig
 import app.localchat.Upload
@@ -49,14 +50,27 @@ object Speech {
     }
 
     suspend fun voice(context: Context, config: ServerConfig, settings: VoiceSettings): Voice = withContext(Dispatchers.IO) {
-        if (settings.onPhone) phoneVoice(VoiceModels.folder(context, Stage.TTS), settings.phoneVoice)
-        else settings.serverTts.ifBlank { serverModels(config, SPEAKS).firstOrNull() ?: error("Your server has no voice model yet") }
-            .let { model -> Voice { text -> serverSpeech(config, model, settings.serverVoice, text) } }
+        if (settings.onPhone) phoneVoice(VoiceModels.folder(context, Stage.TTS), settings.phoneVoice, settings.speed)
+        else serverVoiceModel(config, settings)?.let { model ->
+            val speed = settings.speed.takeIf { takesSpeed(model) && it != 1f }
+            Voice { text -> serverSpeech(config, model.id, settings.serverVoice, speed, text) }
+        } ?: error("Your server has no voice model yet")
     }
 
     /** The server's models that can be used with [capability]. */
-    suspend fun serverModels(config: ServerConfig, capability: String): List<String> =
-        Models.detailed(config).filter { capability in it.capabilities && !it.disabled }.map { it.id }
+    suspend fun serverModels(config: ServerConfig, capability: String): List<String> = serverDetails(config, capability).map { it.id }
+
+    /** The server's voice model replies are read with: the chosen one, or the first it has. */
+    suspend fun serverVoiceModel(config: ServerConfig, settings: VoiceSettings): InstalledModel? =
+        serverDetails(config, SPEAKS).let { models -> models.firstOrNull { it.id == settings.serverTts } ?: models.firstOrNull() }
+
+    /** Whether a server voice model reads at a chosen speed: only some of LocalAI's voice backends take one per request. */
+    fun takesSpeed(model: InstalledModel) = SPEED_BACKENDS.any { it in model.backend.lowercase() }
+
+    private val SPEED_BACKENDS = listOf("kokoro", "mlx-audio")
+
+    private suspend fun serverDetails(config: ServerConfig, capability: String) =
+        Models.detailed(config).filter { capability in it.capabilities && !it.disabled }
 
     /** Moonshine on the phone. */
     private fun phoneTranscriber(models: ModelFolder): Transcriber {
@@ -88,7 +102,7 @@ object Speech {
     }
 
     /** KittenTTS on the phone, reading words by its lexicon and numbers by its rules. */
-    private fun phoneVoice(models: ModelFolder, speaker: Int): Voice {
+    private fun phoneVoice(models: ModelFolder, speaker: Int, speed: Float): Voice {
         val tts = OfflineTts(
             models.assets,
             OfflineTtsConfig(
@@ -101,7 +115,7 @@ object Speech {
         )
         return object : Voice {
             override suspend fun speech(text: String) = withContext(Dispatchers.Default) {
-                tts.generateWithConfig(text, GenerationConfig(sid = speaker)).let { Pcm(it.samples, it.sampleRate) }
+                tts.generateWithConfig(text, GenerationConfig(sid = speaker, speed = speed)).let { Pcm(it.samples, it.sampleRate) }
             }
 
             override fun close() = tts.release()
@@ -115,9 +129,10 @@ object Speech {
         return JSONObject(reply).optString("text").trim()
     }
 
-    /** The server's /v1/audio/speech, as a WAV file; without a [voice] the model's own. */
-    private suspend fun serverSpeech(config: ServerConfig, model: String, voice: String, text: String): Pcm {
+    /** The server's /v1/audio/speech, as a WAV file; without a [voice] the model's own, without a [speed] its own pace. */
+    private suspend fun serverSpeech(config: ServerConfig, model: String, voice: String, speed: Float?, text: String): Pcm {
         val request = JSONObject().put("model", model).put("input", text).put("response_format", "wav").putOpt("voice", voice.ifBlank { null })
+            .putOpt("speed", speed?.toDouble())
         return Wav.decode(Api.postBytes(config, "/v1/audio/speech", request.toString()))
     }
 }
