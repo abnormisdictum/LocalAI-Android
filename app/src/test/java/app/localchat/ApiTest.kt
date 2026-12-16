@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 
 /** Runs the app's server calls against a tiny fake LocalAI on localhost. */
 class ApiTest {
@@ -66,6 +68,19 @@ class ApiTest {
         route("/api/auth/status") { """{"authEnabled":true,"user":{"role":"user","permissions":{"agents":true,"collections":true,"connectors":false}}}""" }
         route("/api/features") { """{"chats":true,"agents":true,"collections":false}""" }
         route("/elsewhere/v1/models", status = 302) { "" }
+        route("/api/chats/c2/messages") { """{"started":false,"pending_id":"p1"}""" }
+        // A live stream, as LocalAI keeps it: a busy chat finishes its turn, then runs the message; the stream stays open.
+        createContext("/api/chats/c2/events") { exchange ->
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                listOf("text" to "Old", "turn_end" to "", "turn_start" to "", "text" to "Hi", "turn_end" to "").forEach { (kind, text) ->
+                    out.write("data: {\"kind\":\"$kind\",\"text\":\"$text\"}\n\n".toByteArray())
+                }
+                out.flush()
+                runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
+            }
+        }
+        executor = Executors.newCachedThreadPool() // the live stream must not hold up other requests
         start()
     }
     private val config = ServerConfig("http://127.0.0.1:${server.address.port}/", "secret", "llama-3")
@@ -112,6 +127,10 @@ class ApiTest {
         assertEquals("search", events[2].text)
         assertEquals(listOf("", "r1.1", "", ""), events.map { it.id }) // an id belongs to its own event only
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
+    }
+
+    @Test fun aReplyIsItsOwnTurnAndEndsWithItWhileTheStreamStaysOpen() = runBlocking {
+        assertEquals(listOf("Hi"), withTimeout(5_000) { Chats.answer(config, "c2", "hi").toList() })
     }
 
     @Test fun sendsFilesWithTheWordsAsAForm() = runBlocking {

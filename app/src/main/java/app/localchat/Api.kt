@@ -1,11 +1,13 @@
 package app.localchat
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -84,17 +86,27 @@ object Api {
     /** Server-sent events from [path], each with its id ("" when it has none). [onOpen] runs once the stream is connected. */
     fun events(config: ServerConfig, path: String, onOpen: suspend () -> Unit): Flow<ServerEvent> = flow {
         val connection = open(config, "GET", path, readTimeout = 0) // stays open between turns
-        // Closing the socket is what ends the stream at once when it is no longer wanted.
-        currentCoroutineContext().job.invokeOnCompletion { connection.disconnect() }
-        connection.withResponse { body ->
-            onOpen()
-            var id = ""
-            body.bufferedReader().lineSequence().forEach { line ->
-                when {
-                    line.startsWith("id:") -> id = line.removePrefix("id:").trim()
-                    line.startsWith("data:") -> emit(ServerEvent(id, line.removePrefix("data:").trim()))
-                    line.isEmpty() -> id = "" // an id belongs to its own event only
+        coroutineScope {
+            // A blocked read doesn't notice that the stream is no longer wanted (the reply is complete,
+            // the chat was left): closing the socket the moment that happens ends it.
+            val closer = launch { try { awaitCancellation() } finally { connection.disconnect() } }
+            try {
+                connection.withResponse { body ->
+                    onOpen()
+                    var id = ""
+                    body.bufferedReader().lineSequence().forEach { line ->
+                        when {
+                            line.startsWith("id:") -> id = line.removePrefix("id:").trim()
+                            line.startsWith("data:") -> emit(ServerEvent(id, line.removePrefix("data:").trim()))
+                            line.isEmpty() -> id = "" // an id belongs to its own event only
+                        }
+                    }
                 }
+            } catch (failure: IOException) {
+                ensureActive() // closed because it is no longer wanted: that is the end, not a failure
+                throw failure
+            } finally {
+                closer.cancel()
             }
         }
     }.flowOn(Dispatchers.IO)
