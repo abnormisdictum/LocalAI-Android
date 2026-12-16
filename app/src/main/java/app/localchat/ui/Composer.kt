@@ -137,7 +137,9 @@ fun Composer(
     }
     if (attaching) AttachMenu(onAdd = draft::add, onVoice = voice, onDismiss = { attaching = false })
     editing?.let { index ->
-        PasteEditor(draft.pastes[index], onDone = { draft.editPaste(index, it); editing = null }, onDismiss = { editing = null })
+        TextEditor("Pasted text", draft.pastes[index], onDone = { draft.editPaste(index, it); editing = null }, onDismiss = { editing = null }, monospace = true) {
+            IconButton(onClick = { draft.editPaste(index, ""); editing = null }) { Icon(Icons.Outlined.Delete, "Remove from the message") }
+        }
     }
 }
 

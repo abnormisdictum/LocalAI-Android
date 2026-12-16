@@ -22,6 +22,14 @@ class VoiceSettingsTest {
     }
 
     @Test
+    fun talkInstructionsAreTheDefaultUntilChanged() {
+        assertEquals(VoiceSettings.DEFAULT_INSTRUCTIONS, VoiceSettings().instructions)
+        val mine = VoiceSettings(talkInstructions = "Keep it short.")
+        assertEquals("Keep it short.", VoiceSettings.fromJson(mine.toJson()).instructions)
+        assertEquals("", VoiceSettings.fromJson(VoiceSettings(talkInstructions = "").toJson()).instructions) // cleared on purpose: none
+    }
+
+    @Test
     fun keepsSpeedInRange() {
         assertEquals(2f, VoiceSettings.fromJson("""{"speed": 9}""").speed)
     }

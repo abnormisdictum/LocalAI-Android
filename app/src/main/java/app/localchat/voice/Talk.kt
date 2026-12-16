@@ -261,7 +261,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         val key = target.agentId
         val here = continuing?.takeIf { fits(it, target) }
         val known = here ?: chats[key] ?: TalkChats.recent(context, config, target, voice.continueMinutes)
-        val current = known ?: TalkChats.create(config, target, voice.voiceProject)
+        val current = known ?: TalkChats.create(config, target, voice.voiceProject, voice.instructions)
         val switched = if (!target.isAgent && current.agentId.isEmpty() && target.model.isNotEmpty() && current.model != target.model) {
             Chats.switchModel(config, current.id, target.model)
             current.copy(model = target.model)
