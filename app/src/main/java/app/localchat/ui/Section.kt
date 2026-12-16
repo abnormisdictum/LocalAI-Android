@@ -406,10 +406,10 @@ private val Dots = OutputTransformation {
 
 /** A slider for a setting: shows [value], reports each move to [onChange] and the end of a drag to [onDone]. */
 @Composable
-fun SettingSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0, onDone: () -> Unit = {}) {
+fun SettingSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0, onDone: () -> Unit = {}, enabled: Boolean = true) {
     val state = remember(range, steps) { SliderState(value, steps, range) }
     SideEffect { state.value = value }
-    Slider(state, onValueChange = onChange, onValueChangeFinished = onDone)
+    Slider(state, onValueChange = onChange, enabled = enabled, onValueChangeFinished = onDone)
 }
 
 /** Puts text on the clipboard; Android 13 and newer confirm it themselves, older ones get a short note. */

@@ -6,9 +6,14 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -31,6 +36,11 @@ fun microphone(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION): Flow<
     val frame = RATE / 10
     val size = maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT), frame * 4 * 4)
     val record = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, size)
+    // The phone's own echo cancelling and noise reduction, where it has them: its voice must not sound like the person's.
+    val cleaners = listOfNotNull(
+        if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(record.audioSessionId) else null,
+        if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(record.audioSessionId) else null,
+    ).onEach { it.enabled = true }
     try {
         check(record.state == AudioRecord.STATE_INITIALIZED) { "The microphone is not available" }
         record.startRecording()
@@ -41,11 +51,16 @@ fun microphone(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION): Flow<
             if (read > 0) emit(if (read == frame) samples else samples.copyOf(read))
         }
     } finally {
+        cleaners.forEach(AudioEffect::release)
         record.release()
     }
 }.flowOn(Dispatchers.IO)
 
-/** Plays [pcm] as an assistant's speech and returns when it has been heard, or stops at once when cancelled. */
+/**
+ * Plays [pcm] as an assistant's speech and returns once all of it has been heard, or stops at once when
+ * cancelled. Half a second of silence follows the speech, so the speaker starts even on a short
+ * sentence; only that silence is dropped at the end.
+ */
 suspend fun play(pcm: Pcm) = withContext(Dispatchers.IO) {
     val track = AudioTrack.Builder()
         .setAudioAttributes(assistantAudio)
@@ -53,16 +68,19 @@ suspend fun play(pcm: Pcm) = withContext(Dispatchers.IO) {
         .setBufferSizeInBytes(pcm.rate * 4 / 2)
         .setTransferMode(AudioTrack.MODE_STREAM)
         .build()
+    val samples = pcm.samples + FloatArray(pcm.rate / 2)
     try {
         track.play()
         var written = 0
-        while (written < pcm.samples.size && isActive) {
-            val count = track.write(pcm.samples, written, minOf(pcm.rate / 10, pcm.samples.size - written), AudioTrack.WRITE_BLOCKING)
+        while (written < samples.size) {
+            ensureActive()
+            val count = track.write(samples, written, minOf(pcm.rate / 10, samples.size - written), AudioTrack.WRITE_BLOCKING)
             check(count > 0) { "The speaker stopped" }
             written += count
         }
-        track.stop() // plays out what is still buffered
-        while (track.playbackHeadPosition < written && track.playState != AudioTrack.PLAYSTATE_STOPPED) delay(20)
+        // The head counts what the speaker has played; give it the speech's length and a second more at most.
+        val until = SystemClock.elapsedRealtime() + pcm.samples.size * 1_000L / pcm.rate + 1_000
+        while (track.playbackHeadPosition < pcm.samples.size && SystemClock.elapsedRealtime() < until) delay(20)
     } finally {
         track.pause()
         track.flush()

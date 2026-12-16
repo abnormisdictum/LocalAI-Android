@@ -17,5 +17,6 @@ class SentencesTest {
     fun speaksWordsNotMarkdown() {
         assertEquals("Read the docs for more.", Sentences.spoken("**Read** the [docs](https://example.com) for _more_."))
         assertEquals("one two", Sentences.spoken("- one\n- two"))
+        assertEquals("Have a great hike!", Sentences.spoken("Have a great hike! 🥾👍🏽"))
     }
 }

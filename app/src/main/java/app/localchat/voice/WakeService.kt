@@ -54,6 +54,7 @@ class WakeService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        Engines.idle(keep = false)
         super.onDestroy()
     }
 
@@ -65,6 +66,9 @@ class WakeService : Service() {
             val settings = Settings(this@WakeService).loadVoice()
             val models = VoiceModels.folder(this@WakeService, Stage.WAKE)
             val pieces = WakePhrase.pieces(settings.wakePhrase, WakePhrase.scores(models.bytes("bpe.model"))) ?: return@launch stopSelf()
+            // Speech to text and the voice stay loaded while listening, so a talk starts at once.
+            Engines.get(this@WakeService, Settings(this@WakeService).load(), settings)
+            Engines.idle(keep = true)
             WakeWord(models, WakePhrase.keyword(pieces, settings.sensitivity)).use { wake ->
                 talkOpen.collectLatest { talking ->
                     if (!talking) microphone().collect { frame -> if (wake.heard(frame)) AssistantService.talk() }
