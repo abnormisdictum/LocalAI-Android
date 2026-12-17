@@ -69,7 +69,8 @@ import app.localchat.voice.Talk.Phase
 @Composable
 fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
     // Nothing was said and nothing went wrong: there is nothing to show, so the sheet goes away.
-    LaunchedEffect(talk.phase) { if (talk.phase == Phase.DONE && talk.heard.isEmpty() && talk.problem == null) onClose() }
+    // Also when the model said goodbye and it was heard: the talk is over (hands-free, as when driving).
+    LaunchedEffect(talk.phase) { if (talk.phase == Phase.DONE && talk.problem == null && (talk.heard.isEmpty() || talk.saidGoodbye)) onClose() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose),
         contentAlignment = Alignment.BottomCenter,
