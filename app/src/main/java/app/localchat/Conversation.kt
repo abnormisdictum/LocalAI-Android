@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
 /** How many drops in a row, while a reply is being written, before the person is told the connection is down. */
 private const val DROPS_SHOWN = 3
 
+private const val FORKED = "This is a copy of the chat up to that message. The original is unchanged."
+private const val BRANCHED = "This new chat goes on from the message you replied to, leaving out what came after. The original is unchanged."
+
 /**
  * The chat on screen: its transcript, whether a reply is being written, and everything the person can
  * do in it. The transcript comes from the server and its live events; the phone keeps none of it.
@@ -38,6 +41,18 @@ class Conversation(
     /** The saved agent a new chat will talk to, if one was picked. */
     var agent by mutableStateOf<Agent?>(null); private set
     var lines by mutableStateOf(emptyList<Line>()); private set
+
+    /** The message the next one replies to, once the person picked one; it belongs to this chat only. */
+    var replying by mutableStateOf<Reply?>(null)
+
+    /** Tokens the model's context held at its last request; null until the server says (after the next request). */
+    var used by mutableStateOf<Int?>(null); private set
+
+    /** The context window the chat runs with, in tokens; 0 while unknown. */
+    var window by mutableStateOf(0); private set
+
+    /** True while the server summarises the older part of the conversation. */
+    var compacting by mutableStateOf(false); private set
 
     /** True while a reply is being written: the server runs a turn, a message is on its way to start one, or this phone's browser works. */
     val busy get() = turn || sending || opened?.let { localWork(it.id) } == true
@@ -84,8 +99,18 @@ class Conversation(
     /** The open chat, created on the server first when this is a new one, and followed from then on. */
     suspend fun ensureChat(): Chat = current ?: created().also { follow(it) }
 
-    /** Sends a message with [files]; [sent] runs once the server has them, or the sending failed. */
+    /**
+     * Sends a message with [files]; [sent] runs once the server has them, or the sending failed. A
+     * reply quotes what it answers; one that branches goes to a new chat copied up to that message.
+     */
     fun send(text: String, files: List<Upload> = emptyList(), sent: () -> Unit = {}) {
+        val reply = replying
+        replying = null
+        val words = reply?.let { Quotes.join(it.quote, text) } ?: text
+        if (reply?.branch == true) branch(reply.from, BRANCHED, onFailure = sent) { post(words, files, sent) } else post(words, files, sent)
+    }
+
+    private fun post(text: String, files: List<Upload>, sent: () -> Unit) {
         lines = lines + Line("user", text, files = files.map { Attached(it.name, it.mime) })
         sending = true
         attempt({ sending = false; sent() }) {
@@ -107,9 +132,10 @@ class Conversation(
         lines = lines + line
     }
 
-    /** Sends an edited version of one of your messages; the chat runs again from it. */
-    fun edit(line: Line, text: String) = current?.let { chat ->
+    /** Sends an edited version of one of your messages, keeping what it replies to; the chat runs again from it. */
+    fun edit(line: Line, words: String) = current?.let { chat ->
         val at = lines.indexOf(line).takeIf { it >= 0 } ?: return@let
+        val text = Quotes.split(line.text).first?.let { Quotes.join(it, words) } ?: words
         lines = lines.take(at) + line.copy(text = text)
         rerun { Chats.edit(session.config, chat.id, line.seq, text) }
     }
@@ -121,18 +147,22 @@ class Conversation(
     }
 
     /** Copies the chat up to [line] into a new chat, and opens it. */
-    fun fork(line: Line) = current?.let { chat ->
-        feedback.attempt {
-            val copy = Chats.fork(session.config, chat.id, line.seq)
-            list.load()
-            open(copy)
-            feedback.notice = "This is a copy of the chat up to that message. The original is unchanged."
+    fun fork(line: Line) = branch(line.seq, FORKED) {}
+
+    /** Summarises the older part of the conversation for the model; the transcript stays whole. */
+    fun compact() = current?.let { chat ->
+        compacting = true
+        attempt({ compacting = false }) {
+            val (before, after) = Chats.compact(session.config, chat.id)
+            used = after
+            compacting = false
+            feedback.notice = "The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.".format(before, after)
         }
     }
 
-    /** Runs a command on the open chat (clear, compact); the transcript is read again after it. */
-    fun command(run: suspend (ServerConfig, String) -> Unit) = current?.let { chat ->
-        attempt { run(session.config, chat.id); catchUp(chat) }
+    /** Clears what the model remembers of the open chat; the transcript is read again after it. */
+    fun clear() = current?.let { chat ->
+        attempt { Chats.clear(session.config, chat.id); used = null; catchUp(chat) }
     }
 
     /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
@@ -152,9 +182,24 @@ class Conversation(
         following = false
         opened = chat
         agent = null
+        replying = null
+        used = null
+        window = chat?.window ?: 0
+        compacting = false
         lines = emptyList()
         turn = chat?.running == true
         sending = false
+    }
+
+    /** Copies the open chat up to line [seq] into a new chat, opens it with [notice], then runs [then] there. */
+    private fun branch(seq: Long, notice: String, onFailure: () -> Unit = {}, then: () -> Unit) = current?.let { chat ->
+        feedback.attempt(onFailure) {
+            val copy = Chats.fork(session.config, chat.id, seq)
+            list.load()
+            open(copy)
+            feedback.notice = notice
+            then()
+        }
     }
 
     private fun child() = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
@@ -238,6 +283,15 @@ class Conversation(
                 named(chat)
             }
             ChatEvent.Changed -> catchUp(chat)
+            ChatEvent.Cleared -> {
+                used = null
+                catchUp(chat)
+            }
+            is ChatEvent.Usage -> {
+                used = event.used
+                if (event.limit > 0) window = event.limit
+            }
+            is ChatEvent.Compacted -> used = event.after
             else -> Unit
         }
     }
@@ -254,9 +308,10 @@ class Conversation(
      */
     private suspend fun catchUp(chat: Chat) = safely {
         val transcript = Chats.lines(session.config, chat.id)
-        val running = Chats.get(session.config, chat.id).running
+        val now = Chats.get(session.config, chat.id)
         lines = transcript + local(chat.id)
-        turn = running
+        turn = now.running
+        if (now.window > 0) window = now.window
     }
 
     /** At the end of a turn the side panel learns of it, and a new chat gets its name; neither belongs to the open chat. */

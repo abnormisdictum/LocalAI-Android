@@ -29,6 +29,9 @@ class TalkModel(app: Application, extras: SavedStateHandle) : AndroidViewModel(a
 /** The talk sheet over whatever is on screen; it closes when the person leaves it. */
 class TalkActivity : ComponentActivity() {
     private val model: TalkModel by viewModels()
+
+    /** The person asked to see this talk's chat in the app. */
+    private var opening = false
     private val askMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (allowed) model.talk.start() else finish() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,9 +49,12 @@ class TalkActivity : ComponentActivity() {
         }
     }
 
-    /** Tells the app which chat the talk was saved in, so it can show what was said. */
+    /**
+     * Talk and the chat screen are separate: the app hears of the talk's chat only when the talk went
+     * on in the chat it shows (to read again what was said) or the person asked to open it.
+     */
     override fun finish() {
-        model.talk.chat?.let { setResult(RESULT_OK, Intent().putExtra(CHAT, it.id)) }
+        model.talk.chat?.takeIf { opening || it.id == intent.getStringExtra(CHAT) }?.let { setResult(RESULT_OK, Intent().putExtra(CHAT, it.id)) }
         super.finish()
     }
 
@@ -61,6 +67,7 @@ class TalkActivity : ComponentActivity() {
     /** Opens this talk's chat in the app, to read it or carry on by typing; started from the app, the result does that. */
     private fun openChat() {
         model.talk.stop()
+        opening = true
         if (callingActivity == null) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.CHAT, model.talk.chat?.id))
         finish()
     }

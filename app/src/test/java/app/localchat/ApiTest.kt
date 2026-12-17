@@ -169,7 +169,10 @@ class ApiTest {
         assertEquals(ChatEvent.Delivered(listOf("p1")), ChatFeed.parse("""{"kind":"pending_delivered","ids":["p1"]}"""))
         assertEquals(ChatEvent.Connected(caughtUp = false), ChatFeed.parse("""{"kind":"resync"}"""))
         assertEquals(ChatEvent.Failed("model_missing"), ChatFeed.parse("""{"kind":"error","detail":"model_missing"}"""))
+        assertEquals(ChatEvent.Usage(used = 5200, limit = 32768), ChatFeed.parse("""{"kind":"usage","usage":{"used":5200,"limit":32768,"completion":80}}"""))
         assertEquals(null, ChatFeed.parse("""{"kind":"usage"}"""))
+        assertEquals(ChatEvent.Compacted(before = 12400, after = 2100), ChatFeed.parse("""{"kind":"compacted","before":12400,"after":2100}"""))
+        assertEquals(ChatEvent.Cleared, ChatFeed.parse("""{"kind":"cleared"}"""))
         assertEquals(null, ChatFeed.parse("not json"))
     }
 

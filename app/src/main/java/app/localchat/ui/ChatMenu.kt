@@ -45,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.localchat.Chats
 import app.localchat.ChatSettings
 import app.localchat.AppViewModel
 
@@ -55,7 +54,6 @@ fun ChatMenu(vm: AppViewModel) {
     val chat = vm.conversation.current ?: return
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
-    val dev = LocalDevMode.current
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Chat options") }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -65,7 +63,7 @@ fun ChatMenu(vm: AppViewModel) {
             item("Rename", Icons.Outlined.DriveFileRenameOutline, !vm.conversation.busy) { dialog = "rename" }
             item("Chat settings", Icons.Outlined.Tune, true) { dialog = "settings" }
             item("Regenerate last reply", Icons.Outlined.Refresh, !vm.conversation.busy && vm.conversation.lines.isNotEmpty()) { vm.conversation.regenerate() }
-            if (dev) item("Compact conversation", Icons.Outlined.Compress, !vm.conversation.busy) { vm.conversation.command(Chats::compact) }
+            item("Compact conversation", Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting) { vm.conversation.compact() }
             HorizontalDivider()
             item("Clear conversation", Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
             item("Delete chat", Icons.Outlined.Delete, true) { dialog = "delete" }
@@ -75,7 +73,7 @@ fun ChatMenu(vm: AppViewModel) {
     when (dialog) {
         "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
         "settings" -> ChatSettingsSheet(vm, onDismiss = close)
-        "clear" -> Confirm("Clear this conversation?", "The model forgets everything said so far. The chat stays, empty.", "Clear", onConfirm = { close(); vm.conversation.command(Chats::clear) }, onDismiss = close)
+        "clear" -> Confirm("Clear this conversation?", "The model forgets everything said so far. The chat stays, empty.", "Clear", onConfirm = { close(); vm.conversation.clear() }, onDismiss = close)
         "delete" -> Confirm("Delete this chat?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Line
+import app.localchat.Quotes
 import app.localchat.Replies
 import app.localchat.ServerConfig
 import app.localchat.ToolCall
@@ -60,6 +62,9 @@ class MessageActions(
     val edit: (() -> Unit)? = null,
     val regenerate: (() -> Unit)? = null,
     val fork: (() -> Unit)? = null,
+    val reply: (() -> Unit)? = null,
+    /** Shows the message a reply quotes. */
+    val showQuoted: (() -> Unit)? = null,
 )
 
 /** Draws one of your messages, or one whole reply; [live] while that reply is still being written. */
@@ -69,7 +74,7 @@ fun MessageItem(turn: Turn, config: ServerConfig, actions: MessageActions?, live
     is Turn.Answered -> Reply(turn, actions, live)
 }
 
-/** User turns sit in a bubble on the right, under the files they carried; tap or hold it for copy, edit and fork. */
+/** User turns sit in a bubble on the right, under the files they carried, with what they reply to at the top; tap or hold it for reply, copy, edit and fork. */
 @Composable
 private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions?) = Column(
     Modifier.fillMaxWidth(),
@@ -78,16 +83,21 @@ private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions
 ) {
     var menu by remember { mutableStateOf(false) }
     val copy = rememberCopy()
+    val (quote, words) = remember(line.text) { Quotes.split(line.text) }
     if (line.files.isNotEmpty()) Box(Modifier.widthIn(max = 300.dp)) { SentFiles(line.files, config) }
     Surface(
         shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.widthIn(max = 300.dp).combinedClickable(enabled = actions != null, onLongClick = { menu = true }, onClickLabel = "Message options") { menu = true },
     ) {
-        // A message of files alone still gets a small bubble, so its options stay in reach.
-        Text(line.text.ifBlank { "Sent ${line.files.size} " + if (line.files.size == 1) "file" else "files" }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            quote?.let { QuoteCard(it, actions?.showQuoted) }
+            // A message of files alone still gets a small bubble, so its options stay in reach.
+            Text(words.ifBlank { "Sent ${line.files.size} " + if (line.files.size == 1) "file" else "files" }, style = MaterialTheme.typography.bodyLarge)
+        }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; copy(line.text) })
+            actions?.reply?.let { reply -> DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Reply, null) }, onClick = { menu = false; reply() }) }
+            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; copy(words) })
             actions?.edit?.let { edit -> DropdownMenuItem(text = { Text("Edit and send again") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; edit() }) }
             actions?.fork?.let { fork -> DropdownMenuItem(text = { Text("Fork from here") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, null) }, onClick = { menu = false; fork() }) }
         }
@@ -103,7 +113,7 @@ private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean)
     actions?.let { ReplyActions(reply.text.trim(), it) }
 }
 
-/** Small buttons under a reply: copy its answer, write again, fork from here. */
+/** Small buttons under a reply: copy its answer, write again, fork from here, reply to it. */
 @Composable
 private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier.offset(x = (-12).dp)) {
     val copy = rememberCopy()
@@ -111,6 +121,7 @@ private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier
     if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = tint) }
     actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, "Write this reply again", Modifier.size(20.dp), tint = tint) } }
     actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, "Fork from here", Modifier.size(20.dp), tint = tint) } }
+    actions.reply?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.Reply, "Reply to this", Modifier.size(20.dp), tint = tint) } }
 }
 
 /** Every step of a reply under one heading, folded until tapped; while [live], the heading follows the latest step. */

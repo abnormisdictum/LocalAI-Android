@@ -287,8 +287,12 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         return switched to (known == null)
     }
 
-    /** Whether [chat] can be answered by [target]: an agent only in its own chat (a chat's agent can't change), a model in any chat without one. */
-    private fun fits(chat: Chat, target: Target) = chat.agentId == target.agentId
+    /**
+     * Whether the talk can go on in [chat], the one open in the app: an agent only in its own chat (a
+     * chat's agent can't change), a model only in a chat it already answers, so a talk never moves the
+     * app's chat to another model.
+     */
+    private fun fits(chat: Chat, target: Target) = chat.agentId == target.agentId && (target.isAgent || target.model.isEmpty() || chat.model == target.model)
 
     /** Names a new chat after what the talk is about, as the chat screen does; a title is a nicety, never worth an error. */
     private fun name(chat: Chat) = scope.launch {
