@@ -60,7 +60,8 @@ data class VoiceSettings(
     companion object {
         /** That replies are heard, not read: plain spoken sentences in one short paragraph. */
         const val DEFAULT_INSTRUCTIONS = "Your replies are read aloud by a text-to-speech voice. Answer in plain spoken sentences, as one short paragraph. " +
-            "Use no Markdown, lists, headings, tables, code, links or emoji. Write numbers, symbols and units so they read naturally aloud."
+            "Use no Markdown, lists, headings, tables, code, links or emoji. Write numbers, symbols and units so they read naturally aloud. " +
+            "When the user is ending the conversation, say a short goodbye and end your reply with ${Spoken.END}"
 
         /** The phone's voices (KittenTTS speakers, in the model's order). */
         /** The reading speeds offered. */

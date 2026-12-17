@@ -15,4 +15,13 @@ class SpokenTest {
     fun pausesAfterHeadingsAndListItems() {
         assertEquals("Packing. Boots. Water, two litres.", Spoken.text("## Packing\n\n- Boots\n1. Water, two litres"))
     }
+
+    @Test
+    fun theEndMarkIsShownButNeverSaid() {
+        assertEquals("Drive safely, bye!", Spoken.text("Drive safely, bye! [[end]]"))
+        assertEquals(true, Spoken.ends("Drive safely, bye! [[END]]\n"))
+        assertEquals(true, Spoken.ends("Bye [[end]]."))
+        assertEquals(false, Spoken.ends("Write [[end]] when you are done, and I will stop."))
+        assertEquals(true, Spoken.END in VoiceSettings.DEFAULT_INSTRUCTIONS)
+    }
 }

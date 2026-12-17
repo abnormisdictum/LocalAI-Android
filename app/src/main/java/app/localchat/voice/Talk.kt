@@ -53,8 +53,8 @@ data class Target(val model: String, val agentId: String = "", val agentName: St
 class Talk(private val context: Context, private val scope: CoroutineScope, val continuing: Chat? = null) {
     enum class Phase { STARTING, LISTENING, THINKING, ANSWERING, DONE }
 
-    /** How a reply ended: in full, or stopped by the person's voice or a tap. */
-    private enum class Ending { FULL, VOICE, TAP }
+    /** How a reply ended: in full, in full with the model ending the talk (a goodbye), or stopped by the person's voice or a tap. */
+    private enum class Ending { FULL, GOODBYE, VOICE, TAP }
 
     private val settings = Settings(context)
     private val config = settings.load()
@@ -70,6 +70,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
 
     /** Why the last reply stopped before its end, when the person may not know (it heard a voice). */
     var note by mutableStateOf<String?>(null); private set
+
+    /** The model said goodbye and it was read aloud: the talk is over, and its window closes by itself. */
+    var saidGoodbye by mutableStateOf(false); private set
 
     /** The chat this talk is saved in, once known. */
     var chat by mutableStateOf(continuing?.takeIf { fits(it, target) }); private set
@@ -98,6 +101,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
             reply = ""
             problem = null
             note = null
+            saidGoodbye = false
             phase = Phase.STARTING
             run()
         }
@@ -166,7 +170,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
                 if (heard.isBlank()) continue // a cough or a door: keep listening
                 val overTalk = if (voice.talkOver) OverTalk(detector, voice.ignoreBackground, mine, prints) else null
                 val ending = answer(heard, mic, engines, overTalk)
-                if (ending == Ending.FULL && !voice.keepGoing) break
+                if (ending == Ending.GOODBYE || (ending == Ending.FULL && !voice.keepGoing)) break
                 fresh = ending != Ending.VOICE // talked over: their words are already being heard
             }
         } finally {
@@ -206,7 +210,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
                 launch {
                     write(chat, text)
                     speaker?.let { readAloud(it) }
-                    stopped.complete(Ending.FULL)
+                    stopped.complete(if (Spoken.ends(reply)) Ending.GOODBYE else Ending.FULL)
                 },
                 overTalk?.takeIf { speaker != null }?.let { launch { while (!it.heard(mic.receive())) continue; stopped.complete(Ending.VOICE) } },
                 if (voice.tapToInterrupt) launch { taps.receive(); stopped.complete(Ending.TAP) } else null,
@@ -215,6 +219,8 @@ class Talk(private val context: Context, private val scope: CoroutineScope, val 
         }
         if (ending != Ending.FULL) runCatching { Chats.stop(config, chat.id) }
         if (ending == Ending.VOICE) note = "Stopped: it heard you talk."
+        // Closing by itself suits a goodbye that was heard; one only shown (or not read) stays to be read.
+        if (ending == Ending.GOODBYE) saidGoodbye = speaker != null && problem == null
         if (chat.id != continuing?.id) TalkChats.remember(context, target, chat)
         if (isNew) name(chat)
         return ending
