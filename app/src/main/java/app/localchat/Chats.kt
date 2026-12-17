@@ -8,9 +8,10 @@ import java.time.ZoneId
 
 /**
  * A conversation kept on the server. [updated] is its last change as ISO-8601 text, when the server
- * says; [agentId] is set when it talks to a saved agent; [running] while a reply is being written.
+ * says; [agentId] is set when it talks to a saved agent; [running] while a reply is being written;
+ * [window] is the context window it runs with, in tokens (0 when unknown, and in the chat list).
  */
-data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "", val running: Boolean = false)
+data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "", val running: Boolean = false, val window: Int = 0)
 
 /**
  * One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the
@@ -149,8 +150,8 @@ object Chats {
     /** Forgets the conversation so far; the chat itself stays. */
     suspend fun clear(config: ServerConfig, id: String) = Api.post(config, path(id, "/clear"))
 
-    /** Shortens the conversation into a summary so longer chats fit the model. */
-    suspend fun compact(config: ServerConfig, id: String) = Api.post(config, path(id, "/compact"))
+    /** Shortens what the model reads into a summary so longer chats fit it; gives the context's size in tokens before and after. */
+    suspend fun compact(config: ServerConfig, id: String) = JSONObject(Api.post(config, path(id, "/compact"))).let { it.optInt("before") to it.optInt("after") }
 
     /**
      * Adds lines written on the phone (a browser conversation) to a server chat. The server has no
@@ -181,5 +182,6 @@ object Chats {
         updated = json.optString("updated").ifBlank { json.optString("created") },
         agentId = json.optString("agent_id"),
         running = json.optBoolean("running"),
+        window = json.optJSONObject("harness")?.optInt("window") ?: 0,
     )
 }

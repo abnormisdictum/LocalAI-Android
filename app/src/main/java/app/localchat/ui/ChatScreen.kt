@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Line
+import app.localchat.Quotes
+import app.localchat.Reply
 import app.localchat.Replies
 import app.localchat.Turn
 import app.localchat.voice.TalkActivity
@@ -70,7 +72,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     var dockOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val talk = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringExtra(TalkActivity.CHAT)?.let(vm::openChat) // shows what was said, read fresh from the server
+        result.data?.getStringExtra(TalkActivity.CHAT)?.let(vm::openChat) // only set when the talk went on in this chat, or the person asked to open it
     }
     val chat = vm.conversation.current
     ModalNavigationDrawer(
@@ -88,6 +90,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                         }
                     },
                     actions = {
+                        ContextMeter(vm)
                         BrowserButton(vm)
                         IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
                         ChatMenu(vm)
@@ -101,7 +104,9 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                     Composer(
                         draft = vm.draft,
                         busy = vm.conversation.busy,
-                        canSend = vm.session.config.model.isNotBlank(),
+                        canSend = vm.session.config.model.isNotBlank() && !vm.conversation.compacting,
+                        reply = vm.conversation.replying,
+                        onReply = { vm.conversation.replying = it },
                         canAttach = vm.canAttach,
                         error = vm.feedback.error,
                         notice = vm.feedback.notice,
@@ -133,18 +138,20 @@ private fun Messages(vm: AppViewModel, padding: PaddingValues) {
     LaunchedEffect(shown.size, lines.size, lines.last().text.length, padding.calculateBottomPadding()) {
         list.scrollToItem(shown.lastIndex, Int.MAX_VALUE)
     }
+    val scope = rememberCoroutineScope()
     LazyColumn(
         state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(shown) { index, turn ->
-            MessageItem(turn, vm.session.config, actionsFor(vm, shown, index) { editing = it }, live = vm.conversation.busy && index == shown.lastIndex)
+            val actions = actionsFor(vm, shown, index, onEdit = { editing = it }, onShow = { scope.launch { list.animateScrollToItem(it) } })
+            MessageItem(turn, vm.session.config, actions, live = vm.conversation.busy && index == shown.lastIndex)
         }
     }
     editing?.let { line ->
         AskText(
-            "Edit message", "Message", Icons.Outlined.Edit, initial = line.text, action = "Send", lines = 4,
+            "Edit message", "Message", Icons.Outlined.Edit, initial = Quotes.split(line.text).second, action = "Send", lines = 4,
             onDismiss = { editing = null }, onDone = { editing = null; vm.conversation.edit(line, it) },
         )
     }
@@ -152,22 +159,47 @@ private fun Messages(vm: AppViewModel, padding: PaddingValues) {
 
 /**
  * What one message or reply offers. Everyone can copy; editing, writing again and forking need it to be
- * saved on the server and no reply running. A reply forks from its last saved line. Browser chats keep
- * their new lines on the phone until the browser closes, so they offer copy only.
+ * saved on the server and no reply running; replying needs it saved. A reply forks from its last saved
+ * line. Browser chats keep their new lines on the phone until the browser closes, so they offer copy only.
+ * [onShow] scrolls to a turn, for a quote to show where it came from.
  */
-private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: (Line) -> Unit): MessageActions? {
+private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: (Line) -> Unit, onShow: (Int) -> Unit): MessageActions? {
     if (vm.conversation.busy && index == shown.lastIndex) return null // still being written
     val turn = shown[index]
-    val line = when (turn) {
-        is Turn.Asked -> turn.line
-        is Turn.Answered -> turn.lines.lastOrNull { it.seq > 0 } ?: turn.lines.last()
-    }
-    val onServer = !vm.conversation.busy && line.seq > 0 && vm.conversation.current?.id !in vm.browser.open
+    val line = savedLine(turn)
+    val saved = line.seq > 0 && vm.conversation.current?.id !in vm.browser.open
+    val onServer = saved && !vm.conversation.busy
+    val quoted = (turn as? Turn.Asked)?.let { Quotes.split(it.line.text).first }
     return MessageActions(
         edit = { onEdit(line) }.takeIf { onServer && turn is Turn.Asked },
         regenerate = { vm.conversation.regenerate(); Unit }.takeIf { onServer && turn is Turn.Answered && index == shown.lastIndex },
         fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
+        reply = replyTo(shown, index)?.let { reply -> { vm.conversation.replying = reply } }.takeIf { saved },
+        showQuoted = quoted?.let { quote -> shown.take(index).indexOfLast { Quotes.matches(quote, words(it)) } }?.takeIf { it >= 0 }?.let { at -> { onShow(at) } },
     )
+}
+
+/** The line a turn is saved up to on the server: a message itself, or a reply's last saved line (seq 0 while none is). */
+private fun savedLine(turn: Turn) = when (turn) {
+    is Turn.Asked -> turn.line
+    is Turn.Answered -> turn.lines.lastOrNull { it.seq > 0 } ?: turn.lines.lastOrNull() ?: Line("assistant", "")
+}
+
+/** What a turn says: a message's own words (without what it replies to), or a reply's answer. */
+private fun words(turn: Turn) = when (turn) {
+    is Turn.Asked -> Quotes.split(turn.line.text).second
+    is Turn.Answered -> turn.text
+}
+
+/**
+ * A reply to turn [index], or null when it has no words to quote. A message is answered together with
+ * the reply it got, so a reply that goes on in a new chat keeps both.
+ */
+private fun replyTo(shown: List<Turn>, index: Int): Reply? {
+    val quote = Quotes.excerpt(words(shown[index])).takeIf(String::isNotEmpty) ?: return null
+    val end = if (shown[index] is Turn.Asked && shown.getOrNull(index + 1) is Turn.Answered) index + 1 else index
+    val from = savedLine(shown[end]).seq.takeIf { it > 0 } ?: savedLine(shown[index]).seq
+    return Reply(quote, from, later = end < shown.lastIndex || from != savedLine(shown[end]).seq)
 }
 
 @Composable

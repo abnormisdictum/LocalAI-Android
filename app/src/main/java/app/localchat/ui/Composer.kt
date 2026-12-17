@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.localchat.Draft
+import app.localchat.Reply
 import app.localchat.VoiceRecorder
 import kotlinx.coroutines.delay
 
@@ -54,9 +55,9 @@ import kotlinx.coroutines.delay
 private const val WAVE_BARS = 40
 
 /**
- * The rounded message box: what waits to be sent above the words, + to attach, and a button that
- * sends, stops a reply, or records a voice note while the box is empty. [trailing] sits to its right
- * (the folded dock in an open chat).
+ * The rounded message box: the message it replies to and what waits to be sent above the words, + to
+ * attach, and a button that sends, stops a reply, or records a voice note while the box is empty.
+ * [trailing] sits to its right (the folded dock in an open chat).
  */
 @Composable
 fun Composer(
@@ -66,6 +67,8 @@ fun Composer(
     canAttach: Boolean,
     error: String?,
     notice: String?,
+    reply: Reply?,
+    onReply: (Reply?) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     onTalk: (() -> Unit)? = null,
@@ -95,6 +98,7 @@ fun Composer(
             modifier = Modifier.weight(1f),
         ) {
             Column(Modifier.padding(6.dp)) {
+                reply?.let { ReplyChip(it, onReply) }
                 if (draft.files.isNotEmpty() || draft.pastes.isNotEmpty()) {
                     DraftChips(draft.files, draft.pastes, draft::remove, { editing = it }, { draft.editPaste(it, "") })
                 }

@@ -35,8 +35,17 @@ sealed interface ChatEvent {
 
     data object TurnEnd : ChatEvent
 
-    /** The transcript changed in a way events don't carry (cleared, posted): read it again. */
+    /** A model request sent [used] tokens of context, out of a window of [limit] (0 when the server doesn't know it). */
+    data class Usage(val used: Int, val limit: Int) : ChatEvent
+
+    /** The model's context was compacted, from [before] to [after] tokens. */
+    data class Compacted(val before: Int, val after: Int) : ChatEvent
+
+    /** The transcript changed in a way events don't carry (an add-on posted): read it again. */
     data object Changed : ChatEvent
+
+    /** The model's context was cleared: it starts afresh from the next turn. */
+    data object Cleared : ChatEvent
 }
 
 /**
@@ -85,7 +94,10 @@ object ChatFeed {
             "pending_delivered" -> ChatEvent.Delivered(Json.strings(json.optJSONArray("ids")))
             "error" -> ChatEvent.Failed(json.optString("text").ifEmpty { json.optString("detail") }.ifEmpty { "The reply failed." })
             "turn_end" -> ChatEvent.TurnEnd
-            "cleared", "posted" -> ChatEvent.Changed
+            "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Usage(it.optInt("used"), it.optInt("limit")) }
+            "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))
+            "posted" -> ChatEvent.Changed
+            "cleared" -> ChatEvent.Cleared
             "resync" -> ChatEvent.Connected(caughtUp = false)
             else -> null
         }
