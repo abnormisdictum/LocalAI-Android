@@ -34,7 +34,7 @@ None of these libraries ship a NOTICE file (checked in each published package).
 - **GeckoView** contains many other open-source parts (for example FFmpeg and other libraries under the LGPL-2.1, in `libmozavcodec.so`, `libmozavutil.so` and `liblgpllibs.so`). Their notices and license texts are Mozilla's own `about:license` page, which is inside the engine (`omni.ja`, `chrome/toolkit/content/global/license.html`). The engine is used unchanged, as Mozilla publishes it on maven.mozilla.org. Its source code is Mozilla's, at the Firefox source repository for this version.
 - **uBlock Origin** and **Decentraleyes** are the signed extensions from their authors, unchanged. Each carries its own license file and the licenses of what it includes (for uBlock Origin: CodeMirror, CSSTree, hsluv and js-beautify under MIT, the Inter font under the SIL Open Font License 1.1, Font Awesome icons, the Metropolis font under the Unlicense, and the URLhaus filter list. For Decentraleyes: the copies of jQuery, jQuery UI, AngularJS, Backbone.js, Underscore.js, Ember.js, Dojo, Ext Core, Modernizr, Moment.js, MooTools, Prototype, script.aculo.us, SWFObject and the Web Font Loader that it serves in place of CDNs, each under its own license, mostly MIT). Their source code is at the links above, at the versions listed.
 
-## Talk mode
+## Talk assistant
 
 | Project | Version | License | Copyright |
 |---|---|---|---|

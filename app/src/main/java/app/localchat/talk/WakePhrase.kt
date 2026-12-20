@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

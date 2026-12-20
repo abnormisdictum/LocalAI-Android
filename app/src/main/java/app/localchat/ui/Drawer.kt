@@ -59,32 +59,44 @@ import androidx.compose.ui.unit.sp
 import app.localchat.Branding
 import app.localchat.Chat
 import app.localchat.AppViewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import app.localchat.period
+import app.localchat.talk.TalkThreadActivity
+import app.localchat.talk.TalkThreadList
+import app.localchat.talk.talkThreads
 import java.net.URI
 import java.time.LocalDate
 
 /**
- * Side panel for conversations: a new chat, a search, a filter for agent chats, and past chats grouped
- * by when they last changed. Rows stay quiet: only agent and browser chats carry a small mark.
+ * Side panel for conversations: a new chat, a search, a filter for agent chats, the Talk assistant's
+ * threads in a folding list of their own, and past chats grouped by when they last changed. Rows stay
+ * quiet: only agent and browser chats carry a small mark.
  * The other places of the app are in the dock, so they are not repeated here.
  */
 @Composable
-fun ChatDrawer(vm: AppViewModel, onClose: () -> Unit) =
+fun ChatDrawer(vm: AppViewModel, visible: Boolean, onClose: () -> Unit) =
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        val context = LocalContext.current
         val search = rememberTextFieldState()
         var agentsOnly by rememberSaveable { mutableStateOf(false) }
+        val talks = remember { TalkThreadList(context) }
+        LaunchedEffect(visible) { if (visible) talks.load() }
         val today = LocalDate.now()
-        val groups = vm.chatList.chats
+        // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
+        val chats = vm.chatList.chats.filter { talks.project == null || it.projectId != talks.project }
+        val groups = chats
             .filter { it.title.contains(search.text, ignoreCase = true) && (!agentsOnly || it.agentId.isNotEmpty()) }
             .groupBy { period(it.updated, today) }
         DrawerHeader(vm.session.branding) { vm.conversation.newChat(); onClose() }
         SearchField(search)
-        if (vm.chatList.chats.any { it.agentId.isNotEmpty() }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (chats.any { it.agentId.isNotEmpty() }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !agentsOnly, onClick = { agentsOnly = false }, label = { Text("All") })
             FilterChip(selected = agentsOnly, onClick = { agentsOnly = true }, label = { Text("Agents") })
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            if (vm.chatList.chats.isEmpty()) item { EmptyChats() }
+            if (search.text.isEmpty()) talkThreads(talks) { thread -> context.startActivity(TalkThreadActivity.intent(context, thread.id)); onClose() }
+            if (chats.isEmpty()) item { EmptyChats() }
             groups.forEach { (title, chats) ->
                 item(key = "header $title") { GroupHeader(title) }
                 items(chats, key = { it.id }) { chat ->

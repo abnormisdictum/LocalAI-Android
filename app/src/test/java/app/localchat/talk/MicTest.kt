@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first

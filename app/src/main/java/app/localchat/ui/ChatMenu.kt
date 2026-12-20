@@ -95,21 +95,10 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Text("Chat settings", style = MaterialTheme.typography.titleLarge)
             Hint("These apply to this chat only, from the next reply on.")
             Field(current.systemPrompt, { set(current.copy(systemPrompt = it)) }, "Extra instructions", Icons.AutoMirrored.Outlined.Notes, lines = 3)
-            Optional("Creativity", "Lower is more focused, higher is more inventive.", current.temperature, 0f..2f, 0.7) { set(current.copy(temperature = it)) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Thinking effort", style = MaterialTheme.typography.titleSmall)
-                Hint("How long a thinking model thinks before it answers.")
-                val choices = listOf("" to "Default", "none" to "Off", "low" to "Low", "medium" to "Medium", "high" to "High")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    choices.forEachIndexed { index, (value, label) ->
-                        SegmentedButton(current.reasoningEffort == value, onClick = { set(current.copy(reasoningEffort = value)) }, shape = SegmentedButtonDefaults.itemShape(index, choices.size)) {
-                            Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
+            OptionalSlider("Creativity", "Lower is more focused, higher is more inventive.", current.temperature, 0f..2f, 0.7) { set(current.copy(temperature = it)) }
+            EffortChoice(current.reasoningEffort) { set(current.copy(reasoningEffort = it)) }
             if (dev) {
-                Optional("Top P", "Only the likeliest words that add up to this share are considered.", current.topP, 0.01f..1f, 0.9) { set(current.copy(topP = it)) }
+                OptionalSlider("Top P", "Only the likeliest words that add up to this share are considered.", current.topP, 0.01f..1f, 0.9) { set(current.copy(topP = it)) }
                 NumberField("Top K (empty for default)", current.topK) { set(current.copy(topK = it)) }
                 NumberField("Context size in tokens (empty for the model's)", current.contextSize.takeIf { it > 0 }) { set(current.copy(contextSize = it ?: 0)) }
             }
@@ -117,26 +106,3 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         }
     }
 }
-
-/** A slider that can be left at the model's default with its switch. */
-@Composable
-private fun Optional(title: String, help: String, value: Double?, range: ClosedFloatingPointRange<Float>, start: Double, onChange: (Double?) -> Unit) =
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title + (value?.let { " · %.2f".format(it) } ?: " · default"), style = MaterialTheme.typography.titleSmall)
-                Hint(help)
-            }
-            Switch(value != null, onCheckedChange = { onChange(if (it) start else null) })
-        }
-        if (value != null) SettingSlider(value.toFloat(), range, onChange = { onChange(it.toDouble()) })
-    }
-
-@Composable
-private fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit) = OutlinedTextField(
-    value?.toString().orEmpty(), { text -> onChange(text.filter(Char::isDigit).toIntOrNull()) },
-    label = { Text(label) },
-    singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    modifier = Modifier.fillMaxWidth(),
-)

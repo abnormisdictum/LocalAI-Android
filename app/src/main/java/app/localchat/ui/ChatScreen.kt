@@ -38,8 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
@@ -56,7 +53,6 @@ import app.localchat.Quotes
 import app.localchat.Reply
 import app.localchat.Replies
 import app.localchat.Turn
-import app.localchat.voice.TalkActivity
 import kotlinx.coroutines.launch
 
 /**
@@ -70,14 +66,9 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val started = vm.conversation.lines.isNotEmpty()
     var dockOpen by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val talk = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringExtra(TalkActivity.CHAT)?.let(vm::openChat) // only set when the talk went on in this chat, or the person asked to open it
-    }
-    val chat = vm.conversation.current
     ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = { ChatDrawer(vm, onClose = { scope.launch { drawer.close() } }) },
+        drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onClose = { scope.launch { drawer.close() } }) },
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -112,8 +103,6 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                         notice = vm.feedback.notice,
                         onSend = vm::send,
                         onStop = vm::stop,
-                        // A browser chat runs on this phone, so only server chats can be talked to.
-                        onTalk = { talk.launch(TalkActivity.intent(context, chat)) }.takeUnless { chat != null && vm.browser.isOpen(chat.id) },
                         trailing = { if (started) FoldedDock(Screens.CHAT, dockOpen, { dockOpen = it }, onGo) },
                     )
                     if (!started && !WindowInsets.isImeVisible) Dock(Screens.CHAT, onGo)

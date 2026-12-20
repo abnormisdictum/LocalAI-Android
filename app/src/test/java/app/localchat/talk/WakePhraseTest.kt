@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
