@@ -182,6 +182,12 @@ androidComponents {
     }
 }
 
+// The assistant wiring test reads the manifest and res/xml as files: a change to them runs it again.
+tasks.withType<Test>().configureEach {
+    inputs.file("src/main/AndroidManifest.xml")
+    inputs.dir("src/main/res/xml")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
