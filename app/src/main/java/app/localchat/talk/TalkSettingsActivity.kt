@@ -1,6 +1,5 @@
 package app.localchat.talk
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,22 +8,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Talk's settings as screens read them: always the saved ones, also after a change from the talk window or the notification. */
-class TalkPrefs(context: Context) {
-    private val store = TalkStore.of(context)
+/**
+ * Talk's settings as its settings screen shows them. A change made here shows at once; one made
+ * elsewhere (the talk window, the notification) shows when the screen comes back into view.
+ */
+class TalkPrefs(private val store: TalkStore) {
     var settings by mutableStateOf(store.load()); private set
-    private val saved = store.onSaved { settings = store.load() }
 
-    fun update(change: (TalkSettings) -> TalkSettings) = store.update(change)
+    fun update(change: (TalkSettings) -> TalkSettings) {
+        settings = store.update(change)
+    }
+
+    /** Reads the saved settings again. */
+    fun refresh() {
+        settings = store.load()
+    }
 }
 
 /** The Talk assistant's settings, opened from the app's Settings or the listening notification. */
 class TalkSettingsActivity : ComponentActivity() {
-    private val prefs by lazy { TalkPrefs(this) }
+    private val prefs by lazy { TalkPrefs(TalkStore.of(this)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { TalkTheme { TalkSettingsScreen(prefs, onBack = ::finish) } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        prefs.refresh()
     }
 }

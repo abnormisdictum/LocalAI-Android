@@ -16,15 +16,8 @@ class TalkStore(private val prefs: SharedPreferences) {
 
     fun save(settings: TalkSettings) = prefs.edit { putString(KEY_SETTINGS, settings.toJson()) }
 
-    /** Saves what [change] makes of the settings as they are now, so two quick changes never undo each other. */
-    fun update(change: (TalkSettings) -> TalkSettings) = save(change(load()))
-
-    /**
-     * Calls [changed] whenever the settings are saved, from any screen, the talk window or the
-     * notification, so nothing keeps an old copy. Android holds the returned listener weakly: keep it.
-     */
-    fun onSaved(changed: () -> Unit) =
-        SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_SETTINGS) changed() }.also(prefs::registerOnSharedPreferenceChangeListener)
+    /** Saves what [change] makes of the settings as they are now, so two quick changes never undo each other; returns what was saved. */
+    fun update(change: (TalkSettings) -> TalkSettings): TalkSettings = change(load()).also(::save)
 
     /** The thread the last talk with [who] (an agent, or the models) was in, on [server]. */
     fun lastThread(server: String, who: String): String? = map(KEY_THREADS).optString("$server $who").ifEmpty { null }
