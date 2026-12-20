@@ -3,7 +3,6 @@ package app.localchat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.takeWhile
 import org.json.JSONObject
 import java.io.EOFException
 import java.io.IOException
@@ -111,38 +110,3 @@ object ChatFeed {
         call = tool.optString("call_id"),
     )
 }
-
-/** How many drops in a row a spoken answer waits through before it gives up. */
-private const val ANSWER_DROPS = 5
-
-/**
- * Sends [text] and gives the words of the reply to it as they are written, ending with its turn.
- * The reply is the turn that runs the message: the next one to start, or, when the chat was busy,
- * the running turn once the server says the message reached it. If the stream drops and the server
- * can't replay what was missed, the words so far are completed from the transcript.
- */
-fun answerTo(config: ServerConfig, id: String, text: String): Flow<String> = flow {
-    var sent: Sent? = null
-    var mine = false
-    var said = ""
-    var failed: String? = null
-    ChatFeed.of(config, id).takeWhile { !(mine && it == ChatEvent.TurnEnd) }.collect { event ->
-        when (event) {
-            is ChatEvent.Connected -> when {
-                sent == null -> sent = Chats.send(config, id, text) // only now, so no event of its reply is missed
-                mine && !event.caughtUp -> reply(config, id).takeIf { it.startsWith(said) }?.let { emit(it.drop(said.length)); said = it }
-            }
-            ChatEvent.TurnStart -> mine = sent != null
-            is ChatEvent.Delivered -> mine = mine || sent?.pendingId?.let { it.isNotEmpty() && it in event.ids } == true
-            is ChatEvent.Text -> if (mine) { said += event.text; emit(event.text) }
-            is ChatEvent.Failed -> if (mine) failed = event.text
-            is ChatEvent.Dropped -> if (event.times > ANSWER_DROPS) throw event.cause
-            else -> Unit
-        }
-    }
-    if (said.isEmpty()) failed?.let { error(it) }
-}
-
-/** The words of the chat's last reply, as the transcript keeps them. */
-private suspend fun reply(config: ServerConfig, id: String) =
-    Chats.lines(config, id).takeLastWhile { it.role != "user" }.filter { it.role == "assistant" }.joinToString("") { it.text }

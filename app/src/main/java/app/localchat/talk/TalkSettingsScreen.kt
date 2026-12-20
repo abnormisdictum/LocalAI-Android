@@ -277,7 +277,7 @@ private fun SpeechPanel(prefs: TalkPrefs) {
         )
         PanelRow(
             "Read replies aloud",
-            if (talk.readAloud) "Each reply is read aloud once it is written." else "Replies show as text only.",
+            if (talk.readAloud) "Each part of a reply is read aloud as soon as it is written." else "Replies show as text only.",
             Icons.AutoMirrored.Outlined.VolumeUp,
             trailing = { Switch(talk.readAloud, onCheckedChange = { on -> prefs.update { it.copy(readAloud = on) } }) },
         )
