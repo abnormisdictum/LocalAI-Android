@@ -2,7 +2,6 @@ package app.localchat.talk
 
 import app.localchat.Prefs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -27,13 +26,20 @@ class TalkStoreTest {
     }
 
     @Test
-    fun tellsOfEverySave() {
+    fun aChangeShowsAtOnceAndIsSaved() {
         val store = TalkStore(Prefs())
-        var saves = 0
-        val listener = store.onSaved { saves++ }
-        store.update { it.copy(speed = 1.5f) }
-        assertEquals(1, saves)
+        val prefs = TalkPrefs(store)
+        prefs.update { it.copy(speed = 1.5f) }
+        assertEquals(1.5f, prefs.settings.speed)
         assertEquals(1.5f, store.load().speed)
-        assertNotNull(listener) // kept, as Android holds it weakly
+    }
+
+    @Test
+    fun aChangeMadeElsewhereShowsAfterRefresh() {
+        val store = TalkStore(Prefs())
+        val prefs = TalkPrefs(store)
+        store.update { it.copy(alwaysListen = true) }
+        prefs.refresh()
+        assertEquals(true, prefs.settings.alwaysListen)
     }
 }
