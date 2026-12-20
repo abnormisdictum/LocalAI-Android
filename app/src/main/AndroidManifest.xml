@@ -86,7 +86,7 @@
                 android:name="android.voice_interaction"
                 android:resource="@xml/assistant" />
             <intent-filter>
-                <action android:name="android.service.talk.VoiceInteractionService" />
+                <action android:name="android.service.voice.VoiceInteractionService" />
             </intent-filter>
         </service>
         <service

@@ -3,6 +3,6 @@
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="app.localchat.talk.AssistantSessionService"
     android:recognitionService="app.localchat.talk.SpeechService"
-    android:settingsActivity="app.localchat.MainActivity"
+    android:settingsActivity="app.localchat.talk.TalkSettingsActivity"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="false" />
