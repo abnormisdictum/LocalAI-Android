@@ -1,8 +1,8 @@
-package app.localchat.voice
+package app.localchat.talk
 
 /** A reply as it is said aloud. */
 object Spoken {
-    /** What a model writes at the very end of its goodbye when the person ends the talk (see [VoiceSettings.DEFAULT_INSTRUCTIONS]). */
+    /** What a model writes at the very end of its goodbye when the person ends the talk (see [TalkSettings.DEFAULT_INSTRUCTIONS]). */
     const val END = "[[end]]"
 
     private val end = Regex(Regex.escape(END), RegexOption.IGNORE_CASE)

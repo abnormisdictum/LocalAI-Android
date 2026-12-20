@@ -17,8 +17,7 @@ import app.localchat.browser.saveClosed
  * chats live on the server.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val settings = Settings(app)
-    val session = Session(settings)
+    val session = Session(Settings(app))
     val feedback = Feedback(viewModelScope) { session.devMode }
     val chatList: ChatList = ChatList(session, viewModelScope) { conversation.current?.id }
     val browser: BrowserChats = BrowserChats(
@@ -60,14 +59,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** Set when something outside the chat screen (a talk, a shortcut) asked for it; the app then shows the chat screen. */
+    /** Set when something outside the chat screen (the "New chat" shortcut) asked for it; the app then shows the chat screen. */
     var showChat by mutableStateOf(false)
-
-    /** Shows chat [id] on the chat screen, read fresh from the server. */
-    fun openChat(id: String) {
-        open(chatList.chats.firstOrNull { it.id == id } ?: Chat(id, title = "", model = ""))
-        showChat = true
-    }
 
     /** Shows an empty chat on the chat screen. */
     fun startChat() {
@@ -153,11 +146,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) feedback.report { saveBrowser(chat) }
     }
 
-    /** Saves [chat]'s browser lines; the chat goes on under its new id everywhere (screen, side panel, talk). */
+    /** Saves [chat]'s browser lines; the chat goes on under its new id everywhere (screen, side panel). */
     private suspend fun saveBrowser(chat: String): Chat? = browser.save(chat)?.also { saved ->
         conversation.replaced(chat, saved)
         chatList.replaced(chat, saved.id)
-        settings.replaceTalkChat(chat, saved.id)
         chatList.load()
     }
 

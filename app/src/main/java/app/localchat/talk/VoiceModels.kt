@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.content.Context
 import android.content.res.AssetManager
@@ -27,7 +27,7 @@ class ModelFolder(val assets: AssetManager?, private val root: String, private v
     fun bytes(part: String): ByteArray = file(part).let { path -> assets?.open(path)?.use { it.readBytes() } ?: File(path).readBytes() }
 }
 
-/** Where each talk mode model is, and fetching replacements from the person's own server. */
+/** Where each of the Talk assistant's phone models is, and fetching replacements from Talk's server. */
 object VoiceModels {
     /** Larger than any speech model worth running on a phone. */
     private const val LIMIT = 1L shl 30

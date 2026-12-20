@@ -30,7 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
- * A longer text, full screen, to read and change: a pasted text before it is sent, or talk mode's
+ * A longer text, full screen, to read and change: a pasted text before it is sent, or the Talk assistant's
  * instructions. Back leaves it as it was, [actions] act on the text being edited (removing it,
  * resetting it), Done keeps the changes. [about] says what the text is for.
  */

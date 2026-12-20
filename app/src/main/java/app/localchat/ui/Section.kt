@@ -1,5 +1,10 @@
 package app.localchat.ui
 
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.getValue
 import android.content.ClipData
 import android.os.Build
@@ -421,5 +426,43 @@ fun rememberCopy(): (String) -> Unit {
     return { text ->
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Text", text))) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** A slider that can be left at the model's default with its switch. */
+@Composable
+fun OptionalSlider(title: String, help: String, value: Double?, range: ClosedFloatingPointRange<Float>, start: Double, onChange: (Double?) -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title + (value?.let { " · %.2f".format(it) } ?: " · default"), style = MaterialTheme.typography.titleSmall)
+                Hint(help)
+            }
+            Switch(value != null, onCheckedChange = { onChange(if (it) start else null) })
+        }
+        if (value != null) SettingSlider(value.toFloat(), range, onChange = { onChange(it.toDouble()) })
+    }
+
+@Composable
+fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit) = OutlinedTextField(
+    value?.toString().orEmpty(), { text -> onChange(text.filter(Char::isDigit).toIntOrNull()) },
+    label = { Text(label) },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    modifier = Modifier.fillMaxWidth(),
+)
+
+/** How long a thinking model thinks before it answers: the model's default, off, low, medium or high. */
+@Composable
+fun EffortChoice(effort: String, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("Thinking effort", style = MaterialTheme.typography.titleSmall)
+    Hint("How long a thinking model thinks before it answers.")
+    val choices = listOf("" to "Default", "none" to "Off", "low" to "Low", "medium" to "Medium", "high" to "High")
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        choices.forEachIndexed { index, (value, label) ->
+            SegmentedButton(effort == value, onClick = { onPick(value) }, shape = SegmentedButtonDefaults.itemShape(index, choices.size)) {
+                Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }

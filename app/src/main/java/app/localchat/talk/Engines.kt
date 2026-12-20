@@ -1,7 +1,6 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.content.Context
-import app.localchat.ServerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -31,17 +30,17 @@ object Engines {
     private var loaded: Loaded? = null
     private var release: Job? = null
 
-    /** The engines for these settings, loading in the background when they aren't yet. */
+    /** The engines for Talk's [settings] (its server among them), loading in the background when they aren't yet. */
     @Synchronized
-    fun get(context: Context, config: ServerConfig, settings: VoiceSettings): Loaded {
+    fun get(context: Context, settings: TalkSettings): Loaded {
         release?.cancel()
-        val wanted = listOf(config.baseUrl, settings.onPhone, settings.readAloud, settings.phoneVoice, settings.speed, settings.serverStt, settings.serverTts, settings.serverVoice, settings.sources)
+        val wanted = listOf(settings.connection, settings.onPhone, settings.readAloud, settings.phoneVoice, settings.speed, settings.serverStt, settings.serverTts, settings.serverVoice, settings.sources)
         loaded?.takeIf { key == wanted && !it.failed }?.let { return it }
         drop()
         val app = context.applicationContext
         return Loaded(
-            scope.async { Speech.transcriber(app, config, settings) },
-            scope.async { if (settings.readAloud) Speech.voice(app, config, settings) else null },
+            scope.async { Speech.transcriber(app, settings) },
+            scope.async { if (settings.readAloud) Speech.voice(app, settings) else null },
         ).also {
             loaded = it
             key = wanted

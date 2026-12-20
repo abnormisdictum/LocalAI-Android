@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.content.Context
 import app.localchat.Api
@@ -43,26 +43,30 @@ object Speech {
     const val HEARS = "FLAG_TRANSCRIPT"
     const val SPEAKS = "FLAG_TTS"
 
-    suspend fun transcriber(context: Context, config: ServerConfig, settings: VoiceSettings): Transcriber = withContext(Dispatchers.IO) {
+    /** Speech to text as Talk's [settings] say, on the phone or on Talk's server. */
+    suspend fun transcriber(context: Context, settings: TalkSettings): Transcriber = withContext(Dispatchers.IO) {
+        val config = settings.connection
         if (settings.onPhone) phoneTranscriber(VoiceModels.folder(context, Stage.STT))
-        else settings.serverStt.ifBlank { serverModels(config, HEARS).firstOrNull() ?: error("Your server has no speech to text model yet") }
+        else settings.serverStt.ifBlank { serverModels(config, HEARS).firstOrNull() ?: error("Talk's server has no speech to text model yet") }
             .let { model -> Transcriber { speech -> serverText(config, model, speech) } }
     }
 
-    suspend fun voice(context: Context, config: ServerConfig, settings: VoiceSettings): Voice = withContext(Dispatchers.IO) {
+    /** The voice replies are read with, as Talk's [settings] say, on the phone or on Talk's server. */
+    suspend fun voice(context: Context, settings: TalkSettings): Voice = withContext(Dispatchers.IO) {
+        val config = settings.connection
         if (settings.onPhone) phoneVoice(VoiceModels.folder(context, Stage.TTS), settings.phoneVoice, settings.speed)
-        else serverVoiceModel(config, settings)?.let { model ->
+        else serverVoiceModel(settings)?.let { model ->
             val speed = settings.speed.takeIf { takesSpeed(model) && it != 1f }
             Voice { text -> serverSpeech(config, model.id, settings.serverVoice, speed, text) }
-        } ?: error("Your server has no voice model yet")
+        } ?: error("Talk's server has no voice model yet")
     }
 
     /** The server's models that can be used with [capability]. */
     suspend fun serverModels(config: ServerConfig, capability: String): List<String> = serverDetails(config, capability).map { it.id }
 
     /** The server's voice model replies are read with: the chosen one, or the first it has. */
-    suspend fun serverVoiceModel(config: ServerConfig, settings: VoiceSettings): InstalledModel? =
-        serverDetails(config, SPEAKS).let { models -> models.firstOrNull { it.id == settings.serverTts } ?: models.firstOrNull() }
+    suspend fun serverVoiceModel(settings: TalkSettings): InstalledModel? =
+        serverDetails(settings.connection, SPEAKS).let { models -> models.firstOrNull { it.id == settings.serverTts } ?: models.firstOrNull() }
 
     /** Whether a server voice model reads at a chosen speed: only some of LocalAI's voice backends take one per request. */
     fun takesSpeed(model: InstalledModel) = SPEED_BACKENDS.any { it in model.backend.lowercase() }

@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.os.SystemClock
 import com.k2fsa.sherpa.onnx.FeatureConfig

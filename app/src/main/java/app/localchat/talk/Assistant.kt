@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.Manifest
 import android.content.ComponentName
@@ -11,7 +11,6 @@ import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
-import app.localchat.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +71,7 @@ class AssistantSessionService : VoiceInteractionSessionService() {
 
 /**
  * Speech recognition for other apps (Android asks every assistant to offer it): it hears one thing
- * said and returns the text, on this phone or on the server as set in talk mode.
+ * said and returns the text, on this phone or on Talk's server, as the Talk assistant is set.
  */
 class SpeechService : RecognitionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -86,11 +85,10 @@ class SpeechService : RecognitionService() {
             return
         }
         job = scope.launch {
-            val settings = Settings(this@SpeechService)
-            val voice = settings.loadVoice()
+            val voice = TalkStore.of(this@SpeechService).load()
             try {
-                // The same speech to text a talk uses: it loads (if it isn't loaded already) while the person speaks.
-                val engines = Engines.get(this@SpeechService, settings.load(), voice)
+                // The same speech to text a talk uses, on Talk's settings and server: it loads (if it isn't loaded already) while the person speaks.
+                val engines = Engines.get(this@SpeechService, voice)
                 val speech = Mic.use { listenOnce(listener, voice.pauseMs) }
                 if (speech == null) return@launch listener.error(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                 val text = engines.hearing.await().text(speech)

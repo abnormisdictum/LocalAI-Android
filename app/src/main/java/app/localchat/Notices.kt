@@ -30,7 +30,7 @@ object Notices {
     private const val APP = "This app"
     private const val SCREENS = "Screens and text"
     private const val BROWSER = "In-chat browser"
-    private const val TALK = "Talk mode"
+    private const val TALK = "Talk assistant"
     private const val ART = "Artwork"
 
     val all = listOf(

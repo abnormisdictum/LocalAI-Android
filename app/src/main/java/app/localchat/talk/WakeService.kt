@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.Manifest
 import android.app.Notification
@@ -14,9 +14,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import app.localchat.MainActivity
 import app.localchat.R
-import app.localchat.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +46,7 @@ class WakeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             OFF -> {
-                Settings(this).let { it.saveVoice(it.loadVoice().copy(alwaysListen = false)) }
+                TalkStore.of(this).update { it.copy(alwaysListen = false) }
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -75,12 +73,12 @@ class WakeService : Service() {
      * When the microphone can't be had (another app records, a call), it tries again a little later.
      */
     private suspend fun listen() {
-        val settings = Settings(this).loadVoice()
+        val settings = TalkStore.of(this).load()
         if (!show(notification("Listening for “${settings.wakePhrase}”"))) return
         val models = VoiceModels.folder(this, Stage.WAKE)
         val pieces = WakePhrase.pieces(settings.wakePhrase, WakePhrase.scores(models.bytes("bpe.model"))) ?: return stopSelf()
         // Speech to text and the voice stay loaded while listening, so a talk starts at once.
-        Engines.get(this, Settings(this).load(), settings)
+        Engines.get(this, settings)
         Engines.idle(keep = true)
         WakeWord(models, WakePhrase.keyword(pieces, settings.sensitivity)).use { wake ->
             while (true) {
@@ -133,7 +131,7 @@ class WakeService : Service() {
             .setSmallIcon(R.drawable.ic_listening)
             .setContentTitle(title)
             .setContentText("Heard only on this phone. Nothing is sent until you say the phrase.")
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, TalkSettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .addAction(0, "Pause for an hour", action(PAUSE))
             .addAction(0, "Turn off", action(OFF))
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -165,7 +163,7 @@ class WakeService : Service() {
          * the microphone is allowed and the app is the phone's assistant (which opens the talk).
          */
         fun sync(context: Context) {
-            val wanted = Settings(context).loadVoice().alwaysListen &&
+            val wanted = TalkStore.of(context).load().alwaysListen &&
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
                 AssistantService.isDefault(context)
             val intent = Intent(context, WakeService::class.java)

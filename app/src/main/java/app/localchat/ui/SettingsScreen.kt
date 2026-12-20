@@ -47,6 +47,15 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import app.localchat.talk.TalkSettingsActivity
 
 /**
  * The app's settings: how to reach the server, the server's own settings, and this phone's choices.
@@ -107,14 +116,11 @@ fun SettingsScreen(vm: AppViewModel, dock: (@Composable () -> Unit)?, onOpen: (S
                 }
             }
             if (dock != null && vm.session.access.signedIn) AccountPanel(vm.session.config, onKeys = { onOpen(Screens.API_KEYS) })
-            if (dock != null) VoicePanel(vm)
-            if (dock != null) InterruptPanel(vm)
-            if (dock != null) SavingTalksPanel(vm)
-            if (dock != null && dev) VoiceModelsPanel(vm)
+            if (dock != null) TalkAssistantPanel()
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
                 PanelRow(
                     "Developer mode",
-                    "Show every server setting, tool connections, voice models, proxy headers and error details.",
+                    "Show every server setting, tool connections, proxy headers and error details.",
                     Icons.Outlined.DeveloperMode,
                     trailing = { Switch(dev, onCheckedChange = vm.session::saveDevMode) },
                 )
@@ -126,6 +132,26 @@ fun SettingsScreen(vm: AppViewModel, dock: (@Composable () -> Unit)?, onOpen: (S
             }
             AboutPanel(onLicenses = { onOpen(Screens.LICENSES) })
         }
+    }
+}
+
+/** The way to the Talk assistant's own settings (mockup P): it keeps its own connection, voice, settings and threads. */
+@Composable
+private fun TalkAssistantPanel() {
+    val context = LocalContext.current
+    Surface(
+        onClick = { context.startActivity(Intent(context, TalkSettingsActivity::class.java)) },
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ListItem(
+            leadingContent = { Badge(Icons.Outlined.GraphicEq) },
+            supportingContent = { Text("Its own connection, voice, settings and talks. Not linked to your chats.") },
+            trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ) { Text("Talk assistant", style = MaterialTheme.typography.titleMedium) }
     }
 }
 

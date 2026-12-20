@@ -11,7 +11,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 ## Highlights
 
 - 💬 **Chat** with any model on your server, with live replies that survive a dropped connection, clean formatting and foldable thinking
-- 🎙️ **Talk mode**: speak and hear the answer, as your phone's assistant or from inside the app, with the wake phrase, speech recognition and voice running on the phone
+- 🎙️ **Talk assistant**: speak and hear the answer as your phone's assistant, with the wake phrase, speech recognition and voice running on the phone, kept apart from your chats with its own settings, connection and threads
 - 📎 **Photos, files and voice notes** in any message
 - 🤖 **Agents** you can create, tune and talk to
 - 📚 **Knowledge** collections the assistant can search, from documents and web pages
@@ -43,19 +43,21 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - A grey dot blinks beside a chat while its model is working; a green dot shows a finished reply you haven't opened yet.
 - Chats name themselves: after the first reply, the chat's own model writes a short title. A name you chose is never replaced, and the rename dialog can suggest one.
 
-### Talk mode
-Talk to your models and hear them answer, like a voice assistant.
+### Talk assistant
+Talk to your models and hear them answer, like a voice assistant. The Talk assistant is its own part of the app: it has its own section in Settings (**Settings › Talk assistant**), its own server connection, its own prompt and its own threads, and it never reads or changes your chats.
 
-- **Start it your way:** the **Talk** button that takes Send's place while the message box is empty, a long press on the app icon (**Talk** or **New chat**), or your phone's assistant gesture (hold the power button, or swipe up from a bottom corner) once the app is your phone's assistant.
-- **A sheet that listens and answers.** It shows what it heard, sends it to the chat on your server and shows the reply as it is written, then reads all of it aloud in one go. Talk over it or tap to interrupt. With **Keep the conversation going** it listens again after each reply until you stop.
-- **Talks with whoever you chose last**, a model or one of your saved agents, until you pick another in the talk window or in settings. From a chat, the talk continues that chat when it can (an agent answers only in its own chats); other talks are saved in a **Voice** project on your server and carry on in the last one while it is recent. Tap **Type instead** to carry on in writing.
+- **Start it your way:** your phone's assistant gesture (hold the power button, or swipe up from a bottom corner) once the app is your phone's assistant, the wake phrase, a long press on the app icon (**Talk**), **Try a talk** in its settings, or **Continue by talking** on one of its threads. Every way opens the same talk window, which uses only the Talk assistant's settings.
+- **Its own connection:** a server address, API key and proxy headers of its own, copied from the app's connection the first time you open Talk and independent of it from then on. **Copy from the app** fills them in again on request.
+- **A sheet that listens and answers.** It shows what it heard, sends it to the talk thread on Talk's server and shows the reply as it is written, then reads all of it aloud in one go. Talk over it or tap to interrupt. With **Keep the conversation going** it listens again after each reply until you stop.
+- **Talks with whoever you chose last**, a model or one of your saved agents on Talk's server, until you pick another in the talk window or in its settings.
+- **Talk threads:** talks are kept in a **Voice** project on Talk's server, one thread per agent and one for the models, and a talk carries on in the last thread while it is recent. They are listed in the side panel under their own folding **Talk threads** heading, apart from your chats, and a talk never continues one of your chats. Open a thread to read it, delete it, or carry on by talking.
+- **Talk prompt:** the instructions, creativity, focus, thinking effort and context size every new talk thread starts with, set once when the thread starts. The instructions start as plain-speech rules (one short paragraph, no Markdown or emoji) that you can edit, add to, or reset. None of it touches your chats' settings.
+- **Ends when you say goodbye:** the default instructions ask the model to end its goodbye with `[[end]]` when you wrap up ("thanks, that's all"). The talk reads the goodbye (never the marker, which stays visible in the thread), stops listening and closes, ready for the wake phrase again.
 - **Wake phrase** (off by default): say "Hey Local", or a phrase of your own, to start talking without touching the phone. A plain warning above the switch explains the trade-offs first: the microphone stays open in the background, it uses more battery, and Android requires a notification, which the app keeps silent, without a dot on the icon, at the bottom of your notifications. Listening for the phrase happens on the phone; nothing is sent until it hears it. It pauses during calls and when another app uses the microphone, and the notification offers **Pause for an hour** and **Turn off**.
-- **On the phone or on your server:** a normal setting chooses where speech recognition and the voice run. On the phone, the built-in models work offline and nothing leaves the phone until your words go to the chat. On your server, LocalAI's own speech models and voices are used.
-- **Talk instructions:** ground rules every new talk chat starts with, sent once as its system prompt. They start as plain-speech rules (one short paragraph, no Markdown or emoji) that you can edit, add to, or reset.
-- **Ends when you say goodbye:** the default instructions ask the model to end its goodbye with `[[end]]` when you wrap up ("thanks, that's all"). The talk reads the goodbye (never the marker, which stays visible in the chat), stops listening and closes, ready for the wake phrase again.
-- **Eight phone voices**, or any voice your server offers.
-- **Other apps' voice typing** can use the same on-phone speech recognition, since Android asks the phone's assistant to provide it.
-- **Developer mode** picks the server's speech models and voice, swaps any phone model for one from your own server (checked by address and, if you give it, SHA-256), and tunes the pause before a turn ends and the wake phrase sensitivity. Your voice settings stay when Developer mode is turned off.
+- **On the phone or on Talk's server:** a normal setting chooses where speech recognition and the voice run. On the phone, the built-in models work offline and nothing leaves the phone until your words go to the thread. On the server, LocalAI's own speech models and voices are used.
+- **Eight phone voices**, or any voice the server offers.
+- **Other apps' voice typing** can use the same speech recognition, on Talk's settings, since Android asks the phone's assistant to provide it.
+- **Advanced talk settings**, a switch of its own apart from the app's Developer mode, picks the server's speech models and voice, swaps any phone model for one from Talk's server (checked by address and, if you give it, SHA-256), tunes the pause before a turn ends and the wake phrase sensitivity, sets thinking tags and proxy headers, and shows error details. Your choices stay when it is turned off.
 
 ### In-chat browser
 When fetching a page isn't enough, the assistant can use a real web browser on your phone, built on Firefox's engine.
@@ -139,10 +141,10 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 - **One server, nothing else.** Every request goes to the address you entered. Redirects are never followed, and only `http` and `https` addresses are accepted.
 - **Nothing is fetched at runtime.** There are no web fonts, remote images, CDNs, analytics or Google Play Services. Everything the app shows is built into it, and links and images in replies are shown as text, never opened.
-- **Minimal permissions.** The app needs network access, and the microphone for voice notes and talk mode (asked the first time you use either). The wake phrase also needs a microphone background service and its notification, used only while that switch is on. Photos, the camera and files go through Android's own pickers and camera app, which need no permission. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Other apps can open only the main screen and the on-phone speech recognition (which requires them to hold the microphone permission themselves); only Android itself can start the assistant.
+- **Minimal permissions.** The app needs network access, and the microphone for voice notes and the Talk assistant (asked the first time you use either). The wake phrase also needs a microphone background service and its notification, used only while that switch is on. Photos, the camera and files go through Android's own pickers and camera app, which need no permission. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Other apps can open only the main screen and the on-phone speech recognition (which requires them to hold the microphone permission themselves); only Android itself can start the assistant.
 - **Your voice stays on the phone by default.** The wake phrase, voice detection, speech recognition and the voice run on the phone with models built into the app. Only the words you said go to your server, as a chat message. Choosing "on your server" sends the recording to your LocalAI server instead, and nowhere else.
 - **No backups of your data.** The app's data is excluded from cloud backup and from device-to-device transfer.
-- **Files:** the app only reads files you pick yourself, to send in a chat or add to a knowledge collection. Photos taken and voice notes recorded for a message wait in the app's private cache and are deleted once sent. Talk mode keeps no recordings.
+- **Files:** the app only reads files you pick yourself, to send in a chat or add to a knowledge collection. Photos taken and voice notes recorded for a message wait in the app's private cache and are deleted once sent. The Talk assistant keeps no recordings.
 - **HTTPS** trusts only the system's certificate authorities. Plain `http` is allowed because LocalAI usually runs on a home network. Use HTTPS if your network isn't trusted.
 - **The browser is the one exception**, because visiting websites is its job, and it is opt-in for each chat. It runs in its own sealed-off process, with private sessions, strict tracking protection, no saved passwords, no remote debugging and no Google Safe Browsing lookups. It opens only web pages. It refuses downloads and links to other apps, and it never gives pages your camera, microphone, location or notifications. uBlock Origin may refresh its filter lists from the internet while the browser is open. Passkeys aren't supported in this browser.
 - **Release builds** are minified and not debuggable.
@@ -151,13 +153,13 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 ## For developers
 
-Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, GeckoView for the browser and sherpa-onnx for talk mode. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
+Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, GeckoView for the browser and sherpa-onnx for the Talk assistant. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
 - `Api` is the only network code: every request goes to the configured server, and every name in a path is encoded.
 - Each server feature has its own file (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`, `Account`, `Branding`), and `Completions` makes one-off model requests (chat titles, browser turns).
 - What the screens show is split by job: `Session` (the server and this phone's choices), `ChatList` (the side panel), `Conversation` (the open chat and its live stream) and `browser/BrowserChats` (chats using the browser). `AppViewModel` only does what spans them, and `Feedback` shows every failure in plain words.
 - `ui/` holds one file per screen plus shared pieces in `Section.kt`.
 - `browser/` holds the in-chat browser, which runs in its own process.
-- `voice/` holds talk mode: the listening pipeline (`Ears`, `WakePhrase`, `Speech`, `Talk`), the sheet (`TalkActivity`), the phone's assistant (`Assistant`) and the wake phrase service (`WakeService`).
+- `talk/` holds the Talk assistant, apart from the app's chats: its own settings and storage (`TalkSettings`, `TalkStore`), threads (`TalkThreads`, `TalkThreadList`), the listening pipeline (`Ears`, `WakePhrase`, `Speech`, `Talk`), its screens (`TalkActivity`, `TalkSettingsActivity`, `TalkThreadActivity`), the phone's assistant (`Assistant`) and the wake phrase service (`WakeService`). It shares only the plain server code (`Api`, `Chats`, `Models`, `Agents`) and the shared screen pieces.
 - `Notices` lists every third-party project for the in-app licenses page; keep it in step with [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (a test checks they match).
 
 Building needs JDK 21 and the Android SDK.

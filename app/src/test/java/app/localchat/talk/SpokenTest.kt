@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -22,6 +22,6 @@ class SpokenTest {
         assertEquals(true, Spoken.ends("Drive safely, bye! [[END]]\n"))
         assertEquals(true, Spoken.ends("Bye [[end]]."))
         assertEquals(false, Spoken.ends("Write [[end]] when you are done, and I will stop."))
-        assertEquals(true, Spoken.END in VoiceSettings.DEFAULT_INSTRUCTIONS)
+        assertEquals(true, Spoken.END in TalkSettings.DEFAULT_INSTRUCTIONS)
     }
 }

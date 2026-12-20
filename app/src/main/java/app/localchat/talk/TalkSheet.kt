@@ -1,4 +1,4 @@
-package app.localchat.ui
+package app.localchat.talk
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
@@ -58,16 +57,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Branding
-import app.localchat.voice.Talk
-import app.localchat.voice.Target
-import app.localchat.voice.Talk.Phase
+import app.localchat.ui.BrandLogo
+import app.localchat.ui.Hint
+import app.localchat.talk.Talk.Phase
 
 /**
  * The talk sheet (mockups A and B): what was heard, the reply as it is written and then read aloud, and
- * buttons to stop, to quieten the voice, to carry on in the app, or to close.
+ * buttons to stop, to quieten the voice, or to close. Talk threads are read in the app's side panel.
  */
 @Composable
-fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
+fun TalkSheet(talk: Talk, onClose: () -> Unit) {
     // Nothing was said and nothing went wrong: there is nothing to show, so the sheet goes away.
     // Also when the model said goodbye and it was heard: the talk is over (hands-free, as when driving).
     LaunchedEffect(talk.phase) { if (talk.phase == Phase.DONE && talk.problem == null && (talk.heard.isEmpty() || talk.saidGoodbye)) onClose() }
@@ -88,22 +87,19 @@ fun TalkSheet(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) {
                 if (talk.phase == Phase.ANSWERING || talk.reply.isNotEmpty()) Answer(talk) else Listening(talk)
                 talk.note?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                 talk.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                Buttons(talk, onOpen, onClose)
+                Buttons(talk, onClose)
             }
         }
     }
 }
 
-/** The name, the chat the talk is saved in, and who answers (mockup K): tap to pick an agent or a model. */
+/** The name, the thread the talk is in, and who answers (mockup K): tap to pick an agent or a model. */
 @Composable
 private fun Header(talk: Talk) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     BrandLogo(Branding(), 28.dp)
     Column(Modifier.weight(1f)) {
         Text("LocalAI", style = MaterialTheme.typography.titleSmall)
-        val where = talk.chat?.let { chat ->
-            if (chat.id == talk.continuing?.id) "Continuing “${chat.title.ifBlank { "this chat" }}”" else chat.title.takeIf(String::isNotBlank)?.let { "Voice · $it" }
-        }
-        where?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        talk.thread?.title?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     TargetPicker(talk)
 }
@@ -180,14 +176,19 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
     )
 }
 
-/** Type instead (open the chat in the app), the main action of the moment, and close. */
+/** The main action of the moment, in the middle, and close. */
 @Composable
-private fun Buttons(talk: Talk, onOpen: () -> Unit, onClose: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-    FilledTonalIconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Keyboard, "Type instead") }
+private fun Buttons(talk: Talk, onClose: () -> Unit) = Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.align(Alignment.Center)) { MainAction(talk) }
+    FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(48.dp).align(Alignment.CenterEnd)) { Icon(Icons.Outlined.Close, "Close") }
+}
+
+/** Quiet while a reply is read, Talk once the talk is done, otherwise Stop. */
+@Composable
+private fun MainAction(talk: Talk) {
     when (talk.phase) {
         Phase.ANSWERING -> FilledTonalButton(onClick = talk::quiet) { Icon(Icons.AutoMirrored.Outlined.VolumeOff, null); Text("Quiet", Modifier.padding(start = 8.dp)) }
         Phase.DONE -> FilledTonalButton(onClick = talk::start) { Icon(Icons.Outlined.Mic, null); Text("Talk", Modifier.padding(start = 8.dp)) }
         else -> FilledTonalButton(onClick = talk::stop) { Icon(Icons.Outlined.Stop, null); Text("Stop", Modifier.padding(start = 8.dp)) }
     }
-    FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, "Close") }
 }

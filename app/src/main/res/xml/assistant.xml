@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The app as the phone's digital assistant: its session opens the talk sheet; it also offers speech recognition. -->
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:sessionService="app.localchat.voice.AssistantSessionService"
-    android:recognitionService="app.localchat.voice.SpeechService"
+    android:sessionService="app.localchat.talk.AssistantSessionService"
+    android:recognitionService="app.localchat.talk.SpeechService"
     android:settingsActivity="app.localchat.MainActivity"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="false" />

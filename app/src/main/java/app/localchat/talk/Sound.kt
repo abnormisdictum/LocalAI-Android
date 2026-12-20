@@ -1,4 +1,4 @@
-package app.localchat.voice
+package app.localchat.talk
 
 import android.annotation.SuppressLint
 import android.media.AudioAttributes

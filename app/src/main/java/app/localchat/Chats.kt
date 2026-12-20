@@ -8,10 +8,20 @@ import java.time.ZoneId
 
 /**
  * A conversation kept on the server. [updated] is its last change as ISO-8601 text, when the server
- * says; [agentId] is set when it talks to a saved agent; [running] while a reply is being written;
- * [window] is the context window it runs with, in tokens (0 when unknown, and in the chat list).
+ * says; [agentId] is set when it talks to a saved agent; [projectId] when it is in one of the person's
+ * projects; [running] while a reply is being written; [window] is the context window it runs with, in
+ * tokens (0 when unknown, and in the chat list).
  */
-data class Chat(val id: String, val title: String, val model: String, val updated: String = "", val agentId: String = "", val running: Boolean = false, val window: Int = 0)
+data class Chat(
+    val id: String,
+    val title: String,
+    val model: String,
+    val updated: String = "",
+    val agentId: String = "",
+    val running: Boolean = false,
+    val window: Int = 0,
+    val projectId: String = "",
+)
 
 /**
  * One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the
@@ -72,7 +82,12 @@ object Chats {
 
     fun path(id: String, rest: String = "") = Api.path(BASE, id) + rest
 
-    suspend fun list(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE?kind=chat")).getJSONArray("conversations")).map(::chat)
+    suspend fun list(config: ServerConfig) = conversations(config, "$BASE?kind=chat&limit=200")
+
+    /** The chats of one of the person's projects, newest first. */
+    suspend fun inProject(config: ServerConfig, projectId: String) = conversations(config, Api.path("$BASE/projects", projectId) + "/chats?limit=200")
+
+    private suspend fun conversations(config: ServerConfig, path: String) = Json.objects(JSONObject(Api.get(config, path)).getJSONArray("conversations")).map(::chat)
 
     /** Starts a chat with [model], or with a saved agent (which brings its own model); in a project when [projectId] is given. */
     suspend fun create(config: ServerConfig, agentId: String? = null, model: String = config.model, projectId: String? = null) =
@@ -183,5 +198,6 @@ object Chats {
         agentId = json.optString("agent_id"),
         running = json.optBoolean("running"),
         window = json.optJSONObject("harness")?.optInt("window") ?: 0,
+        projectId = json.optString("project_id"),
     )
 }
