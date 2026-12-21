@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import app.localchat.Chat
 import app.localchat.AppViewModel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import app.localchat.period
 import app.localchat.talk.TalkThreadActivity
 import app.localchat.talk.TalkThreadList
@@ -76,15 +78,20 @@ import java.time.LocalDate
  * the Talk assistant's threads in a folding list of their own, and past chats grouped by when they last
  * changed. Rows stay quiet: agent and browser chats carry a small mark, and a chat in a project names it.
  * The other places of the app are in the dock, so they are not repeated here.
+ *
+ * An opening drawer gives the focus to the first thing in it that takes it. That is the panel itself, not
+ * the search, so the keyboard comes up only when the search is tapped. A closing one lets go of the focus,
+ * or what is typed next would land in the hidden search.
  */
 @Composable
 fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (String) -> Unit, onClose: () -> Unit) =
-    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         val context = LocalContext.current
         val search = rememberTextFieldState()
         var agentsOnly by rememberSaveable { mutableStateOf(false) }
         val talks = remember { TalkThreadList(context) }
-        LaunchedEffect(visible) { if (visible) talks.load() }
+        val focus = LocalFocusManager.current
+        LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
         val today = LocalDate.now()
         // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
         val chats = vm.chatList.chats.filter { talks.project == null || it.projectId != talks.project }
