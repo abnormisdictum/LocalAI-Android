@@ -1,12 +1,12 @@
 package app.localchat.talk
 
-import app.localchat.Api
 import app.localchat.Chat
 import app.localchat.ChatSettings
 import app.localchat.Chats
-import app.localchat.Json
+import app.localchat.Projects
 import app.localchat.ServerConfig
-import org.json.JSONObject
+import app.localchat.ServerError
+import app.localchat.ToolLists
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -47,11 +47,19 @@ class TalkThreads(private val store: TalkStore, private val settings: TalkSettin
     /** Threads are kept per agent; all models share one, switched to the model that answers. */
     private fun key(target: Target) = if (target.isAgent) "agent:${target.agentId}" else "model"
 
-    /** The id of the person's Voice project, found (and when [create], made) on Talk's server. */
+    /**
+     * The id of the person's Voice project on Talk's server. It is followed by the id Talk saved, so a
+     * rename doesn't lose it; when [create], an archived one is restored and a deleted one made again.
+     * Without a saved id (the first talk, or after a delete) an active project named Voice is taken.
+     */
     private suspend fun project(create: Boolean): String? {
-        val projects = Json.objects(JSONObject(Api.get(connection, "/api/chats/projects")).optJSONArray("projects"))
-        val id = projects.firstOrNull { it.optString("name") == PROJECT && it.optString("status", "active") == "active" }?.getString("id")
-            ?: if (create) JSONObject(Api.post(connection, "/api/chats/projects", JSONObject().put("name", PROJECT).put("description", "Talks with the Talk assistant").toString())).getString("id") else null
+        val saved = store.project(server)?.let { id -> runCatching { Projects.get(connection, id) }.getOrElse { if (it is ServerError && it.code == 404) null else throw it } }
+        if (saved != null) {
+            if (create && saved.archived) Projects.restore(connection, saved.id)
+            return saved.id
+        }
+        val id = Projects.list(connection).firstOrNull { it.name == PROJECT && it.active }?.id
+            ?: if (create) Projects.create(connection, PROJECT, "Talks with the Talk assistant", ToolLists(), ToolLists()).id else null
         id?.let { store.saveProject(server, it) }
         return id
     }

@@ -9,7 +9,7 @@ import java.time.ZoneId
 /**
  * A conversation kept on the server. [updated] is its last change as ISO-8601 text, when the server
  * says; [agentId] is set when it talks to a saved agent; [projectId] when it is in one of the person's
- * projects; [running] while a reply is being written; [window] is the context window it runs with, in
+ * projects, and [pulled] the other projects it reads from; [running] while a reply is being written; [window] is the context window it runs with, in
  * tokens (0 when unknown, and in the chat list).
  */
 data class Chat(
@@ -21,6 +21,7 @@ data class Chat(
     val running: Boolean = false,
     val window: Int = 0,
     val projectId: String = "",
+    val pulled: List<String> = emptyList(),
 )
 
 /**
@@ -248,5 +249,6 @@ object Chats {
         running = json.optBoolean("running"),
         window = json.optJSONObject("harness")?.optInt("window") ?: 0,
         projectId = json.optString("project_id"),
+        pulled = Json.strings(json.optJSONArray("pulled_projects")),
     )
 }

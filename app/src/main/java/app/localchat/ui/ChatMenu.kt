@@ -45,6 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
+import app.localchat.Projects
 import app.localchat.ChatSettings
 import app.localchat.AppViewModel
 
@@ -93,6 +103,7 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text("Chat settings", style = MaterialTheme.typography.titleLarge)
+            if (!vm.projects.off) ChatProjects(vm)
             Hint("These apply to this chat only, from the next reply on.")
             Field(current.systemPrompt, { set(current.copy(systemPrompt = it)) }, "Extra instructions", Icons.AutoMirrored.Outlined.Notes, lines = 3)
             OptionalSlider("Creativity", "Lower is more focused, higher is more inventive.", current.temperature, 0f..2f, 0.7) { set(current.copy(temperature = it)) }
@@ -104,5 +115,44 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             }
             Button(onClick = { vm.conversation.saveSettings(current); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
         }
+    }
+}
+
+/**
+ * The chat's project and the other projects it reads from. Both change on the server at once, not on
+ * Save. Moving needs no reply running; the tool switches already set in the chat stay as they are.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatProjects(vm: AppViewModel) {
+    val chat = vm.conversation.current ?: return
+    var picking by remember { mutableStateOf("") }
+    val name = { id: String -> vm.projects.named(id)?.name ?: "A removed project" }
+    Panel("Project", Icons.Outlined.Folder, if (chat.projectId.isEmpty()) "No project" else name(chat.projectId)) {
+        PanelRow(
+            "Home project",
+            if (vm.conversation.busy) "Wait for the reply to finish." else "Its files, memory and tool choices apply here. Switches you set in this chat stay.",
+            onClick = { picking = "home" }.takeUnless { vm.conversation.busy },
+        )
+        Text("Also reads from", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            chat.pulled.forEach { id ->
+                InputChip(
+                    selected = false,
+                    onClick = { vm.conversation.pull(chat.pulled - id) },
+                    label = { Text(name(id)) },
+                    trailingIcon = { Icon(Icons.Outlined.Close, "Stop reading from ${name(id)}", Modifier.size(InputChipDefaults.IconSize)) },
+                )
+            }
+            if (chat.pulled.size < Projects.PULL_MAX) AssistChip(onClick = { picking = "pull" }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Outlined.Add, null) })
+        }
+    }
+    val close = { picking = "" }
+    when (picking) {
+        "home" -> ProjectPicker("Move this chat to", vm.projects.usable, chat.projectId, "No project", onDismiss = close, onPick = { close(); vm.conversation.moveTo(it?.id.orEmpty()) })
+        "pull" -> ProjectPicker(
+            "Also read from", vm.projects.usable.filter { it.id != chat.projectId && it.id !in chat.pulled }, null, null,
+            onDismiss = close, onPick = { picked -> close(); picked?.let { vm.conversation.pull(chat.pulled + it.id) } },
+        )
     }
 }

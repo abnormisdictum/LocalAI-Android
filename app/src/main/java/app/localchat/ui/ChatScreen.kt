@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +25,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
@@ -50,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Ask
@@ -79,13 +83,20 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     val rows = remember(lines, asks, busy, vm.session.thinkTags) { rows(Replies.group(lines, vm.session.thinkTags, live = busy), asks, busy) }
     ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onClose = { scope.launch { drawer.close() } }) },
+        drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onGo = onGo, onClose = { scope.launch { drawer.close() } }) },
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel) },
+                    title = {
+                        Column {
+                            ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel)
+                            vm.projects.named(vm.conversation.current?.projectId.orEmpty())?.let { project ->
+                                ProjectLabel(project.name, Modifier.clickable(onClickLabel = "Open project") { vm.projects.opened = project.id; onGo(Screens.PROJECTS) }.padding(start = 12.dp))
+                            }
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Filled.Menu, "Chats")
@@ -268,5 +279,36 @@ private fun Greeting(vm: AppViewModel, modifier: Modifier) = Box(modifier.fillMa
             fontFamily = FontFamily.Serif,
             color = MaterialTheme.colorScheme.onBackground,
         )
+        if (vm.conversation.current == null && !browser && !vm.projects.off && vm.conversation.agent?.fenced != true) StartIn(vm)
+    }
+}
+
+/**
+ * The project a new chat starts in, as a chip that opens the picker, and what that means. Only before
+ * the first message: later the chat settings move it.
+ */
+@Composable
+private fun StartIn(vm: AppViewModel) = Column(
+    Modifier.padding(horizontal = 32.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    var picking by remember { mutableStateOf(false) }
+    val project = vm.conversation.project
+    AssistChip(
+        onClick = { picking = true },
+        label = { Text(project?.name ?: "No project") },
+        leadingIcon = { Icon(Icons.Outlined.Folder, null, Modifier.size(AssistChipDefaults.IconSize)) },
+        trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(AssistChipDefaults.IconSize)) },
+    )
+    if (project != null) Text(
+        "This chat starts in ${project.name}: its files, memory and tool choices apply.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    if (picking) ProjectPicker("Start in", vm.projects.usable, project?.id ?: "", "No project", onDismiss = { picking = false }) {
+        picking = false
+        vm.conversation.project = it
     }
 }
