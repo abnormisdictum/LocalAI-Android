@@ -24,12 +24,48 @@ data class Chat(
 )
 
 /**
- * One transcript line: role is user, assistant, reasoning, tool or failure; [seq] is its place on the
- * server (0 until saved there); [files] are what a user message carried; [ms] how long the model
- * thought, on a reasoning line the server timed. A tool line is "name: what it was asked", then its result
- * (see [ToolCall]); [call] is its call's id while it is streamed live, so its result finds it.
+ * One transcript line. [role] is user, assistant, reasoning, tool or failure, or a line LocalAI adds
+ * to the chat by itself: addon (an add-on's message, [post]), goal (the chat's goal changed, [mark]
+ * says how), compacted or cleared. [seq] is its place on the server (0 until saved there); [turn] the
+ * model turn that wrote it (0 when unknown); [files] are what a user message carried; [ms] how long
+ * the model thought, on a reasoning line the server timed. A tool line is "name: what it was asked",
+ * then its result (see [ToolCall]); [call] is its call's id while it is streamed live, so its result
+ * finds it; [card] the record its result points at, such as a change that waits for the person.
  */
-data class Line(val role: String, val text: String, val seq: Long = 0, val files: List<Attached> = emptyList(), val ms: Long = 0, val call: String = "")
+data class Line(
+    val role: String,
+    val text: String,
+    val seq: Long = 0,
+    val files: List<Attached> = emptyList(),
+    val ms: Long = 0,
+    val call: String = "",
+    val turn: Int = 0,
+    val card: Card? = null,
+    val post: AddonPost? = null,
+    val mark: String = "",
+)
+
+/** A record that a tool's result points at, as LocalAI names it: its [kind] (such as change_proposal) and [id]. */
+data class Card(val kind: String, val id: String) {
+    companion object {
+        fun of(json: JSONObject?) = json?.let { Card(it.optString("kind"), it.optString("id")) }?.takeIf { it.kind.isNotEmpty() && it.id.isNotEmpty() }
+    }
+}
+
+/** What an add-on's message offers: the labels of its [actions], whether one can still be chosen ([open]), and the one [chosen]. */
+data class AddonPost(val from: String, val actions: List<String>, val open: Boolean, val chosen: String) {
+    companion object {
+        fun of(json: JSONObject?) = json?.let { addon ->
+            val actions = Json.objects(addon.optJSONArray("actions"))
+            AddonPost(
+                from = addon.optString("id"),
+                actions = actions.map { it.optString("label") },
+                open = addon.optBoolean("open"),
+                chosen = actions.firstOrNull { it.optString("token") == addon.optString("answered") }?.optString("label").orEmpty(),
+            )
+        }
+    }
+}
 
 /** A file a message carried: [path] in the person's files on the server ("" until it is saved there); [missing] once deleted there. */
 data class Attached(val name: String, val mime: String, val size: Long = 0, val path: String = "", val missing: Boolean = false)
@@ -69,16 +105,19 @@ fun period(updated: String, today: LocalDate): String {
 fun List<Line>.finish(done: Line): List<Line> =
     indexOfLast { it.role == "tool" && it.call == done.call }.let { at -> if (at < 0) this + done else take(at) + done + drop(at + 1) }
 
-/** Adds streamed text to the last line when it has the same role, or starts a new line. */
-fun List<Line>.extend(role: String, text: String): List<Line> =
-    if (lastOrNull()?.role == role) dropLast(1) + last().let { it.copy(text = it.text + text) } else this + Line(role, text)
+/** Adds streamed text to the last line when it has the same role and [turn], or starts a new line. */
+fun List<Line>.extend(role: String, text: String, turn: Int = 0): List<Line> =
+    if (lastOrNull()?.let { it.role == role && it.turn == turn } == true) dropLast(1) + last().let { it.copy(text = it.text + text) } else this + Line(role, text, turn = turn)
 
 /** The server's chats (/api/chats): the list, one chat's transcript, and every change to a chat. Live events are in ChatFeed.kt. */
 object Chats {
     private const val BASE = "/api/chats"
 
-    /** Transcript roles the app shows; bookkeeping lines (checkpoints, goals...) stay on the server. */
-    private val shownRoles = setOf("user", "assistant", "reasoning", "tool", "failure")
+    /**
+     * Transcript roles the app reads; the sandbox's checkpoints and the lines only messaging chats
+     * have (thread, hostnote) stay on the server.
+     */
+    private val shownRoles = setOf("user", "assistant", "reasoning", "tool", "failure", "addon", "goal", "compacted", "cleared")
 
     fun path(id: String, rest: String = "") = Api.path(BASE, id) + rest
 
@@ -101,7 +140,20 @@ object Chats {
     suspend fun lines(config: ServerConfig, id: String) =
         Json.objects(JSONObject(Api.get(config, path(id, "/messages?limit=1000"))).getJSONArray("messages"))
             .filter { it.getString("role") in shownRoles }
-            .map { Line(it.getString("role"), it.optString("text"), it.optLong("seq"), attached(it.optJSONArray("attachments")), it.optLong("dur_ms")) }
+            .map(::line)
+
+    /** One transcript line as the server keeps it. */
+    fun line(json: JSONObject) = Line(
+        role = json.getString("role"),
+        text = json.optString("text"),
+        seq = json.optLong("seq"),
+        files = attached(json.optJSONArray("attachments")),
+        ms = json.optLong("dur_ms"),
+        turn = json.optInt("turn"),
+        card = Card.of(json.optJSONObject("card")),
+        post = AddonPost.of(json.optJSONObject("addon")),
+        mark = json.optString("goal_event"),
+    )
 
     /** Sends a message; with [files] as a form, which the server saves in the chat's folder. */
     suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()): Sent =
@@ -117,9 +169,6 @@ object Chats {
     suspend fun file(config: ServerConfig, path: String) = Api.bytes(config, "$BASE/files/content?path=" + Api.encode(path), limit = 25 shl 20)
 
     suspend fun stop(config: ServerConfig, id: String) = Api.post(config, path(id, "/stop"))
-
-    /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn (see [answerTo]). */
-    fun answer(config: ServerConfig, id: String, text: String) = answerTo(config, id, text)
 
     suspend fun rename(config: ServerConfig, id: String, title: String) = Api.patch(config, path(id), JSONObject().put("title", title).toString())
 

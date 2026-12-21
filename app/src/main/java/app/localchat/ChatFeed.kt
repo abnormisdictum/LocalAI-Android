@@ -3,7 +3,6 @@ package app.localchat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.takeWhile
 import org.json.JSONObject
 import java.io.EOFException
 import java.io.IOException
@@ -19,11 +18,13 @@ sealed interface ChatEvent {
     /** The stream dropped [times] times in a row and is being connected again; [cause] says why. */
     data class Dropped(val times: Int, val cause: Throwable) : ChatEvent
 
-    data object TurnStart : ChatEvent
+    /** The model began turn [turn] (0 when the server doesn't number it). */
+    data class TurnStart(val turn: Int = 0) : ChatEvent
 
-    data class Text(val text: String) : ChatEvent
+    /** Words of the answer, written in [turn]. */
+    data class Text(val text: String, val turn: Int = 0) : ChatEvent
 
-    data class Reasoning(val text: String) : ChatEvent
+    data class Reasoning(val text: String, val turn: Int = 0) : ChatEvent
 
     /** A tool call began, or ended ([done]): [line] is its transcript line, carrying the call's id. */
     data class Tool(val line: Line, val done: Boolean) : ChatEvent
@@ -46,6 +47,9 @@ sealed interface ChatEvent {
 
     /** The model's context was cleared: it starts afresh from the next turn. */
     data object Cleared : ChatEvent
+
+    /** What waits for the person may have changed (a proposal, a command or a sub-agent asks, or was answered): read it again. */
+    data object Waiting : ChatEvent
 }
 
 /**
@@ -86,63 +90,32 @@ object ChatFeed {
 
     /** One event's JSON as the app uses it; null for kinds the app doesn't show. */
     fun parse(data: String): ChatEvent? = runCatching { JSONObject(data) }.getOrNull()?.let { json ->
+        val turn = json.optInt("turn")
         when (val kind = json.optString("kind")) {
-            "turn_start" -> ChatEvent.TurnStart
-            "text" -> ChatEvent.Text(json.optString("text"))
-            "reasoning" -> ChatEvent.Reasoning(json.optString("text"))
-            "tool_start", "tool_end" -> json.optJSONObject("tool")?.let { ChatEvent.Tool(toolLine(it), done = kind == "tool_end") }
+            "turn_start" -> ChatEvent.TurnStart(turn)
+            "text" -> ChatEvent.Text(json.optString("text"), turn)
+            "reasoning" -> ChatEvent.Reasoning(json.optString("text"), turn)
+            "tool_start", "tool_end" -> json.optJSONObject("tool")?.let { ChatEvent.Tool(toolLine(it, turn), done = kind == "tool_end") }
             "pending_delivered" -> ChatEvent.Delivered(Json.strings(json.optJSONArray("ids")))
             "error" -> ChatEvent.Failed(json.optString("text").ifEmpty { json.optString("detail") }.ifEmpty { "The reply failed." })
             "turn_end" -> ChatEvent.TurnEnd
             "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Usage(it.optInt("used"), it.optInt("limit")) }
             "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))
-            "posted" -> ChatEvent.Changed
+            "posted", "goal" -> ChatEvent.Changed
             "cleared" -> ChatEvent.Cleared
+            "trigger_proposed", "host_exec_consent", "egress_consent", "egress_card", "handover", "sub_agent_started", "sub_agent_done" -> ChatEvent.Waiting
             "resync" -> ChatEvent.Connected(caughtUp = false)
             else -> null
         }
     }
 
-    /** A tool event as the transcript keeps the call: "name: what it was asked", then the result once it ended. */
-    private fun toolLine(tool: JSONObject) = Line(
+    /** A tool event as the transcript keeps the call: "name: what it was asked", then the result (and what it points at) once it ended. */
+    private fun toolLine(tool: JSONObject, turn: Int) = Line(
         role = "tool",
         text = tool.optString("name") + ": " + tool.optString("summary") + tool.optString("output").takeIf(String::isNotEmpty)?.let { "\n" + it }.orEmpty(),
         seq = tool.optLong("seq"),
         call = tool.optString("call_id"),
+        turn = turn,
+        card = Card.of(tool.optJSONObject("card")),
     )
 }
-
-/** How many drops in a row a spoken answer waits through before it gives up. */
-private const val ANSWER_DROPS = 5
-
-/**
- * Sends [text] and gives the words of the reply to it as they are written, ending with its turn.
- * The reply is the turn that runs the message: the next one to start, or, when the chat was busy,
- * the running turn once the server says the message reached it. If the stream drops and the server
- * can't replay what was missed, the words so far are completed from the transcript.
- */
-fun answerTo(config: ServerConfig, id: String, text: String): Flow<String> = flow {
-    var sent: Sent? = null
-    var mine = false
-    var said = ""
-    var failed: String? = null
-    ChatFeed.of(config, id).takeWhile { !(mine && it == ChatEvent.TurnEnd) }.collect { event ->
-        when (event) {
-            is ChatEvent.Connected -> when {
-                sent == null -> sent = Chats.send(config, id, text) // only now, so no event of its reply is missed
-                mine && !event.caughtUp -> reply(config, id).takeIf { it.startsWith(said) }?.let { emit(it.drop(said.length)); said = it }
-            }
-            ChatEvent.TurnStart -> mine = sent != null
-            is ChatEvent.Delivered -> mine = mine || sent?.pendingId?.let { it.isNotEmpty() && it in event.ids } == true
-            is ChatEvent.Text -> if (mine) { said += event.text; emit(event.text) }
-            is ChatEvent.Failed -> if (mine) failed = event.text
-            is ChatEvent.Dropped -> if (event.times > ANSWER_DROPS) throw event.cause
-            else -> Unit
-        }
-    }
-    if (said.isEmpty()) failed?.let { error(it) }
-}
-
-/** The words of the chat's last reply, as the transcript keeps them. */
-private suspend fun reply(config: ServerConfig, id: String) =
-    Chats.lines(config, id).takeLastWhile { it.role != "user" }.filter { it.role == "assistant" }.joinToString("") { it.text }

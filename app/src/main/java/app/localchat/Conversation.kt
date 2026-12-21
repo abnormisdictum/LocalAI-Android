@@ -51,6 +51,9 @@ class Conversation(
     /** The context window the chat runs with, in tokens; 0 while unknown. */
     var window by mutableStateOf(0); private set
 
+    /** What the open chat waits on the person for (proposals, commands, sub-agents' questions), answered ones included. */
+    var asks by mutableStateOf(emptyList<Ask>()); private set
+
     /** True while the server summarises the older part of the conversation. */
     var compacting by mutableStateOf(false); private set
 
@@ -175,6 +178,19 @@ class Conversation(
 
     fun saveSettings(settings: ChatSettings) = current?.let { chat -> attempt { Chats.saveSettings(session.config, chat.id, settings) } }
 
+    /** Answers [ask] with yes or no; then what waits is read again. */
+    fun answer(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle { Asks.answer(session.config, call) } }
+
+    /** Answers [ask], a question, with [words]. */
+    fun answer(ask: Ask, words: String) = ask.reply?.let { call -> settle { Asks.answer(session.config, call, words) } }
+
+    private fun settle(call: suspend () -> Unit) = current?.let { chat ->
+        attempt {
+            call()
+            readAsks(chat)
+        }
+    }
+
     /** Leaves whatever was open and shows [chat] (null: a new chat), with nothing of the last one carried over. */
     private fun show(chat: Chat?) {
         work.cancel()
@@ -184,6 +200,7 @@ class Conversation(
         agent = null
         replying = null
         used = null
+        asks = emptyList()
         window = chat?.window ?: 0
         compacting = false
         lines = emptyList()
@@ -263,15 +280,16 @@ class Conversation(
 
     private suspend fun apply(chat: Chat, event: ChatEvent) {
         when (event) {
-            ChatEvent.TurnStart -> {
+            is ChatEvent.TurnStart -> {
                 turn = true
                 sending = false
                 fresh = true
             }
-            is ChatEvent.Text -> add(Line("assistant", event.text))
-            is ChatEvent.Reasoning -> add(Line("reasoning", event.text))
+            is ChatEvent.Text -> add(Line("assistant", event.text, turn = event.turn))
+            is ChatEvent.Reasoning -> add(Line("reasoning", event.text, turn = event.turn))
             is ChatEvent.Tool -> if (event.done) {
                 lines = lines.finish(event.line)
+                if (event.line.card != null) safely { readAsks(chat) } // a proposal shows while the turn goes on
             } else {
                 lines = lines + event.line
                 fresh = false
@@ -292,13 +310,14 @@ class Conversation(
                 if (event.limit > 0) window = event.limit
             }
             is ChatEvent.Compacted -> used = event.after
+            ChatEvent.Waiting -> safely { readAsks(chat) }
             else -> Unit
         }
     }
 
     /** Adds streamed words to the last line of the same kind, or starts a new one (always at the start of a turn). */
     private fun add(words: Line) {
-        lines = if (fresh) lines + words else lines.extend(words.role, words.text)
+        lines = if (fresh) lines + words else lines.extend(words.role, words.text, words.turn)
         fresh = false
     }
 
@@ -312,6 +331,12 @@ class Conversation(
         lines = transcript + local(chat.id)
         turn = now.running
         if (now.window > 0) window = now.window
+        readAsks(chat)
+    }
+
+    /** What the chat waits on, from the server; answered asks already known aren't read again. */
+    private suspend fun readAsks(chat: Chat) {
+        asks = Asks.of(session.config, chat.id, lines, asks)
     }
 
     /** At the end of a turn the side panel learns of it, and a new chat gets its name; neither belongs to the open chat. */
