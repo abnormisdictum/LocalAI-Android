@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
-/** Persists the server address, optional API key, proxy headers and chosen model in app-private storage. */
+/** Persists the server address, optional API key, proxy headers, chosen model and last open chat in app-private storage. */
 class Settings(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
 
@@ -35,6 +35,11 @@ class Settings(private val prefs: SharedPreferences) {
 
     fun saveDevMode(on: Boolean) = prefs.edit { putBoolean(KEY_DEV_MODE, on) }
 
+    /** The id of the chat that was open last, reopened when the app starts; null after a new chat. */
+    fun loadLastChat(): String? = prefs.getString(KEY_LAST_CHAT, null)
+
+    fun saveLastChat(id: String?) = prefs.edit { putString(KEY_LAST_CHAT, id) }
+
     private companion object {
         const val KEY_URL = "base_url"
         const val KEY_API_KEY = "api_key"
@@ -43,5 +48,6 @@ class Settings(private val prefs: SharedPreferences) {
         const val KEY_THINK_OPEN = "think_open"
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
+        const val KEY_LAST_CHAT = "last_chat"
     }
 }

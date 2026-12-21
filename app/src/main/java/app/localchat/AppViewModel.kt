@@ -36,6 +36,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         outbox(app.cacheDir).listFiles()?.forEach { it.delete() } // left over from a send the app didn't see finish
         refresh()
+        if (session.connected) session.lastChat?.let(conversation::reopen)
     }
 
     /** Reads what the user may do, the models and the chats from the server again. */
