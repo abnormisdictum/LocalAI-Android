@@ -66,6 +66,36 @@ class ConversationTest {
         assertEquals(listOf("Hello"), conversation.lines.map { it.text })
     }
 
+    @Test fun theLastOpenChatIsRememberedAndOpenedAgain() = runBlocking {
+        chat("kept", transcript = "Still here")
+        onMain { conversation().open(Chat("kept", "", "m")) }
+        assertEquals("kept", session.lastChat)
+        val restarted = conversation()
+        onMain { restarted.reopen(session.lastChat!!) }
+        withTimeout(5_000) { while (restarted.lines.isEmpty()) delay(50) }
+        assertEquals("kept", restarted.current?.id)
+        assertEquals(listOf("Still here"), restarted.lines.map { it.text })
+    }
+
+    @Test fun aChatTheServerNoLongerHasIsForgottenAndTheNewChatStays() = runBlocking {
+        session.rememberChat("deleted")
+        val conversation = conversation()
+        onMain { conversation.reopen("deleted") } // the fake server answers 404
+        withTimeout(5_000) { while (session.lastChat != null) delay(50) }
+        assertEquals(null, conversation.current)
+    }
+
+    @Test fun startingANewChatWhileReopeningWins() = runBlocking {
+        server.createContext("/api/chats/late") { Thread.sleep(1_000); reply(it, """{"id":"late","title":"","model":"m"}""") }
+        val conversation = conversation()
+        onMain { conversation.reopen("late") }
+        delay(200)
+        onMain { conversation.newChat() }
+        delay(1_500) // the chat's record arrived by now, after the person chose a new chat
+        assertEquals(null, conversation.current)
+        assertEquals(null, session.lastChat)
+    }
+
     private fun conversation() = Conversation(session, list, feedback, scope, local = { emptyList() }, localWork = { false })
 
     private suspend fun onMain(block: () -> Unit) = kotlinx.coroutines.withContext(main) { block() }
