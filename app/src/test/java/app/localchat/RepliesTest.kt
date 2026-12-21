@@ -19,17 +19,41 @@ class RepliesTest {
         assertEquals(listOf("reasoning", "assistant", "tool"), r.steps.map { it.role })
     }
 
-    @Test fun aReplyEndingOnAToolHasNoAnswerButCopiesItsLastWords() {
-        val r = reply(Line("assistant", "Let me check"), Line("tool", "t: x\n"), Line("failure", "stopped"))
-        assertNull(r.answer)
-        assertEquals("Let me check", r.text)
-        assertEquals(listOf("stopped"), r.failures.map { it.text })
+    @Test fun wordsNoAnswerFollowsStayShownAndTheStepsAfterThemEndTheReply() {
+        val turns = Replies.group(listOf(Line("user", "hi"), Line("assistant", "Let me check"), Line("tool", "t: x\n"), Line("failure", "stopped")), auto)
+        assertEquals("Let me check", (turns[1] as Turn.Answered).answer?.text)
+        val end = turns.last() as Turn.Answered
+        assertNull(end.answer)
+        assertEquals(listOf("tool"), end.steps.map { it.role })
+        assertEquals(listOf("stopped"), end.failures.map { it.text })
     }
 
     @Test fun inlineThinkingBecomesAStep() {
         val r = reply(Line("assistant", "<think>hmm</think>Answer", seq = 4))
         assertEquals(Line("assistant", "Answer", seq = 4), r.answer)
         assertEquals(listOf(Line("reasoning", "hmm", seq = 4)), r.steps)
+    }
+
+    @Test fun eachTurnKeepsItsOwnAnswer() {
+        // Turn 2 is one LocalAI started by itself (an agent's result): its answer is shown, not folded.
+        val turns = Replies.group(listOf(Line("user", "a", turn = 1), Line("assistant", "Asked the agent", turn = 1), Line("tool", "t: x\n", turn = 2), Line("assistant", "Here it is", turn = 2)), auto)
+        assertEquals(listOf("Asked the agent", "Here it is"), turns.filterIsInstance<Turn.Answered>().map { it.answer?.text })
+    }
+
+    @Test fun wordsBeforeAToolOfTheSameTurnAreAStepOnlyOnceAnAnswerFollows() {
+        val note = listOf(Line("assistant", "Let me check", turn = 1), Line("tool", "t: x\n", turn = 1))
+        assertNull(reply(*note.toTypedArray()).answer)
+        val done = reply(*(note + Line("assistant", "Done", turn = 1)).toTypedArray())
+        assertEquals(listOf("assistant", "tool"), done.steps.map { it.role })
+        // While the reply is being written, the words are a step already.
+        val live = Replies.group(listOf(Line("user", "hi")) + note, auto, live = true).last() as Turn.Answered
+        assertEquals(listOf("assistant", "tool"), live.steps.map { it.role })
+    }
+
+    @Test fun addOnMessagesAndGoalsStandApart() {
+        val turns = Replies.group(listOf(Line("user", "a"), Line("assistant", "A"), Line("addon", "Pick one", post = AddonPost("Shop", listOf("Yes"), open = true, chosen = "")), Line("goal", "tidy up", mark = "set"), Line("assistant", "B")), auto)
+        assertEquals(listOf("Asked", "Answered", "Posted", "Marked", "Answered"), turns.map { it::class.simpleName })
+        assertEquals("Goal: tidy up", Replies.mark((turns[3] as Turn.Marked).line))
     }
 
     @Test fun headingCountsTimeAndTools() {

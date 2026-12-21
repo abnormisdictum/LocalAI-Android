@@ -1,37 +1,117 @@
 package app.localchat
 
-/** What a chat shows: your messages, each followed by the model's reply to it. */
+/** What a chat shows, in order: your messages, the model's answers, and the lines LocalAI adds by itself. */
 sealed interface Turn {
-    /** A message you sent. */
+    /** A message you sent (or one LocalAI sent for you, such as a sub-agent's report). */
     data class Asked(val line: Line) : Turn
 
     /**
-     * One reply, from every line the model wrote for it. The [answer] is the text written after its
-     * last tool call; everything before it (thoughts, tool calls, words written on the way) is a [steps]
-     * entry. A reply that ended before answering has no answer; [failures] say why it ended.
+     * One answer of the model and the [steps] that led to it: thoughts, tool calls, and words written
+     * before a tool call that a later answer follows. Steps no answer followed (the turn stopped, or
+     * failed) have no [answer]; [failures] say why it ended.
      */
-    data class Answered(val lines: List<Line>) : Turn {
-        val answer = lines.indexOfLast { it.role == "assistant" }.takeIf { it > lines.indexOfLast { line -> line.role == "tool" } }?.let(lines::get)
-        val steps = lines.filter { it !== answer && it.role != "failure" }
-        val failures = lines.filter { it.role == "failure" }
+    data class Answered(val steps: List<Line>, val answer: Line? = null, val failures: List<Line> = emptyList()) : Turn {
+        /** Every line of it, in order. */
+        val lines get() = steps + listOfNotNull(answer) + failures
 
-        /** What copying the reply gives: its answer, or the last words it wrote when it has none. */
+        /** What copying it gives: its answer, or the last words it wrote when it has none. */
         val text get() = (answer ?: steps.lastOrNull { it.role == "assistant" })?.text.orEmpty()
     }
+
+    /** A change LocalAI marks in the chat: the context compacted or cleared, the goal set or reached. */
+    data class Marked(val line: Line) : Turn
+
+    /** A message an add-on posted into the chat: not yours and not the model's. */
+    data class Posted(val line: Line) : Turn
 }
 
-/** Turns a transcript into what the chat shows, and words the steps of a reply for people. */
+/**
+ * Turns a transcript into what the chat shows, the way LocalAI's own web page reads it, and words the
+ * steps of a reply for people.
+ *
+ * Every answer the model ends a turn with is shown. Words the model writes before a tool call in the
+ * same turn are a step (a note on the way), as long as a later answer follows; words with no later
+ * answer (the turn stopped after a tool) stay shown. Your messages and the lines LocalAI adds (an
+ * add-on's message, a goal, a compacted or cleared context) end what came before them.
+ */
 object Replies {
+    /** Lines that are steps of a reply and never end one. */
+    private val stepRoles = setOf("reasoning", "tool", "failure")
 
-    /** Groups [lines] into your messages and the replies between them; thinking written inside a reply with [tags] becomes a step of it. */
-    fun group(lines: List<Line>, tags: ThinkTags): List<Turn> = buildList {
-        lines.flatMap { unfold(it, tags) }.forEach { line ->
-            val reply = lastOrNull() as? Turn.Answered
+    /**
+     * Groups [lines] into what the chat shows; thinking written inside an answer with [tags] becomes a
+     * step of it. [live] while the last reply is still being written: words a tool followed are then
+     * a step even before the answer after them has come.
+     */
+    fun group(lines: List<Line>, tags: ThinkTags, live: Boolean = false): List<Turn> = buildList {
+        val all = lines.flatMap { unfold(it, tags) }
+        val notes = notes(all, live)
+        var open = emptyList<Line>() // steps that no answer took yet
+        fun close() {
+            if (open.isNotEmpty()) add(answered(open, null))
+            open = emptyList()
+        }
+        all.forEachIndexed { at, line ->
             when {
-                line.role == "user" -> add(Turn.Asked(line))
-                reply != null -> set(lastIndex, Turn.Answered(reply.lines + line))
-                else -> add(Turn.Answered(listOf(line)))
+                line.role == "assistant" && at !in notes -> add(answered(open, line)).also { open = emptyList() }
+                line.role == "assistant" || line.role in stepRoles -> open = open + line
+                else -> {
+                    close()
+                    add(
+                        when (line.role) {
+                            "user" -> Turn.Asked(line)
+                            "addon" -> Turn.Posted(line)
+                            else -> Turn.Marked(line)
+                        },
+                    )
+                }
             }
+        }
+        close()
+    }
+
+    /** An answer with the steps before it, failures apart. */
+    private fun answered(lines: List<Line>, answer: Line?) = Turn.Answered(lines.filter { it.role != "failure" }, answer, lines.filter { it.role == "failure" })
+
+    /**
+     * The places of the words that are steps: read backwards, words are a step when a tool call of
+     * their own turn comes after them and an answer comes after that (or the reply is [live]).
+     */
+    private fun notes(lines: List<Line>, live: Boolean): Set<Int> = buildSet {
+        var tool: Int? = null // the turn of the next tool call after this line, until an answer
+        var answered = live
+        for (at in lines.indices.reversed()) {
+            val line = lines[at]
+            when {
+                line.role == "tool" -> tool = line.turn
+                line.role == "assistant" -> if (tool?.let { sameTurn(it, line.turn) } == true && answered) add(at) else {
+                    answered = true
+                    tool = null
+                }
+                line.role !in stepRoles -> {
+                    tool = null
+                    answered = false
+                }
+            }
+        }
+    }
+
+    /** Whether two lines belong to one turn; a line whose turn isn't known could belong to either. */
+    private fun sameTurn(a: Int, b: Int) = a == 0 || b == 0 || a == b
+
+    /** What a marked line says, such as "Context cleared". */
+    fun mark(line: Line): String = when (line.role) {
+        "compacted" -> "Older messages summarised for the model"
+        "cleared" -> "Context cleared: the model starts afresh from here"
+        else -> when (line.mark) {
+            "set", "replaced" -> "Goal: " + line.text
+            "continue" -> "Going on with the goal"
+            "paused" -> "Goal paused" + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+            "resumed" -> "Goal resumed"
+            "done" -> "Goal reached" + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+            "blocked" -> "Goal blocked" + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+            "cleared" -> "Goal cleared"
+            else -> line.text.ifBlank { "Goal changed" }
         }
     }
 

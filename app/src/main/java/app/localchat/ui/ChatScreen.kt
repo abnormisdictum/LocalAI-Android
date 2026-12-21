@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AssistChip
@@ -54,6 +56,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
+import app.localchat.Ask
+import app.localchat.Asks
 import app.localchat.Line
 import app.localchat.Quotes
 import app.localchat.Reply
@@ -72,6 +76,11 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val started = vm.conversation.lines.isNotEmpty()
     var dockOpen by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val lines = vm.conversation.lines
+    val busy = vm.conversation.busy
+    val asks = vm.conversation.asks
+    val rows = remember(lines, asks, busy, vm.session.thinkTags) { rows(Replies.group(lines, vm.session.thinkTags, live = busy), asks, busy) }
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onGo = onGo, onClose = { scope.launch { drawer.close() } }) },
@@ -94,6 +103,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                         }
                     },
                     actions = {
+                        Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
                         ContextMeter(vm)
                         BrowserButton(vm)
                         IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
@@ -122,23 +132,58 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                 }
             },
         ) { padding ->
-            if (started) Messages(vm, padding) else Greeting(vm, Modifier.padding(padding))
+            if (started) Messages(vm, rows, list, padding) else Greeting(vm, Modifier.padding(padding))
         }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
     }
 }
 
+/**
+ * One row of the chat: a turn, and what waits on the person from it ([asks], such as a change the
+ * model proposed). The last row also holds what the chat as a whole waits on, so nothing is hidden.
+ */
+private class ChatRow(val turn: Turn, val asks: List<Ask>)
+
+/**
+ * The chat's rows from its [turns] and [asks]. A reply that has not written anything yet still shows,
+ * as a Thinking heading, while [busy].
+ */
+private fun rows(turns: List<Turn>, asks: List<Ask>, busy: Boolean): List<ChatRow> {
+    val shown = if (busy && turns.lastOrNull() !is Turn.Answered) turns + Turn.Answered(emptyList()) else turns
+    val at = shown.map { turn -> seqs(turn) }
+    val placed = asks.groupBy { ask -> at.indexOfLast { ask.seq > 0 && ask.seq in it }.takeIf { it >= 0 } ?: shown.lastIndex }
+    return shown.mapIndexed { index, turn -> ChatRow(turn, placed[index].orEmpty()) }
+}
+
+/** The transcript places a turn covers. */
+private fun seqs(turn: Turn): Set<Long> = when (turn) {
+    is Turn.Answered -> turn.lines.map(Line::seq).toSet()
+    is Turn.Posted -> setOf(turn.line.seq)
+    else -> emptySet()
+}
+
+/** A chip saying how many things wait on the person, when any do; a tap shows the first. */
 @Composable
-private fun Messages(vm: AppViewModel, padding: PaddingValues) {
-    val list = rememberLazyListState()
+private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
+    val open = rows.sumOf { row -> row.asks.count(Ask::open) }
+    if (open == 0) return
+    AssistChip(
+        onClick = { onShow(rows.indexOfFirst { row -> row.asks.any(Ask::open) }) },
+        label = { Text("$open waiting") },
+        leadingIcon = { Icon(Icons.Outlined.HourglassTop, null, Modifier.size(AssistChipDefaults.IconSize)) },
+    )
+}
+
+@Composable
+private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues) {
     var editing by remember { mutableStateOf<Line?>(null) }
     val lines = vm.conversation.lines
-    val turns = remember(lines, vm.session.thinkTags) { Replies.group(lines, vm.session.thinkTags) }
-    // A reply that has not written anything yet still shows, as a Thinking heading.
-    val shown = if (vm.conversation.busy && turns.last() is Turn.Asked) turns + Turn.Answered(emptyList()) else turns
+    val shown = rows.map(ChatRow::turn)
+    val busy = vm.conversation.busy
+    val page = vm.conversation.current?.let { Asks.webPage(vm.session.config, it.id) }.orEmpty()
     // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
-    LaunchedEffect(shown.size, lines.size, lines.last().text.length, padding.calculateBottomPadding()) {
-        list.scrollToItem(shown.lastIndex, Int.MAX_VALUE)
+    LaunchedEffect(shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.last().asks.size, padding.calculateBottomPadding()) {
+        list.scrollToItem(rows.lastIndex, Int.MAX_VALUE)
     }
     val scope = rememberCoroutineScope()
     LazyColumn(
@@ -146,9 +191,19 @@ private fun Messages(vm: AppViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        itemsIndexed(shown) { index, turn ->
+        itemsIndexed(rows) { index, row ->
             val actions = actionsFor(vm, shown, index, onEdit = { editing = it }, onShow = { scope.launch { list.animateScrollToItem(it) } })
-            MessageItem(turn, vm.session.config, actions, live = vm.conversation.busy && index == shown.lastIndex)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex)
+                row.asks.forEach { ask ->
+                    AskCard(
+                        ask, page,
+                        onYes = { vm.conversation.answer(ask, yes = true) },
+                        onNo = { vm.conversation.answer(ask, yes = false) },
+                        onReply = { vm.conversation.answer(ask, it) },
+                    )
+                }
+            }
         }
     }
     editing?.let { line ->
@@ -185,12 +240,16 @@ private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: 
 private fun savedLine(turn: Turn) = when (turn) {
     is Turn.Asked -> turn.line
     is Turn.Answered -> turn.lines.lastOrNull { it.seq > 0 } ?: turn.lines.lastOrNull() ?: Line("assistant", "")
+    is Turn.Marked -> turn.line
+    is Turn.Posted -> turn.line
 }
 
 /** What a turn says: a message's own words (without what it replies to), or a reply's answer. */
 private fun words(turn: Turn) = when (turn) {
     is Turn.Asked -> Quotes.split(turn.line.text).second
     is Turn.Answered -> turn.text
+    is Turn.Marked -> ""
+    is Turn.Posted -> turn.line.text
 }
 
 /**

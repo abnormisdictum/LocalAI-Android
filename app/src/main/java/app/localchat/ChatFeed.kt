@@ -18,11 +18,13 @@ sealed interface ChatEvent {
     /** The stream dropped [times] times in a row and is being connected again; [cause] says why. */
     data class Dropped(val times: Int, val cause: Throwable) : ChatEvent
 
-    data object TurnStart : ChatEvent
+    /** The model began turn [turn] (0 when the server doesn't number it). */
+    data class TurnStart(val turn: Int = 0) : ChatEvent
 
-    data class Text(val text: String) : ChatEvent
+    /** Words of the answer, written in [turn]. */
+    data class Text(val text: String, val turn: Int = 0) : ChatEvent
 
-    data class Reasoning(val text: String) : ChatEvent
+    data class Reasoning(val text: String, val turn: Int = 0) : ChatEvent
 
     /** A tool call began, or ended ([done]): [line] is its transcript line, carrying the call's id. */
     data class Tool(val line: Line, val done: Boolean) : ChatEvent
@@ -45,6 +47,9 @@ sealed interface ChatEvent {
 
     /** The model's context was cleared: it starts afresh from the next turn. */
     data object Cleared : ChatEvent
+
+    /** What waits for the person may have changed (a proposal, a command or a sub-agent asks, or was answered): read it again. */
+    data object Waiting : ChatEvent
 }
 
 /**
@@ -85,28 +90,32 @@ object ChatFeed {
 
     /** One event's JSON as the app uses it; null for kinds the app doesn't show. */
     fun parse(data: String): ChatEvent? = runCatching { JSONObject(data) }.getOrNull()?.let { json ->
+        val turn = json.optInt("turn")
         when (val kind = json.optString("kind")) {
-            "turn_start" -> ChatEvent.TurnStart
-            "text" -> ChatEvent.Text(json.optString("text"))
-            "reasoning" -> ChatEvent.Reasoning(json.optString("text"))
-            "tool_start", "tool_end" -> json.optJSONObject("tool")?.let { ChatEvent.Tool(toolLine(it), done = kind == "tool_end") }
+            "turn_start" -> ChatEvent.TurnStart(turn)
+            "text" -> ChatEvent.Text(json.optString("text"), turn)
+            "reasoning" -> ChatEvent.Reasoning(json.optString("text"), turn)
+            "tool_start", "tool_end" -> json.optJSONObject("tool")?.let { ChatEvent.Tool(toolLine(it, turn), done = kind == "tool_end") }
             "pending_delivered" -> ChatEvent.Delivered(Json.strings(json.optJSONArray("ids")))
             "error" -> ChatEvent.Failed(json.optString("text").ifEmpty { json.optString("detail") }.ifEmpty { "The reply failed." })
             "turn_end" -> ChatEvent.TurnEnd
             "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Usage(it.optInt("used"), it.optInt("limit")) }
             "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))
-            "posted" -> ChatEvent.Changed
+            "posted", "goal" -> ChatEvent.Changed
             "cleared" -> ChatEvent.Cleared
+            "trigger_proposed", "host_exec_consent", "egress_consent", "egress_card", "handover", "sub_agent_started", "sub_agent_done" -> ChatEvent.Waiting
             "resync" -> ChatEvent.Connected(caughtUp = false)
             else -> null
         }
     }
 
-    /** A tool event as the transcript keeps the call: "name: what it was asked", then the result once it ended. */
-    private fun toolLine(tool: JSONObject) = Line(
+    /** A tool event as the transcript keeps the call: "name: what it was asked", then the result (and what it points at) once it ended. */
+    private fun toolLine(tool: JSONObject, turn: Int) = Line(
         role = "tool",
         text = tool.optString("name") + ": " + tool.optString("summary") + tool.optString("output").takeIf(String::isNotEmpty)?.let { "\n" + it }.orEmpty(),
         seq = tool.optLong("seq"),
         call = tool.optString("call_id"),
+        turn = turn,
+        card = Card.of(tool.optJSONObject("card")),
     )
 }
