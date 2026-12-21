@@ -40,6 +40,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
   - Tap or hold your own message for its options. A reply has its buttons underneath it.
 - Pick the model from the title bar, or switch the model of an open chat without losing its history.
 - **Chat menu:** rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), regenerate the last reply, clear, compact or delete.
+- **Context and speed:** the ring at the top of a chat shows how full the model's context is. Tap it for a bubble with the figures LocalAI's web UI shows (context used and left, model, backend, tokens in and out, time to first token, speed) and a button that compacts the conversation. The server doesn't keep these figures, so they start with the first reply after you open a chat.
 - Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a search and an Agents filter. Hold a chat to rename, duplicate or delete it.
 - A grey dot blinks beside a chat while its model is working; a green dot shows a finished reply you haven't opened yet.
 - Chats name themselves: after the first reply, the chat's own model writes a short title. A name you chose is never replaced, and the rename dialog can suggest one.

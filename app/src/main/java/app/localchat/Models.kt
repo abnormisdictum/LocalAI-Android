@@ -34,6 +34,9 @@ object Models {
         }
     }
 
+    /** The engine that runs [model]; "" when the server doesn't say. */
+    suspend fun backend(config: ServerConfig, model: String): String = detailed(config).find { it.id == model }?.backend.orEmpty()
+
     /** Loads a model into memory now, so the first reply comes quicker. */
     suspend fun load(config: ServerConfig, name: String) = Api.post(config, "/backend/load", JSONObject().put("model", name).toString())
 

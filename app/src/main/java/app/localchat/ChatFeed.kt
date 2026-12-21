@@ -36,8 +36,8 @@ sealed interface ChatEvent {
 
     data object TurnEnd : ChatEvent
 
-    /** A model request sent [used] tokens of context, out of a window of [limit] (0 when the server doesn't know it). */
-    data class Usage(val used: Int, val limit: Int) : ChatEvent
+    /** A model request ended, and this is what it used. */
+    data class Request(val usage: Usage) : ChatEvent
 
     /** The model's context was compacted, from [before] to [after] tokens. */
     data class Compacted(val before: Int, val after: Int) : ChatEvent
@@ -99,7 +99,7 @@ object ChatFeed {
             "pending_delivered" -> ChatEvent.Delivered(Json.strings(json.optJSONArray("ids")))
             "error" -> ChatEvent.Failed(json.optString("text").ifEmpty { json.optString("detail") }.ifEmpty { "The reply failed." })
             "turn_end" -> ChatEvent.TurnEnd
-            "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Usage(it.optInt("used"), it.optInt("limit")) }
+            "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Request(usage(it)) }
             "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))
             "posted", "goal" -> ChatEvent.Changed
             "cleared" -> ChatEvent.Cleared
@@ -108,6 +108,15 @@ object ChatFeed {
             else -> null
         }
     }
+
+    private fun usage(json: JSONObject) = Usage(
+        used = json.optInt("used"),
+        limit = json.optInt("limit"),
+        completion = json.optInt("completion"),
+        speed = json.optDouble("tokens_per_second", 0.0),
+        model = json.optString("model"),
+        promptMs = json.optDouble("prompt_ms", 0.0),
+    )
 
     /** A tool event as the transcript keeps the call: "name: what it was asked", then the result (and what it points at) once it ended. */
     private fun toolLine(tool: JSONObject, turn: Int) = Line(
