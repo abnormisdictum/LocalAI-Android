@@ -66,6 +66,21 @@ class ConversationTest {
         assertEquals(listOf("Hello"), conversation.lines.map { it.text })
     }
 
+    @Test fun theContextFiguresFollowTheChat() = runBlocking {
+        chat("live", transcript = "Hi", events = listOf("""{"kind":"usage","usage":{"used":5000,"limit":10000,"completion":80,"tokens_per_second":40,"model":"m"}}"""))
+        val conversation = conversation()
+        onMain { conversation.open(Chat("live", "", "m", window = 8000)) }
+        assertEquals(ContextStats(window = 8000), conversation.stats)
+        withTimeout(5_000) { while (conversation.stats.last == null) delay(50) }
+        assertEquals(50, conversation.stats.percent)
+        // Compacting frees the context, and what the last request used stays as it was.
+        push("live", """{"kind":"compacted","before":5000,"after":1000}""")
+        withTimeout(5_000) { while (conversation.stats.used != 1000) delay(50) }
+        assertEquals(5000, conversation.stats.last?.used)
+        onMain { conversation.newChat() }
+        assertEquals(ContextStats(), conversation.stats)
+    }
+
     @Test fun theLastOpenChatIsRememberedAndOpenedAgain() = runBlocking {
         chat("kept", transcript = "Still here")
         onMain { conversation().open(Chat("kept", "", "m")) }

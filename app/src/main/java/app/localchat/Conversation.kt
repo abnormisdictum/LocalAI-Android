@@ -51,11 +51,11 @@ class Conversation(
     /** The message the next one replies to, once the person picked one; it belongs to this chat only. */
     var replying by mutableStateOf<Reply?>(null)
 
-    /** Tokens the model's context held at its last request; null until the server says (after the next request). */
-    var used by mutableStateOf<Int?>(null); private set
+    /** How full the model's context is, and what the requests seen since the chat was opened used. */
+    var stats by mutableStateOf(ContextStats()); private set
 
-    /** The context window the chat runs with, in tokens; 0 while unknown. */
-    var window by mutableStateOf(0); private set
+    /** Times the reply being written. */
+    var pace = Pace(); private set
 
     /** What the open chat waits on the person for (proposals, commands, sub-agents' questions), answered ones included. */
     var asks by mutableStateOf(emptyList<Ask>()); private set
@@ -184,7 +184,7 @@ class Conversation(
         compacting = true
         attempt({ compacting = false }) {
             val (before, after) = Chats.compact(session.config, chat.id)
-            used = after
+            stats = stats.copy(used = after)
             compacting = false
             feedback.notice = "The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.".format(before, after)
         }
@@ -192,7 +192,7 @@ class Conversation(
 
     /** Clears what the model remembers of the open chat; the transcript is read again after it. */
     fun clear() = current?.let { chat ->
-        attempt { Chats.clear(session.config, chat.id); used = null; catchUp(chat) }
+        attempt { Chats.clear(session.config, chat.id); stats = stats.copy(used = 0); catchUp(chat) }
     }
 
     /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
@@ -233,9 +233,9 @@ class Conversation(
         agent = null
         project = null
         replying = null
-        used = null
+        stats = ContextStats(window = chat?.window ?: 0)
+        pace = Pace()
         asks = emptyList()
-        window = chat?.window ?: 0
         compacting = false
         lines = emptyList()
         turn = chat?.running == true
@@ -302,9 +302,12 @@ class Conversation(
                             pending?.let { post -> pending = null; safely({ sending = false }) { post() } }
                             if (!event.caughtUp) catchUp(chat)
                         }
-                        is ChatEvent.Dropped -> if (event.times >= DROPS_SHOWN && busy && shown == null) {
-                            feedback.fail(event.cause)
-                            shown = feedback.error
+                        is ChatEvent.Dropped -> {
+                            pace.interrupted()
+                            if (event.times >= DROPS_SHOWN && busy && shown == null) {
+                                feedback.fail(event.cause)
+                                shown = feedback.error
+                            }
                         }
                         else -> apply(chat, event)
                     }
@@ -324,6 +327,7 @@ class Conversation(
                 turn = true
                 sending = false
                 fresh = true
+                pace.turnStarted()
             }
             is ChatEvent.Text -> add(Line("assistant", event.text, turn = event.turn))
             is ChatEvent.Reasoning -> add(Line("reasoning", event.text, turn = event.turn))
@@ -333,6 +337,7 @@ class Conversation(
             } else {
                 lines = lines + event.line
                 fresh = false
+                pace.requestEnded()
             }
             is ChatEvent.Failed -> feedback.fail(event.text)
             ChatEvent.TurnEnd -> {
@@ -342,14 +347,14 @@ class Conversation(
             }
             ChatEvent.Changed -> catchUp(chat)
             ChatEvent.Cleared -> {
-                used = null
+                stats = stats.copy(used = 0)
                 catchUp(chat)
             }
-            is ChatEvent.Usage -> {
-                used = event.used
-                if (event.limit > 0) window = event.limit
+            is ChatEvent.Request -> {
+                stats += event.usage
+                pace.requestEnded()
             }
-            is ChatEvent.Compacted -> used = event.after
+            is ChatEvent.Compacted -> stats = stats.copy(used = event.after)
             ChatEvent.Waiting -> safely { readAsks(chat) }
             else -> Unit
         }
@@ -359,6 +364,7 @@ class Conversation(
     private fun add(words: Line) {
         lines = if (fresh) lines + words else lines.extend(words.role, words.text, words.turn)
         fresh = false
+        pace.piece()
     }
 
     /**
@@ -370,7 +376,7 @@ class Conversation(
         val now = Chats.get(session.config, chat.id)
         lines = transcript + local(chat.id)
         turn = now.running
-        if (now.window > 0) window = now.window
+        if (now.window > 0) stats = stats.copy(window = now.window)
         readAsks(chat)
     }
 

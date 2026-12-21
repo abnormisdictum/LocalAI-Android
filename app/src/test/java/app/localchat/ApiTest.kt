@@ -172,8 +172,12 @@ class ApiTest {
         assertEquals(ChatEvent.Delivered(listOf("p1")), ChatFeed.parse("""{"kind":"pending_delivered","ids":["p1"]}"""))
         assertEquals(ChatEvent.Connected(caughtUp = false), ChatFeed.parse("""{"kind":"resync"}"""))
         assertEquals(ChatEvent.Failed("model_missing"), ChatFeed.parse("""{"kind":"error","detail":"model_missing"}"""))
-        assertEquals(ChatEvent.Usage(used = 5200, limit = 32768), ChatFeed.parse("""{"kind":"usage","usage":{"used":5200,"limit":32768,"completion":80}}"""))
+        assertEquals(ChatEvent.Request(Usage(used = 5200, limit = 32768, completion = 80)), ChatFeed.parse("""{"kind":"usage","usage":{"used":5200,"limit":32768,"completion":80}}"""))
         assertEquals(null, ChatFeed.parse("""{"kind":"usage"}"""))
+        assertEquals(
+            ChatEvent.Request(Usage(used = 5200, completion = 80, speed = 41.5, model = "m", promptMs = 620.5)),
+            ChatFeed.parse("""{"kind":"usage","usage":{"used":5200,"completion":80,"tokens_per_second":41.5,"model":"m","prompt_ms":620.5}}"""),
+        )
         assertEquals(ChatEvent.Compacted(before = 12400, after = 2100), ChatFeed.parse("""{"kind":"compacted","before":12400,"after":2100}"""))
         assertEquals(ChatEvent.Cleared, ChatFeed.parse("""{"kind":"cleared"}"""))
         assertEquals(ChatEvent.TurnStart(3), ChatFeed.parse("""{"kind":"turn_start","turn":3}"""))
