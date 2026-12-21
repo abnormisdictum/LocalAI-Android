@@ -43,6 +43,12 @@ class Session(private val settings: Settings) {
         settings.saveDevMode(on)
     }
 
+    /** The chat that was open when the app was last used, on this server; null when it was a new chat. */
+    val lastChat get() = settings.loadLastChat()
+
+    /** Remembers the open chat ([id] null: a new chat), so the next start opens it again. */
+    fun rememberChat(id: String?) = settings.saveLastChat(id)
+
     private fun save(next: ServerConfig) {
         config = next
         settings.save(next)
