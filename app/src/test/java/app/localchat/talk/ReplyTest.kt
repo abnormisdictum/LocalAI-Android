@@ -25,9 +25,9 @@ class ReplyTest {
 
     private fun said(parts: List<ReplyPart>) = parts.joinToString("") { if (it is ReplyPart.Words) it.text else "|" }
 
-    private fun run(events: Flow<ChatEvent>, send: (suspend () -> Sent)? = { Sent(started = true) }, working: () -> Boolean = { false }) = runBlocking {
+    private fun run(events: Flow<ChatEvent>, send: (suspend () -> Sent)? = { Sent(started = true) }, working: () -> Boolean = { false }, transcript: String = "") = runBlocking {
         withTimeout(10_000) {
-            Reply.parts(events, send, transcript = { "" }, working = { working() }, followMs = 200, checkMs = 100, workMs = 2_000).toList()
+            Reply.parts(events, send, transcript = { transcript }, working = { working() }, followMs = 200, checkMs = 100, workMs = 2_000).toList()
         }
     }
 
@@ -57,5 +57,10 @@ class ReplyTest {
     @Test fun wordsBeforeTheReplyStartsAreNotItsOwn() {
         val parts = run(events(0L to ChatEvent.Text("Old"), 0L to ChatEvent.TurnEnd, 0L to ChatEvent.TurnStart(2), 0L to ChatEvent.Text("New"), 0L to ChatEvent.TurnEnd))
         assertEquals("New|", said(parts))
+    }
+
+    @Test fun wordsMissedWhileTheStreamDroppedComeFromTheTranscript() {
+        val parts = run(events(0L to ChatEvent.TurnStart(1), 0L to ChatEvent.Text("Hel"), 0L to ChatEvent.Connected(caughtUp = false), 0L to ChatEvent.TurnEnd), transcript = "Hello there")
+        assertEquals("Hello there|", said(parts))
     }
 }
