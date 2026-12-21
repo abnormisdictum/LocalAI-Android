@@ -119,9 +119,6 @@ object Chats {
 
     suspend fun stop(config: ServerConfig, id: String) = Api.post(config, path(id, "/stop"))
 
-    /** Sends [text] and gives the words of the reply to it as they are written, ending with its turn (see [answerTo]). */
-    fun answer(config: ServerConfig, id: String, text: String) = answerTo(config, id, text)
-
     suspend fun rename(config: ServerConfig, id: String, title: String) = Api.patch(config, path(id), JSONObject().put("title", title).toString())
 
     suspend fun switchModel(config: ServerConfig, id: String, model: String) = Api.patch(config, path(id), JSONObject().put("model", model).toString())

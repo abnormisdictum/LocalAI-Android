@@ -1,5 +1,7 @@
 package app.localchat
 
+import app.localchat.talk.Reply
+import app.localchat.talk.ReplyPart
 import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -177,11 +179,11 @@ class ApiTest {
     }
 
     @Test fun aReplyIsItsOwnTurnAndEndsWithItWhileTheStreamStaysOpen() = runBlocking {
-        assertEquals(listOf("Hi"), withTimeout(5_000) { Chats.answer(config, "c2", "hi").toList() })
+        assertEquals(listOf(ReplyPart.Words("Hi"), ReplyPart.PieceEnd), withTimeout(5_000) { Reply.to(config, "c2", "hi").toList() })
     }
 
     @Test fun aMessageToABusyChatIsAnsweredOnceItReachesTheRunningTurn() = runBlocking {
-        assertEquals(listOf("New"), withTimeout(5_000) { Chats.answer(config, "c3", "hi").toList() })
+        assertEquals(listOf(ReplyPart.Words("New"), ReplyPart.PieceEnd), withTimeout(5_000) { Reply.to(config, "c3", "hi").toList() })
     }
 
     @Test fun sendsFilesWithTheWordsAsAForm() = runBlocking {

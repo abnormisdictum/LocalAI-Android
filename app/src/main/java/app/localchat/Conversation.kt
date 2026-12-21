@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
 /** How many drops in a row, while a reply is being written, before the person is told the connection is down. */
 private const val DROPS_SHOWN = 3
 
+/** Replies meaning the server has no such chat for this user any more. */
+private val GONE = setOf(403, 404)
+
 private const val FORKED = "This is a copy of the chat up to that message. The original is unchanged."
 private const val BRANCHED = "This new chat goes on from the message you replied to, leaving out what came after. The original is unchanged."
 
@@ -81,6 +84,26 @@ class Conversation(
         show(null)
         this.agent = agent
         this.project = project.takeUnless { agent?.fenced == true }
+    }
+
+    /**
+     * Opens chat [id] again, as the app starts on the chat last open. It runs in the open chat's work,
+     * so whatever the person opens meanwhile cancels it. A chat the server no longer has (deleted, or
+     * not this user's) is forgotten and the new chat stays; when the server can't be reached, it is
+     * kept for the next start and the error shows the usual way, from reading the chat list.
+     */
+    fun reopen(id: String) {
+        work.launch {
+            val chat = try {
+                Chats.get(session.config, id)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                if (failure is ServerError && failure.code in GONE) session.rememberChat(null)
+                return@launch
+            }
+            open(chat) // cancels this work, which ends with nothing left to run
+        }
     }
 
     /** Shows [chat] and follows its live events; its transcript is read once the stream is connected. */
@@ -190,7 +213,7 @@ class Conversation(
         work.cancel()
         work = child()
         following = false
-        opened = chat
+        place(chat)
         agent = null
         project = null
         replying = null
@@ -213,11 +236,17 @@ class Conversation(
         }
     }
 
+    /** Makes [chat] the open one, and remembers it for the next start. */
+    private fun place(chat: Chat?) {
+        opened = chat
+        session.rememberChat(chat?.id)
+    }
+
     private fun child() = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
 
     /** Creates the new chat on the server; it is the open chat from then on. */
     private suspend fun created(): Chat = Chats.create(session.config, agent?.id, projectId = project?.id).also {
-        opened = it
+        place(it)
         list.load()
     }
 

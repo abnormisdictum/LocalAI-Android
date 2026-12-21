@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Add
@@ -26,6 +25,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NoteAlt
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -59,7 +59,7 @@ import app.localchat.Knowledge
 import app.localchat.Models
 import app.localchat.ServerConfig
 
-/** The saved agents: list them, start one blank or from a template, edit one, or chat with one. */
+/** The saved agents: list them, start one blank or from a template, chat with one (tap it) or edit it (its settings button). */
 @Composable
 fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
     val remote = rememberRemote { Agents.list(config) }
@@ -75,8 +75,8 @@ fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Ag
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "Agents are assistants with their own instructions, tools and knowledge. Make one with New agent.")
         LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { agent ->
-                Item(agent.name, Icons.Outlined.SmartToy, agent.description.ifBlank { agent.model }, onClick = { editing = agent }, trailing = {
-                    FilledTonalIconButton(onClick = { onChat(agent) }) { Icon(Icons.AutoMirrored.Outlined.Chat, "Chat with ${agent.name}") }
+                Item(agent.name, Icons.Outlined.SmartToy, agent.description.ifBlank { agent.model }, onClick = { onChat(agent) }, trailing = {
+                    FilledTonalIconButton(onClick = { editing = agent }) { Icon(Icons.Outlined.Settings, "Settings for ${agent.name}") }
                 })
             }
         }

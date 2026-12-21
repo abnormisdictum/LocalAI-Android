@@ -25,6 +25,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,7 +36,8 @@ const val WAIT_MS = 8_000L
 /**
  * One spoken conversation with the Talk assistant, on Talk's own server and settings only: listen
  * until a pause, turn the speech into text, send it to a talk thread, show the reply as it is written,
- * read it aloud in one go once it is complete, and (when set) listen again. The person stops a reply
+ * read each piece aloud once it is done (what comes before a tool call while the tool runs), and (when
+ * set) listen again. The person stops a reply
  * by talking over it or tapping, as they chose. Whoever they talked with last answers. A talk opened
  * on a thread ([threadId]) carries on there; otherwise it carries on in the last thread with whoever
  * answers while that is recent, or starts a new one. Nothing of the conversation is kept on the phone.
@@ -75,6 +77,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     private var job: Job? = null
     private var speaking: Job? = null
+
+    /** The person asked for quiet, or the voice failed: the rest of this reply is only shown. */
+    @Volatile private var hushed = false
     private val taps = Channel<Unit>(Channel.CONFLATED)
 
     /**
@@ -102,8 +107,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         phase = Phase.DONE
     }
 
-    /** Stops reading this reply aloud; the text keeps coming. */
+    /** Stops reading this reply aloud, the rest of it too; the text keeps coming. */
     fun quiet() {
+        hushed = true
         speaking?.cancel()
     }
 
@@ -199,23 +205,32 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     }
 
     /**
-     * Sends [text], shows the reply as it is written, and then reads all of it aloud in one go. The
-     * reply stops when [overTalk] hears the person, or on a tap.
+     * Sends [text] and shows the reply as it is written, reading each piece of it aloud once the
+     * piece is done (see [ReplyPart]): what the model says before a tool call is heard while the tool
+     * runs. The reply stops when [overTalk] hears the person, or on a tap.
      */
     private suspend fun answer(text: String, mic: ReceiveChannel<FloatArray>, engines: Engines.Loaded, overTalk: OverTalk?): Ending {
         reply = ""
         problem = null
         note = null
+        hushed = false
         val (chat, isNew) = threadFor(target)
         phase = Phase.ANSWERING
         val speaker = speaker(engines)
         while (taps.tryReceive().isSuccess) continue // a tap before this reply doesn't stop it
         val ending = untilEnded(chat) {
             val stopped = CompletableDeferred<Ending>()
+            val pieces = Channel<String>(Channel.UNLIMITED)
             val jobs = listOfNotNull(
                 launch {
-                    write(chat, text)
-                    speaker?.let { readAloud(it) }
+                    try {
+                        write(chat, text, pieces)
+                    } finally {
+                        pieces.close()
+                    }
+                },
+                launch {
+                    for (piece in pieces) speaker?.let { readAloud(it, piece) }
                     stopped.complete(if (Spoken.ends(reply)) Ending.GOODBYE else Ending.FULL)
                 },
                 overTalk?.takeIf { speaker != null }?.let { launch { while (!it.heard(mic.receive())) continue; stopped.complete(Ending.VOICE) } },
@@ -250,24 +265,39 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         null
     }
 
-    /** Shows the reply to [text] in [chat] as it is written, without its thinking. */
-    private suspend fun write(chat: Chat, text: String) {
-        var written = ""
-        Chats.answer(connection, chat.id, text).collect { words ->
-            written += words
-            reply = Thinking.split(written, settings.thinkTags).filterNot { it.thinking }.joinToString("\n\n") { it.text }
+    /**
+     * Shows the reply to [text] in [chat] as it is written, without its thinking, and hands each
+     * finished piece to [pieces]. Pieces show as paragraphs of their own, so their words never run together.
+     */
+    private suspend fun write(chat: Chat, text: String, pieces: SendChannel<String>) {
+        val done = mutableListOf<String>()
+        var writing = ""
+        fun shown(piece: String) = Thinking.split(piece, settings.thinkTags).filterNot { it.thinking }.joinToString("\n\n") { it.text.trim() }.trim()
+        Reply.to(connection, chat.id, text).collect { part ->
+            when (part) {
+                is ReplyPart.Words -> writing += part.text
+                ReplyPart.PieceEnd -> {
+                    shown(writing).takeIf(String::isNotEmpty)?.let { done += it; pieces.send(it) }
+                    writing = ""
+                }
+            }
+            reply = (done + shown(writing)).filter(String::isNotEmpty).joinToString("\n\n")
         }
+        // A reply cut off before its end (the stream gave up) is still heard as far as it got.
+        shown(writing).takeIf(String::isNotEmpty)?.let { pieces.send(it) }
     }
 
-    /** Reads the whole reply aloud as one piece, until it ends or [quiet] stops it. If the voice fails, the reply stays as text and says why. */
-    private suspend fun readAloud(voice: Voice) = coroutineScope {
-        val words = Spoken.text(reply).ifEmpty { return@coroutineScope }
+    /** Reads one [piece] of the reply aloud, until it ends or [quiet] stops it; after [quiet] or a voice failure the rest stays text. */
+    private suspend fun readAloud(voice: Voice, piece: String) = coroutineScope {
+        val words = Spoken.text(piece).ifEmpty { return@coroutineScope }
+        if (hushed) return@coroutineScope
         speaking = launch {
             try {
                 play(voice.speech(words))
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
+                hushed = true
                 problem = "The reply couldn't be read aloud: " + Errors.describe(failure, settings.advanced)
             }
         }
