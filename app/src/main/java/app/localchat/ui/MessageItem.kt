@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Refresh
@@ -67,11 +68,33 @@ class MessageActions(
     val showQuoted: (() -> Unit)? = null,
 )
 
-/** Draws one of your messages, or one whole reply; [live] while that reply is still being written. */
+/** Draws one of your messages, one answer with its steps, or a line LocalAI added; [live] while that answer is still being written. */
 @Composable
 fun MessageItem(turn: Turn, config: ServerConfig, actions: MessageActions?, live: Boolean) = when (turn) {
     is Turn.Asked -> UserBubble(turn.line, config, actions)
     is Turn.Answered -> Reply(turn, actions, live)
+    is Turn.Marked -> Marked(Replies.mark(turn.line))
+    is Turn.Posted -> Posted(turn.line)
+}
+
+/** A change LocalAI marks in the chat, as a quiet line between two rules. */
+@Composable
+private fun Marked(text: String) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** A message an add-on posted: marked with the add-on, and shown as plain text (never its markup). */
+@Composable
+private fun Posted(line: Line) = Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Outlined.Extension, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("From " + (line.post?.from?.ifBlank { null } ?: "an add-on"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        SelectionContainer { Text(line.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer) }
+    }
 }
 
 /** User turns sit in a bubble on the right, under the files they carried, with what they reply to at the top; tap or hold it for reply, copy, edit and fork. */
@@ -104,7 +127,7 @@ private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions
     }
 }
 
-/** A reply: its steps folded under one Thinking card, then the answer as selectable Markdown, why it ended early, and its actions. */
+/** An answer: its steps folded under one Thinking card, then the answer as selectable Markdown, why it ended early, and its actions. */
 @Composable
 private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (live || reply.steps.isNotEmpty()) Steps(reply.steps, live)

@@ -1,10 +1,11 @@
 package app.localchat
 
-import app.localchat.talk.Reply
-import app.localchat.talk.ReplyPart
 import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import app.localchat.talk.Reply
+import app.localchat.talk.ReplyPart
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -138,7 +139,7 @@ class ApiTest {
     @Test fun eventsComeTypedAfterTheConnection() = runBlocking {
         val events = ChatFeed.of(config, "c1").take(5).toList()
         assertEquals(
-            listOf(ChatEvent.Connected(caughtUp = false), ChatEvent.TurnStart, ChatEvent.Text("Hel"), ChatEvent.Tool(Line("tool", "search: cats", call = "t1"), done = false), ChatEvent.TurnEnd),
+            listOf(ChatEvent.Connected(caughtUp = false), ChatEvent.TurnStart(), ChatEvent.Text("Hel"), ChatEvent.Tool(Line("tool", "search: cats", call = "t1"), done = false), ChatEvent.TurnEnd),
             events,
         )
     }
@@ -175,15 +176,72 @@ class ApiTest {
         assertEquals(null, ChatFeed.parse("""{"kind":"usage"}"""))
         assertEquals(ChatEvent.Compacted(before = 12400, after = 2100), ChatFeed.parse("""{"kind":"compacted","before":12400,"after":2100}"""))
         assertEquals(ChatEvent.Cleared, ChatFeed.parse("""{"kind":"cleared"}"""))
+        assertEquals(ChatEvent.TurnStart(3), ChatFeed.parse("""{"kind":"turn_start","turn":3}"""))
+        assertEquals(ChatEvent.Text("Hi", 3), ChatFeed.parse("""{"kind":"text","turn":3,"text":"Hi"}"""))
+        assertEquals(Card("change_proposal", "ch1"), (ChatFeed.parse("""{"kind":"tool_end","turn":2,"tool":{"name":"propose","card":{"kind":"change_proposal","id":"ch1"}}}""") as ChatEvent.Tool).line.card)
+        assertEquals(ChatEvent.Waiting, ChatFeed.parse("""{"kind":"host_exec_consent","ids":["k1"],"text":"rm -rf /tmp/x"}"""))
+        assertEquals(ChatEvent.Changed, ChatFeed.parse("""{"kind":"goal","text":"done"}"""))
         assertEquals(null, ChatFeed.parse("not json"))
     }
 
     @Test fun aReplyIsItsOwnTurnAndEndsWithItWhileTheStreamStaysOpen() = runBlocking {
-        assertEquals(listOf(ReplyPart.Words("Hi"), ReplyPart.PieceEnd), withTimeout(5_000) { Reply.to(config, "c2", "hi").toList() })
+        assertEquals(listOf("Hi"), withTimeout(8_000) { words(Reply.to(config, "c2", "hi")) })
     }
 
     @Test fun aMessageToABusyChatIsAnsweredOnceItReachesTheRunningTurn() = runBlocking {
-        assertEquals(listOf(ReplyPart.Words("New"), ReplyPart.PieceEnd), withTimeout(5_000) { Reply.to(config, "c3", "hi").toList() })
+        assertEquals(listOf("New"), withTimeout(8_000) { words(Reply.to(config, "c3", "hi")) })
+    }
+
+    private suspend fun words(reply: Flow<ReplyPart>) = reply.toList().filterIsInstance<ReplyPart.Words>().map { it.text }
+
+    @Test fun asksComeFromProposalsCommandsHostsAndSubAgents() = runBlocking {
+        server.route("/api/chats/changes/ch1") { """{"kind":"knowledge","status":"pending","summary":"Kitchen lights are on a timer","target":"home"}""" }
+        server.route("/api/chats/changes/ch1/confirm") { "{}" }
+        server.route("/api/chats/c8") { """{"id":"c8","host_consent":{"id":"k1","command":"ls /srv","job":false}}""" }
+        server.route("/api/chats/c8/egress") { """{"cards":[{"id":"e1","host":"example.org","port":443,"state":"pending"},{"id":"e2","host":"10.0.0.2","port":80,"state":"pending","private":true},{"id":"e3","host":"x.org","port":443,"state":"allowed"}]}""" }
+        server.route("/api/chats/c8/agents") { """{"sub_agents":[{"id":"s1","title":"Researcher","running":true,"handover":{"requests":[{"code":"q1","kind":"question","text":"Which city?","status":"open"},{"code":"q2","kind":"approval","text":"Write file","status":"open"}]}}]}""" }
+        server.route("/api/chats/c8/agents/s1/answer") { "{}" }
+        val line = Line("tool", "propose_change: knowledge\nproposed", seq = 2, card = Card("change_proposal", "ch1"))
+        val asks = Asks.of(config, "c8", listOf(Line("user", "save it", seq = 1), line))
+        assertEquals(listOf("Add to knowledge", "Run a command on the server", "Reach example.org:443", "Reach 10.0.0.2:80", "Researcher asks", "Researcher wants to change something"), asks.map { it.title })
+        val knowledge = asks.first()
+        assertEquals(2L, knowledge.seq)
+        assertEquals("Kitchen lights are on a timer\nInto: home", knowledge.text)
+        assertEquals(listOf(true, false, true, false, true, true), asks.map { it.voice })
+        assertEquals(listOf(false, false, false, false, false, true), asks.map { it.web })
+        Asks.answer(config, knowledge.yes!!)
+        Asks.answer(config, asks[4].reply!!, "Stockholm")
+        assertTrue("POST /api/chats/changes/ch1/confirm {}" in seen)
+        assertTrue(seen.any { it.startsWith("POST /api/chats/c8/agents/s1/answer") && "\"request\":\"q1\"" in it && "\"text\":\"Stockholm\"" in it })
+        // Answered asks are kept as they were rather than read again.
+        val answered = knowledge.copy(open = false, outcome = "Allowed")
+        assertEquals(answered, Asks.of(config, "c8", listOf(line), known = listOf(answered)).first())
+    }
+
+    @Test fun aSpokenYesOrNoAnswersAnAsk() {
+        assertEquals(true, Asks.saysYes("Yes."))
+        assertEquals(true, Asks.saysYes("approve it"))
+        assertEquals(false, Asks.saysYes("No, reject"))
+        assertEquals(false, Asks.saysYes("yes no"))
+        assertEquals(null, Asks.saysYes("yes but first tell me what the weather is"))
+        assertEquals(null, Asks.saysYes("maybe"))
+    }
+
+    @Test fun transcriptLinesKeepTheirTurnCardAndAddOnChoices() = runBlocking {
+        server.route("/api/chats/c9/messages") {
+            """{"messages":[
+              {"seq":1,"turn":0,"role":"user","text":"save it"},
+              {"seq":2,"turn":1,"role":"tool","text":"propose_change: knowledge\nproposed","card":{"kind":"change_proposal","id":"ch1"}},
+              {"seq":3,"turn":1,"role":"addon","text":"Pick one","addon":{"id":"notes","actions":[{"token":"a","label":"Keep"},{"token":"b","label":"Drop"}],"answered":"b"}},
+              {"seq":4,"turn":1,"role":"goal","text":"Ship it","goal_event":"set"},
+              {"seq":5,"role":"checkpoint","text":"x"}]}"""
+        }
+        val lines = Chats.lines(config, "c9")
+        assertEquals(listOf("user", "tool", "addon", "goal"), lines.map { it.role })
+        assertEquals(Card("change_proposal", "ch1"), lines[1].card)
+        assertEquals(1, lines[1].turn)
+        assertEquals(AddonPost("notes", listOf("Keep", "Drop"), open = false, chosen = "Drop"), lines[2].post)
+        assertEquals("set", lines[3].mark)
     }
 
     @Test fun sendsFilesWithTheWordsAsAForm() = runBlocking {

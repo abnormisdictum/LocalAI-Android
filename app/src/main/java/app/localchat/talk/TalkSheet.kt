@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Branding
+import app.localchat.Asks
+import app.localchat.ui.AskCard
 import app.localchat.ui.BrandLogo
 import app.localchat.ui.Hint
 import app.localchat.talk.Talk.Phase
@@ -166,6 +168,9 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
     )
+    talk.asks.forEach { ask ->
+        AskCard(ask, Asks.webPage(talk.connection, talk.thread?.id.orEmpty()), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
+    }
     if (talk.phase == Phase.ANSWERING) Hint(
         when {
             talk.tapToInterrupt && talk.talkOver -> "Tap anywhere or talk to interrupt."
