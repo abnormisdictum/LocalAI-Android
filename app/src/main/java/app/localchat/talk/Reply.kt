@@ -7,6 +7,7 @@ import app.localchat.Chats
 import app.localchat.Json
 import app.localchat.Sent
 import app.localchat.ServerConfig
+import app.localchat.ToolCall
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -15,12 +16,15 @@ import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-/** What a talk hears of a reply as it is written: its words, and where a piece of it ends. */
+/** What a talk hears of a reply as it is written: its words, where a piece of it ends, and what the model does meanwhile. */
 sealed interface ReplyPart {
     data class Words(val text: String) : ReplyPart
 
     /** The model finished a piece: it called a tool (and goes on after it) or ended a turn. The piece can be read aloud now. */
     data object PieceEnd : ReplyPart
+
+    /** What the model does from now on; null when its turn is over. */
+    data class Now(val doing: Doing?) : ReplyPart
 }
 
 /**
@@ -92,40 +96,53 @@ object Reply {
                     if (event == null) {
                         // No turn came soon: wait on only while sub-agents still work, and not for ever.
                         if (ended == null || System.currentTimeMillis() - ended > workMs || !working()) break
+                        emit(ReplyPart.Now(Doing.StillWorking))
                         waitMs = System.currentTimeMillis() - ended + checkMs
                         continue
                     }
                     when (event) {
-                        is ChatEvent.Connected -> when {
-                            sent == null && send == null -> {
-                                sent = Sent(started = false)
-                                mine = true
-                                endedAt = System.currentTimeMillis() - followMs // nothing to wait for unless the thread works
-                            }
-                            sent == null -> sent = send?.invoke() // only now, so no event of its reply is missed
-                            mine && !event.caughtUp -> transcript().takeIf { it.startsWith(said) && it.length > said.length }?.let {
-                                emit(ReplyPart.Words(it.drop(said.length)))
-                                said = it
+                        is ChatEvent.Connected -> {
+                            emit(ReplyPart.Now(if (ended == null) Doing.Thinking else null))
+                            when {
+                                sent == null && send == null -> {
+                                    sent = Sent(started = false)
+                                    mine = true
+                                    endedAt = System.currentTimeMillis() - followMs // nothing to wait for unless the thread works
+                                }
+                                sent == null -> sent = send?.invoke() // only now, so no event of its reply is missed
+                                mine && !event.caughtUp -> transcript().takeIf { it.startsWith(said) && it.length > said.length }?.let {
+                                    emit(ReplyPart.Words(it.drop(said.length)))
+                                    said = it
+                                }
                             }
                         }
                         is ChatEvent.TurnStart -> if (sent != null) {
                             mine = true
                             endedAt = null
+                            emit(ReplyPart.Now(Doing.Thinking))
                         }
                         is ChatEvent.Delivered -> mine = mine || sent?.pendingId?.let { it.isNotEmpty() && it in event.ids } == true
                         is ChatEvent.Text -> if (mine) {
                             said += event.text
                             emit(ReplyPart.Words(event.text))
                         }
-                        is ChatEvent.Tool -> if (mine && !event.done) emit(ReplyPart.PieceEnd)
+                        is ChatEvent.Reasoning -> if (mine) emit(ReplyPart.Now(Doing.Thinking))
+                        is ChatEvent.Tool -> if (mine) {
+                            if (!event.done) emit(ReplyPart.PieceEnd)
+                            emit(ReplyPart.Now(if (event.done) Doing.Thinking else Doing.Using(ToolCall.of(event.line.text).name)))
+                        }
                         is ChatEvent.Failed -> if (mine) failed = event.text
                         ChatEvent.TurnEnd -> if (mine) {
                             emit(ReplyPart.PieceEnd)
+                            emit(ReplyPart.Now(null))
                             mine = false
                             endedAt = System.currentTimeMillis()
                             waitMs = followMs
                         }
-                        is ChatEvent.Dropped -> if (event.times > DROPS) throw event.cause
+                        is ChatEvent.Dropped -> {
+                            if (event.times > DROPS) throw event.cause
+                            emit(ReplyPart.Now(Doing.Reconnecting))
+                        }
                         else -> Unit
                     }
                 }

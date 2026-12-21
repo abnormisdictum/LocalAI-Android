@@ -23,9 +23,15 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
 /** The rate every model here listens at. */
 const val RATE = 16_000
+
+/** The soft, low tick that says a talk is still working: too short and quiet to be taken for a voice. */
+val tick = Pcm(FloatArray(RATE / 8) { at -> (0.12 * sin(2 * PI * 330 * at / RATE) * exp(-30.0 * at / RATE)).toFloat() }, RATE)
 
 /** How the app's speech is played: as an assistant speaking, so the phone routes and ducks it as such. */
 val assistantAudio: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()

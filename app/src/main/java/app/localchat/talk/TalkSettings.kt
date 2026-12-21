@@ -41,6 +41,8 @@ data class TalkSettings(
     val contextSize: Int = 0,
     val onPhone: Boolean = true,
     val readAloud: Boolean = true,
+    /** A soft tick now and then while a reply is waited for. */
+    val thinkingSound: Boolean = true,
     val phoneVoice: Int = 1,
     val serverVoice: String = "",
     /** How fast replies are read: 1 is the voice's own pace. */
@@ -80,7 +82,7 @@ data class TalkSettings(
         .put("model", model).put("agentId", agentId).put("agentName", agentName)
         .putOpt("instructions", instructions).putOpt("temperature", temperature).putOpt("topP", topP)
         .put("reasoningEffort", reasoningEffort).put("contextSize", contextSize)
-        .put("onPhone", onPhone).put("readAloud", readAloud).put("phoneVoice", phoneVoice).put("serverVoice", serverVoice).put("speed", speed.toDouble())
+        .put("onPhone", onPhone).put("readAloud", readAloud).put("thinkingSound", thinkingSound).put("phoneVoice", phoneVoice).put("serverVoice", serverVoice).put("speed", speed.toDouble())
         .put("alwaysListen", alwaysListen).put("wakePhrase", wakePhrase)
         .put("talkOver", talkOver).put("ignoreBackground", ignoreBackground).put("onlyMyVoice", onlyMyVoice).put("tapToInterrupt", tapToInterrupt)
         .put("continueMinutes", continueMinutes)
@@ -120,6 +122,7 @@ data class TalkSettings(
                 contextSize = json.optInt("contextSize").coerceAtLeast(0),
                 onPhone = json.optBoolean("onPhone", d.onPhone),
                 readAloud = json.optBoolean("readAloud", d.readAloud),
+                thinkingSound = json.optBoolean("thinkingSound", d.thinkingSound),
                 phoneVoice = json.optInt("phoneVoice", d.phoneVoice).coerceIn(phoneVoices.indices),
                 serverVoice = json.optString("serverVoice"),
                 speed = json.optDouble("speed", d.speed.toDouble()).toFloat().coerceIn(SPEEDS),
