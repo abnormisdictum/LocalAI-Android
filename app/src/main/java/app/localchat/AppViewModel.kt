@@ -11,8 +11,8 @@ import app.localchat.browser.BrowserLink
 import app.localchat.browser.saveClosed
 
 /**
- * Everything the screens show, in four parts that each do one job: the [session] (server and this
- * phone's choices), the [chatList], the open [conversation] and the [browser] chats. This class only
+ * Everything the screens show, in parts that each do one job: the [session] (server and this
+ * phone's choices), the [chatList], the [projects], the open [conversation] and the [browser] chats. This class only
  * does what spans parts. The phone keeps just the server address, key, model and its own choices;
  * chats live on the server.
  */
@@ -20,6 +20,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val session = Session(Settings(app))
     val feedback = Feedback(viewModelScope) { session.devMode }
     val chatList: ChatList = ChatList(session, viewModelScope) { conversation.current?.id }
+    val projects = ProjectList(session, viewModelScope, feedback)
     val browser: BrowserChats = BrowserChats(
         session, feedback, viewModelScope, BrowserLink(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
@@ -38,9 +39,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** Reads what the user may do, the models and the chats from the server again. */
+    /** Reads what the user may do, the models, the chats and the projects from the server again. */
     fun refresh() {
-        if (session.connected) feedback.report { session.load(); chatList.load() }
+        if (!session.connected) return
+        feedback.report { session.load(); chatList.load() }
+        feedback.report { projects.load() }
     }
 
     /**
@@ -54,6 +57,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val closed = browser.closeAll()
             conversation.newChat()
             chatList.reset()
+            projects.reset()
             if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
         }
         refresh()
@@ -134,9 +138,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         visible = true
     }
 
-    /** The app left the screen: every browser chat is saved, so nothing said in it is lost if Android closes the app. */
+    /**
+     * The app left the screen: every browser chat is saved and every waiting project delete is sent,
+     * so nothing is lost if Android closes the app.
+     */
     fun hidden() {
         visible = false
+        projects.flush()
         browser.open.forEach { chat -> feedback.report { saveBrowser(chat) } }
     }
 

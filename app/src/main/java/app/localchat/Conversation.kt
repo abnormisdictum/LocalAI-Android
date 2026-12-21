@@ -40,6 +40,9 @@ class Conversation(
 
     /** The saved agent a new chat will talk to, if one was picked. */
     var agent by mutableStateOf<Agent?>(null); private set
+
+    /** The project a new chat starts in, if one was picked (an agent with folders of its own takes none). */
+    var project by mutableStateOf<Project?>(null)
     var lines by mutableStateOf(emptyList<Line>()); private set
 
     /** The message the next one replies to, once the person picked one; it belongs to this chat only. */
@@ -73,10 +76,11 @@ class Conversation(
     private var following = false
     private var work = child()
 
-    /** Starts a fresh chat; with an agent, the first message goes to that saved agent. */
-    fun newChat(agent: Agent? = null) {
+    /** Starts a fresh chat; with an agent, the first message goes to that saved agent; with a project, it starts there. */
+    fun newChat(agent: Agent? = null, project: Project? = null) {
         show(null)
         this.agent = agent
+        this.project = project.takeUnless { agent?.fenced == true }
     }
 
     /** Shows [chat] and follows its live events; its transcript is read once the stream is connected. */
@@ -175,6 +179,12 @@ class Conversation(
 
     fun saveSettings(settings: ChatSettings) = current?.let { chat -> attempt { Chats.saveSettings(session.config, chat.id, settings) } }
 
+    /** Puts the open chat in [projectId] ("" takes it out of its project); the server allows it only while no reply runs. */
+    fun moveTo(projectId: String) = current?.let { chat -> attempt { Projects.move(session.config, chat.id, projectId); list.load() } }
+
+    /** Sets the other projects the open chat reads from. */
+    fun pull(projectIds: List<String>) = current?.let { chat -> attempt { Projects.pull(session.config, chat.id, projectIds); list.load() } }
+
     /** Leaves whatever was open and shows [chat] (null: a new chat), with nothing of the last one carried over. */
     private fun show(chat: Chat?) {
         work.cancel()
@@ -182,6 +192,7 @@ class Conversation(
         following = false
         opened = chat
         agent = null
+        project = null
         replying = null
         used = null
         window = chat?.window ?: 0
@@ -205,7 +216,7 @@ class Conversation(
     private fun child() = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
 
     /** Creates the new chat on the server; it is the open chat from then on. */
-    private suspend fun created(): Chat = Chats.create(session.config, agent?.id).also {
+    private suspend fun created(): Chat = Chats.create(session.config, agent?.id, projectId = project?.id).also {
         opened = it
         list.load()
     }

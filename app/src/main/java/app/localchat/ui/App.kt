@@ -47,6 +47,7 @@ object Screens {
     const val CONNECTORS = "connectors"
     const val API_KEYS = "api_keys"
     const val LICENSES = "licenses"
+    const val PROJECTS = "projects"
     val dock = listOf(
         Destination(CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
         Destination(AGENTS, "Agents", Icons.Outlined.SmartToy),
@@ -80,6 +81,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
 private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, dock: @Composable () -> Unit) {
     val connected = vm.session.connected
     when (screen) {
+        Screens.PROJECTS -> ProjectsScreen(vm, go)
         Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
         Screens.KNOWLEDGE -> KnowledgeScreen(vm.session.config, dock)
         Screens.MODELS -> ModelsScreen(vm.session.config, dock)

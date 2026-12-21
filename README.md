@@ -14,6 +14,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - 🎙️ **Talk assistant**: speak and hear the answer as your phone's assistant, with the wake phrase, speech recognition and voice running on the phone, kept apart from your chats with its own settings, connection and threads
 - 📎 **Photos, files and voice notes** in any message
 - 🤖 **Agents** you can create, tune and talk to
+- 📁 **Projects** that give chats and agents shared files, memory and tool choices
 - 📚 **Knowledge** collections the assistant can search, from documents and web pages
 - 🧠 **Models**: load, pin, switch off, install and remove (administrators)
 - 🌐 **In-chat browser**: the assistant opens pages, clicks, types and scrolls, while you watch
@@ -70,6 +71,12 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **Ad blocking built in:** uBlock Origin and Decentraleyes come with the app.
 - **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone and nothing is shared between chats. Up to three chats can use the browser at the same time.
 - **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list, and the browser is fully unloaded once no chat uses it.
+
+### Projects
+- Open **Projects** at the top of the side panel: filter by active, archived or broken, make a new one, or open one.
+- A project page shows an overview, its chats, its memory (the index every chat reads and topic files), its tool defaults (always-on tools and an optional limit) and its agents.
+- Start a chat in a project from its page or from the chip on a new chat. Move a chat, or let it read from up to eight other projects, in its chat settings.
+- Archive, restore or delete a project. A delete waits 8 seconds so you can undo it. The Talk assistant's Voice project is listed too; Talk keeps working if you rename, archive or delete it.
 
 ### Agents
 - Browse your agents, start a new one from scratch or from one of the server's templates, and chat with any of them.

@@ -122,9 +122,12 @@ private val saveChoices = listOf(
     "never" to ("Never save" to "Reads notes but saves none."),
 )
 
-/** Every part of one agent, in folding groups, with the server's models, tools, collections and abilities to pick from. */
+/**
+ * Every part of one agent, in folding groups, with the server's models, tools, collections and abilities
+ * to pick from. A new agent given a project (from that project's page) is made in it.
+ */
 @Composable
-private fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
+fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
     var agent by remember { mutableStateOf(original) }
     var deleting by remember { mutableStateOf(false) }
     val access = LocalAccess.current
@@ -147,6 +150,7 @@ private fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Uni
         )
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (agent.projectId.isNotEmpty()) Hint("A project agent: it works only in its project's files and memory. Its project can't change later.")
             Panel("About", Icons.Outlined.Badge, "Name, description and instructions") {
                 Field(agent.name, { agent = agent.copy(name = it) }, "Name", Icons.Outlined.Badge)
                 Field(agent.description, { agent = agent.copy(description = it) }, "Description", Icons.Outlined.Description)

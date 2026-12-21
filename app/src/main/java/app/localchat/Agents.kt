@@ -2,7 +2,11 @@ package app.localchat
 
 import org.json.JSONObject
 
-/** A saved agent: a model with instructions and the tools and knowledge it may use. */
+/**
+ * A saved agent: a model with instructions and the tools and knowledge it may use. [projectId] is the
+ * project it belongs to, set when it is made and fixed after; [fenced] when it works only in folders of
+ * its own, so its chats can't be in a project.
+ */
 data class Agent(
     val id: String = "",
     val name: String = "",
@@ -14,6 +18,8 @@ data class Agent(
     val memory: String = "mine_and_own",
     val memorySave: String = "",
     val builtins: List<String> = emptyList(),
+    val projectId: String = "",
+    val fenced: Boolean = false,
 )
 
 /** A starter agent the server offers. */
@@ -56,6 +62,8 @@ object Agents {
         memory = json.optString("memory"),
         memorySave = json.optString("memory_save"),
         builtins = Json.strings(json.optJSONArray("builtins")),
+        projectId = json.optString("project_id"),
+        fenced = (json.optJSONArray("folders")?.length() ?: 0) > 0 || json.optJSONObject("folder") != null,
     )
 
     private fun body(agent: Agent) = JSONObject()
@@ -68,5 +76,6 @@ object Agents {
         .put("memory", agent.memory.takeIf(String::isNotBlank))
         .put("memory_save", agent.memorySave.takeIf(String::isNotBlank))
         .put("builtins", Json.array(agent.builtins))
+        .put("project_id", agent.projectId.takeIf(String::isNotBlank))
         .toString()
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +25,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -69,13 +72,13 @@ import java.net.URI
 import java.time.LocalDate
 
 /**
- * Side panel for conversations: a new chat, a search, a filter for agent chats, the Talk assistant's
- * threads in a folding list of their own, and past chats grouped by when they last changed. Rows stay
- * quiet: only agent and browser chats carry a small mark.
+ * Side panel for conversations: a new chat, a search, a filter for agent chats, the way to Projects,
+ * the Talk assistant's threads in a folding list of their own, and past chats grouped by when they last
+ * changed. Rows stay quiet: agent and browser chats carry a small mark, and a chat in a project names it.
  * The other places of the app are in the dock, so they are not repeated here.
  */
 @Composable
-fun ChatDrawer(vm: AppViewModel, visible: Boolean, onClose: () -> Unit) =
+fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (String) -> Unit, onClose: () -> Unit) =
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         val context = LocalContext.current
         val search = rememberTextFieldState()
@@ -95,13 +98,16 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onClose: () -> Unit) =
             FilterChip(selected = agentsOnly, onClick = { agentsOnly = true }, label = { Text("Agents") })
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            if (search.text.isEmpty() && !vm.projects.off) item(key = "projects") {
+                ProjectsRow(vm.projects.shown.size) { vm.projects.opened = null; onGo(Screens.PROJECTS); onClose() }
+            }
             if (search.text.isEmpty()) talkThreads(talks) { thread -> context.startActivity(TalkThreadActivity.intent(context, thread.id)); onClose() }
             if (chats.isEmpty()) item { EmptyChats() }
             groups.forEach { (title, chats) ->
                 item(key = "header $title") { GroupHeader(title) }
                 items(chats, key = { it.id }) { chat ->
                     ChatRow(
-                        chat, vm, selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.browser.open,
+                        chat, vm, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.browser.open,
                         working = vm.working(chat), unread = chat.id in vm.chatList.unread,
                         onOpen = { vm.open(chat); onClose() },
                     )
@@ -171,22 +177,25 @@ private fun GroupHeader(title: String) = Text(
 /** One past chat: tap to open it, hold for rename, duplicate and delete. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: Chat, vm: AppViewModel, selected: Boolean, browsing: Boolean, working: Boolean, unread: Boolean, onOpen: () -> Unit) {
+private fun ChatRow(chat: Chat, vm: AppViewModel, project: String, selected: Boolean, browsing: Boolean, working: Boolean, unread: Boolean, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     val title = chat.title.ifBlank { "New chat" }
     Box {
         Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Chat options")
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (chat.agentId.isNotEmpty()) Icon(Icons.Outlined.SmartToy, "Agent chat", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             if (browsing) Icon(Icons.Outlined.Language, "Browser open", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                if (project.isNotEmpty()) ProjectLabel(project)
+            }
             when {
                 working -> Dot(MaterialTheme.colorScheme.onSurfaceVariant, pulsing = true, label = "Working")
                 unread -> Dot(NEW_REPLY, pulsing = false, label = "New reply")
@@ -207,6 +216,26 @@ private fun ChatRow(chat: Chat, vm: AppViewModel, selected: Boolean, browsing: B
         "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
         "delete" -> Confirm("Delete \"$title\"?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
+}
+
+/** The way to the Projects screen, with how many there are. */
+@Composable
+private fun ProjectsRow(count: Int, onOpen: () -> Unit) = Row(
+    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onOpen).padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    Icon(Icons.Outlined.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    Text("Projects", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    if (count > 0) Text("$count", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A small folder mark and a project's name, under a chat's title. */
+@Composable
+fun ProjectLabel(name: String, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Icon(Icons.Outlined.Folder, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** The green of a finished reply not yet seen; it reads well on light and dark panels. */
