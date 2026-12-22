@@ -9,22 +9,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.Agents
-import app.localchat.Ask
-import app.localchat.Asks
-import app.localchat.ServerConfig
 import app.localchat.Chat
 import app.localchat.Chats
 import app.localchat.Errors
 import app.localchat.Models
+import app.localchat.ServerConfig
 import app.localchat.Thinking
 import app.localchat.Titles
+import app.localchat.core.Http
+import app.localchat.inbox.Ask
+import app.localchat.inbox.answer
+import app.localchat.inbox.asks
+import app.localchat.inbox.saysYes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -289,16 +292,16 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     private fun settling(heard: String): (suspend () -> Unit)? {
         if (isLocked(context)) return null
         val ask = asks.firstOrNull { it.open && !it.web && (it.reply != null || it.voice) } ?: return null
-        ask.reply?.let { call -> return { Asks.answer(connection, call, heard); asks = asks - ask } }
-        val call = Asks.saysYes(heard)?.let { if (it) ask.yes else ask.no } ?: return null
-        return { Asks.answer(connection, call); asks = asks - ask }
+        ask.reply?.let { call -> return { Http(connection).answer(call, heard); asks = asks - ask } }
+        val call = saysYes(heard)?.let { if (it) ask.yes else ask.no } ?: return null
+        return { Http(connection).answer(call); asks = asks - ask }
     }
 
     /** Answers [ask] with yes or no, from a tap on the talk sheet. */
-    fun decide(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle(ask) { Asks.answer(connection, call) } }
+    fun decide(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle(ask) { Http(connection).answer(call) } }
 
     /** Answers [ask], a question, with typed [words]. */
-    fun decide(ask: Ask, words: String) = ask.reply?.let { call -> settle(ask) { Asks.answer(connection, call, words) } }
+    fun decide(ask: Ask, words: String) = ask.reply?.let { call -> settle(ask) { Http(connection).answer(call, words) } }
 
     private fun settle(ask: Ask, call: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
         runCatching { check(!isLocked(context)) { UNLOCK }; call() }
@@ -349,7 +352,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     /** Reads out what the thread waits on the person for, and keeps it to answer by voice or tap. On a locked phone it only says that something waits. */
     private suspend fun waiting(chat: Chat, voice: Voice?) {
-        asks = runCatching { Asks.of(connection, chat.id, Chats.lines(connection, chat.id)).filter(Ask::open) }.getOrDefault(emptyList())
+        asks = runCatching { Http(connection).run { asks(chat.id, Chats.lines(connection, chat.id), get(Chats.path(chat.id))) }.filter(Ask::open) }.getOrDefault(emptyList())
         if (asks.isNotEmpty() && isLocked(context)) {
             asks = emptyList()
             note = UNLOCK

@@ -48,10 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
-import app.localchat.Ask
-import app.localchat.Asks
-import app.localchat.Mails
-import app.localchat.News
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.core.webPage
+import app.localchat.inbox.Ask
+import app.localchat.inbox.News
 import app.localchat.period
 import java.time.LocalDate
 
@@ -94,7 +95,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, onBack: () -> Un
             items(asks, key = Ask::id) { ask ->
                 Box(Modifier.padding(vertical = 4.dp)) {
                     AskCard(
-                        ask, if (ask.chat.isEmpty()) Mails.webPage(config, "/app/automations").orEmpty() else Asks.webPage(config, ask.chat),
+                        ask, if (ask.chat.isEmpty()) webPage(config, "/app/automations").orEmpty() else webPage(config, Page(Place.CHAT, ask.chat).web.orEmpty()).orEmpty(),
                         onYes = { inbox.answer(ask, yes = true) }, onNo = { inbox.answer(ask, yes = false) }, onReply = {},
                         onChat = { vm.openChat(ask.chat) }.takeIf { ask.chat.isNotEmpty() },
                     )
@@ -102,7 +103,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, onBack: () -> Un
             }
             val row: (News) -> Unit = { item ->
                 if (!item.read) inbox.read(item)
-                item.chat?.let(vm::openChat) ?: Mails.webPage(config, item.link)?.let(browser::openUri)
+                item.chat?.let(vm::openChat) ?: webPage(config, item.link)?.let(browser::openUri)
             }
             items(news.filter(News::waiting), key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }
             news.filterNot(News::waiting).groupBy { period(it.at, today) }.forEach { (day, items) ->

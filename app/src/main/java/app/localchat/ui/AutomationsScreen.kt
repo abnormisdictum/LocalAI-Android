@@ -53,19 +53,22 @@ import app.localchat.Agent
 import app.localchat.Agents
 import app.localchat.Api
 import app.localchat.AppViewModel
-import app.localchat.Ask
-import app.localchat.Asks
 import app.localchat.Automation
 import app.localchat.AutomationDraft
 import app.localchat.Automations
 import app.localchat.Files
 import app.localchat.Flow
-import app.localchat.Mails
 import app.localchat.Run
 import app.localchat.Saved
 import app.localchat.ServerConfig
 import app.localchat.Start
 import app.localchat.StepRun
+import app.localchat.core.Http
+import app.localchat.core.webPage
+import app.localchat.inbox.Ask
+import app.localchat.inbox.News
+import app.localchat.inbox.answer
+import app.localchat.inbox.proposedAutomations
 import app.localchat.moment
 import app.localchat.optional
 
@@ -86,7 +89,7 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
     val remote = key(runs) {
         rememberRemote {
             val all = Automations.list(config)
-            Automated(all, optional(emptyList()) { Asks.automations(config) }, if (runs) Automations.recent(config, all) else emptyList())
+            Automated(all, optional(emptyList()) { Http(config).proposedAutomations() }, if (runs) Automations.recent(config, all) else emptyList())
         }
     }
     val place = key(runs) { rememberLazyListState() }
@@ -110,7 +113,7 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
             }
             items(data?.proposed.orEmpty(), key = Ask::id) { ask ->
                 Box(Modifier.padding(vertical = 4.dp)) {
-                    val answer = { yes: Boolean -> remote.act { (if (yes) ask.yes else ask.no)?.let { Asks.answer(config, it) } }; Unit }
+                    val answer = { yes: Boolean -> remote.act { (if (yes) ask.yes else ask.no)?.let { Http(config).answer(it) } }; Unit }
                     AskCard(ask, "", onYes = { answer(true) }, onNo = { answer(false) }, onReply = {})
                 }
             }
@@ -222,7 +225,7 @@ fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>?, onBack
 
 /** Where [automation] is changed on LocalAI's own web page. */
 private fun webPage(config: ServerConfig, automation: Automation) =
-    Mails.webPage(config, if (automation.id.isNotEmpty()) Api.path("/app/automations", automation.id) else Api.path("/app/automations/workflows", automation.key))
+    webPage(config, if (automation.id.isNotEmpty()) Api.path("/app/automations", automation.id) else Api.path("/app/automations/workflows", automation.key))
 
 /** What a service needs to start the automation: the address, and the secret, which the server shows only when it is made. */
 @Composable

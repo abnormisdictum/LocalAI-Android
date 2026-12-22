@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.runtime.mutableStateOf
+import app.localchat.core.Http
 
 /**
  * The connection and what it brings: where the server is, what the signed-in user may do there, how
@@ -18,6 +19,9 @@ class Session(private val settings: Settings) {
     /** The server's name, logo and colours; LocalAI's own until the server says otherwise. */
     var branding by mutableStateOf(Branding()); private set
     var models by mutableStateOf(emptyList<String>()); private set
+
+    /** The way to the server. */
+    val http get() = Http(config)
 
     val connected get() = config.baseUrl.isNotBlank()
 

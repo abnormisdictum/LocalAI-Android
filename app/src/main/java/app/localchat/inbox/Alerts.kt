@@ -1,4 +1,4 @@
-package app.localchat
+package app.localchat.inbox
 
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -15,6 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.content.edit
+import app.localchat.Chat
+import app.localchat.Line
+import app.localchat.MainActivity
+import app.localchat.R
 import app.localchat.talk.Spoken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

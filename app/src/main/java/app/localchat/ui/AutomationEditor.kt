@@ -63,7 +63,6 @@ import app.localchat.Automations
 import app.localchat.Files
 import app.localchat.Forecast
 import app.localchat.Grant
-import app.localchat.Mails
 import app.localchat.Models
 import app.localchat.Place
 import app.localchat.Repeat
@@ -72,9 +71,9 @@ import app.localchat.Saved
 import app.localchat.Schedule
 import app.localchat.ServerConfig
 import app.localchat.Start
+import app.localchat.core.webPage
 import app.localchat.moment
 import app.localchat.optional
-import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -85,6 +84,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** What an automation's form offers to pick from, once the server was [read]. */
 private data class AutomationChoices(
@@ -169,7 +169,7 @@ private fun StartChoice(config: ServerConfig, draft: AutomationDraft, onChange: 
         }
     }
     if (draft.start == Start.CALL) Hint("You get a web address and a secret when it is saved. A service that calls the address with the secret starts it, if it can reach your server.")
-    Mails.webPage(config, "/app/automations/new")?.let { page ->
+    webPage(config, "/app/automations/new")?.let { page ->
         TextButton(onClick = { browser.openUri(page) }) { Text("Changes in an add-on, or several steps: use the web page") }
     }
 }

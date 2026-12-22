@@ -1,4 +1,4 @@
-package app.localchat
+package app.localchat.inbox
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -7,6 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.RemoteInput
+import app.localchat.Chats
+import app.localchat.ServerConfig
+import app.localchat.ServerError
+import app.localchat.Settings
+import app.localchat.core.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,11 +38,11 @@ class AlertReceiver : BroadcastReceiver() {
     private suspend fun act(config: ServerConfig, alerts: Alerts, tag: String, intent: Intent) {
         when (intent.action) {
             ANSWER -> {
-                Asks.answer(config, Call(intent.getStringExtra(METHOD)!!, intent.getStringExtra(PATH)!!, intent.getStringExtra(JSON)!!))
+                Http(config).answer(Call(intent.getStringExtra(METHOD)!!, intent.getStringExtra(PATH)!!, intent.getStringExtra(JSON)!!))
                 alerts.cancel(tag)
             }
             READ -> {
-                Mails.read(config, listOf(intent.getLongExtra(ITEM, 0)))
+                Http(config).readNews(intent.getLongExtra(ITEM, 0))
                 alerts.cancel(tag)
             }
             REPLY -> {

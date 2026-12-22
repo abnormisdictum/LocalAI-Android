@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
@@ -32,6 +33,9 @@ import java.net.URLEncoder
 class Http(private val config: ServerConfig) {
 
     suspend fun get(path: String): JSONObject = call("GET", path, read = ::json)
+
+    /** For the few addresses that answer with a bare list of objects. */
+    suspend fun list(path: String): List<JSONObject> = call("GET", path) { JSONArray(it.bufferedReader().readText()).objects() }
 
     suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject = call("POST", path, Body.Json(body), read = ::json)
 

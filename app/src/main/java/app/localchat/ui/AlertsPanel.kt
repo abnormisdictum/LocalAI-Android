@@ -24,9 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.localchat.Alerts
-import app.localchat.LockScreen
-import app.localchat.NewsService
+import app.localchat.inbox.Alerts
+import app.localchat.inbox.LockScreen
+import app.localchat.inbox.NewsService
 
 /** What having notifications on means, said before they are turned on. */
 const val ALERTS_COST = "The app keeps one connection to your server open, so everything arrives at once and no Google service is used. Android shows a permanent, silent notification for it, and it uses some battery."

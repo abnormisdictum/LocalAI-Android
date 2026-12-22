@@ -1,6 +1,7 @@
 package app.localchat.core
 
 import app.localchat.Access
+import app.localchat.ServerConfig
 import java.net.URLDecoder
 
 /**
@@ -108,3 +109,6 @@ data class Trail(val pages: List<Page> = listOf(HOME)) {
         fun read(text: String) = Trail(listOf(HOME) + text.lines().drop(1).mapNotNull(Page::read))
     }
 }
+
+/** The full address of [link], a page of the web interface on the server itself; null when it is anything else. */
+fun webPage(config: ServerConfig, link: String): String? = ownPath(link)?.takeIf { it.startsWith("/app/") }?.let { Http(config).url(it).toString() }

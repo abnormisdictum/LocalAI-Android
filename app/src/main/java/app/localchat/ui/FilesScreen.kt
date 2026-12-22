@@ -65,13 +65,13 @@ import app.localchat.FileHits
 import app.localchat.Files
 import app.localchat.Listing
 import app.localchat.Look
-import app.localchat.Mails
 import app.localchat.PendingFile
 import app.localchat.ServerConfig
 import app.localchat.TrashPage
 import app.localchat.Trashed
 import app.localchat.Uploads
 import app.localchat.Weight
+import app.localchat.core.webPage
 import app.localchat.pending
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -388,7 +388,7 @@ private fun SharedFolders(config: ServerConfig) {
         items(folders, key = { it.id }) { folder ->
             Item(folder.name, Icons.Outlined.FolderShared, listOfNotNull(folder.owner.takeIf(String::isNotEmpty)?.let { "From $it" }, if (folder.canWrite) "Can edit" else "View only").joinToString(" · "))
         }
-        item { TextButton(onClick = { Mails.webPage(config, "/app/files")?.let(browser::openUri) }) { Text("Share a folder on LocalAI's web page") } }
+        item { TextButton(onClick = { webPage(config, "/app/files")?.let(browser::openUri) }) { Text("Share a folder on LocalAI's web page") } }
     }
 }
 

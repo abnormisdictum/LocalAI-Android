@@ -3,6 +3,9 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.inbox.Ask
+import app.localchat.inbox.answer
+import app.localchat.inbox.asks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -353,10 +356,10 @@ class Conversation(
     fun pull(projectIds: List<String>) = current?.let { chat -> attempt { Projects.pull(session.config, chat.id, projectIds); list.load() } }
 
     /** Answers [ask] with yes or no; then what waits is read again. */
-    fun answer(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle { Asks.answer(session.config, call) } }
+    fun answer(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle { session.http.answer(call) } }
 
     /** Answers [ask], a question, with [words]. */
-    fun answer(ask: Ask, words: String) = ask.reply?.let { call -> settle { Asks.answer(session.config, call, words) } }
+    fun answer(ask: Ask, words: String) = ask.reply?.let { call -> settle { session.http.answer(call, words) } }
 
     private fun settle(call: suspend () -> Unit) = current?.let { chat ->
         attempt {
@@ -558,7 +561,7 @@ class Conversation(
 
     /** What the chat waits on, from the server; answered asks already known aren't read again. */
     private suspend fun readAsks(chat: Chat) {
-        asks = Asks.of(session.config, chat.id, lines, asks)
+        asks = session.http.asks(chat.id, lines, session.http.get(Chats.path(chat.id)), asks)
     }
 
     /** At the end of a turn the side panel learns of it, and a new chat gets its name; neither belongs to the open chat. */

@@ -57,7 +57,7 @@ class AssistantWiringTest {
 
     @Test
     fun theNotificationConnectionIsClosedToOtherAppsAndSaysWhatItIsFor() {
-        val news = service(".NewsService")
+        val news = service(".inbox.NewsService")
         assertEquals("specialUse", news.getAttributeNS(android, "foregroundServiceType"))
         assertEquals("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", (news.getElementsByTagName("property").item(0) as Element).getAttributeNS(android, "name"))
         (listOf(news) + receivers).forEach { assertEquals("false", it.getAttributeNS(android, "exported")) }

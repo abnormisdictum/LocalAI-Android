@@ -35,7 +35,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import app.localchat.Ask
+import app.localchat.inbox.Ask
 
 /**
  * Something LocalAI waits on the person for, in one card style whatever it is: what it is, then

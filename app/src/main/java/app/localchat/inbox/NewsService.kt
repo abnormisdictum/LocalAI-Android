@@ -1,4 +1,4 @@
-package app.localchat
+package app.localchat.inbox
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,12 +15,20 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import app.localchat.ChatEvent
+import app.localchat.ChatFeed
+import app.localchat.Chats
+import app.localchat.Errors
+import app.localchat.MainActivity
+import app.localchat.R
+import app.localchat.ServerConfig
+import app.localchat.ServerError
+import app.localchat.Settings
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -37,10 +45,8 @@ class NewsService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> stopSelf() })
     private val alerts by lazy { Alerts.of(this) }
 
-    /** Gets a value when the phone has a network again, so a lost connection isn't waited for longer than needed. */
-    private val online = Channel<Unit>(Channel.CONFLATED)
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { online.trySend(Unit) }
+        override fun onAvailable(network: Network) { MailFeed.online.trySend(Unit) }
     }
 
     /** Keeps the phone awake just while an event is read and shown. */
@@ -70,15 +76,19 @@ class NewsService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun inbox(config: ServerConfig) = Mails.follow(
-        config, online,
-        onEvent = { awake.acquire(AWAKE_MS) },
-        onDown = { show("Not connected. " + Errors.plain(it)) },
-    ).collect { mail ->
-        show("Connected to your server")
-        alerts.arrived(mail)
-        awake.release()
-        delay(PAUSE_MS)
+    private suspend fun inbox(config: ServerConfig): Unit = MailFeed.of(config).collect { signal ->
+        when (signal) {
+            MailSignal.Reading -> awake.acquire(AWAKE_MS)
+            is MailSignal.Now -> {
+                show("Connected to your server")
+                alerts.arrived(signal.mail)
+                awake.release()
+            }
+            is MailSignal.Down -> {
+                show("Not connected. " + Errors.plain(signal.why))
+                awake.release()
+            }
+        }
     }
 
     /** Follows chat [id] until its reply is done, then shows it. */
@@ -148,9 +158,6 @@ class NewsService : Service() {
         /** The longest one event may keep the phone awake. */
         private const val AWAKE_MS = 15_000L
         private const val RETRY_MS = 5_000L
-
-        /** The least time between two looks at the inbox: a running update changes it every second or two. */
-        private const val PAUSE_MS = 5_000L
 
         /** Opens or closes the connection, as the person's choice and Android's permission say. */
         fun sync(context: Context) {

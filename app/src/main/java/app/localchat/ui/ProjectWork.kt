@@ -16,8 +16,8 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Loop
-import androidx.compose.material.icons.outlined.SmsFailed
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.SmsFailed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Files
 import app.localchat.Listing
-import app.localchat.Mails
 import app.localchat.Project
 import app.localchat.ProjectAgent
 import app.localchat.Projects
 import app.localchat.ServerConfig
 import app.localchat.Skill
 import app.localchat.Skills
+import app.localchat.core.webPage
 import app.localchat.moment
 import app.localchat.optional
 
@@ -101,7 +101,7 @@ fun ProjectConnections(config: ServerConfig, project: Project) {
     Status(apps)
     if (apps.data?.isEmpty() == true) Hint("No chat app is connected to this project's agents.")
     apps.data.orEmpty().forEach { Item(it.name.ifBlank { it.kind }, if (it.on) Icons.Outlined.Sms else Icons.Outlined.SmsFailed, listOf(if (it.on) "On" else "Off", it.kind, it.agent).filter(String::isNotBlank).distinct().joinToString(" · ")) }
-    Mails.webPage(config, app.localchat.Api.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text("Connect one on the web page") } }
+    webPage(config, app.localchat.Api.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text("Connect one on the web page") } }
 }
 
 /** A project someone else shares with the person: what it is for and its memory, to read only, and a chat that reads from it. */

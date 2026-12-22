@@ -123,7 +123,7 @@
         <!-- The connection for notifications (only when they are on), what starts it again, and the notifications' buttons.
              None is open to other apps. -->
         <service
-            android:name=".NewsService"
+            android:name=".inbox.NewsService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -131,7 +131,7 @@
                 android:value="Keeps a connection to the person's own LocalAI server open, so its notifications arrive at once without a push service." />
         </service>
         <receiver
-            android:name=".NewsService$Starter"
+            android:name=".inbox.NewsService$Starter"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -139,7 +139,7 @@
             </intent-filter>
         </receiver>
         <receiver
-            android:name=".AlertReceiver"
+            android:name=".inbox.AlertReceiver"
             android:exported="false" />
 
         <!-- Lets the camera app write a photo you take for a message into the app's outbox, and another app read a file you share with it; never exported. -->

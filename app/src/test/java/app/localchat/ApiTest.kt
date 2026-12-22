@@ -1,10 +1,18 @@
 package app.localchat
 
+import app.localchat.core.Http
+import app.localchat.inbox.answer
+import app.localchat.inbox.asks
+import org.json.JSONObject
+import app.localchat.inbox.saysYes
+import app.localchat.talk.Reply
+import app.localchat.talk.ReplyPart
 import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import app.localchat.talk.Reply
-import app.localchat.talk.ReplyPart
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -15,9 +23,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
-import java.net.InetSocketAddress
-import java.util.concurrent.Executors
 
 /** Runs the app's server calls against a tiny fake LocalAI on localhost. */
 class ApiTest {
@@ -213,29 +218,29 @@ class ApiTest {
         server.route("/api/chats/c8/agents") { """{"sub_agents":[{"id":"s1","title":"Researcher","running":true,"handover":{"requests":[{"code":"q1","kind":"question","text":"Which city?","status":"open"},{"code":"q2","kind":"approval","text":"Write file","status":"open"}]}}]}""" }
         server.route("/api/chats/c8/agents/s1/answer") { "{}" }
         val line = Line("tool", "propose_change: knowledge\nproposed", seq = 2, card = Card("change_proposal", "ch1"))
-        val asks = Asks.of(config, "c8", listOf(Line("user", "save it", seq = 1), line))
+        val asks = Http(config).asks("c8", listOf(Line("user", "save it", seq = 1), line), Http(config).get("/api/chats/c8"))
         assertEquals(listOf("Add to knowledge", "Run a command on the server", "Reach example.org:443", "Reach 10.0.0.2:80", "Researcher asks", "Researcher wants to change something"), asks.map { it.title })
         val knowledge = asks.first()
         assertEquals(2L, knowledge.seq)
         assertEquals("Kitchen lights are on a timer\nInto: home", knowledge.text)
         assertEquals(listOf(true, false, true, false, true, true), asks.map { it.voice })
         assertEquals(listOf(false, false, false, false, false, true), asks.map { it.web })
-        Asks.answer(config, knowledge.yes!!)
-        Asks.answer(config, asks[4].reply!!, "Stockholm")
+        Http(config).answer(knowledge.yes!!)
+        Http(config).answer(asks[4].reply!!, "Stockholm")
         assertTrue("POST /api/chats/changes/ch1/confirm {}" in seen)
         assertTrue(seen.any { it.startsWith("POST /api/chats/c8/agents/s1/answer") && "\"request\":\"q1\"" in it && "\"text\":\"Stockholm\"" in it })
         // Answered asks are kept as they were rather than read again.
         val answered = knowledge.copy(open = false, outcome = "Allowed")
-        assertEquals(answered, Asks.of(config, "c8", listOf(line), known = listOf(answered)).first())
+        assertEquals(answered, Http(config).asks("c8", listOf(line), JSONObject(), known = listOf(answered)).first())
     }
 
     @Test fun aSpokenYesOrNoAnswersAnAsk() {
-        assertEquals(true, Asks.saysYes("Yes."))
-        assertEquals(true, Asks.saysYes("approve it"))
-        assertEquals(false, Asks.saysYes("No, reject"))
-        assertEquals(false, Asks.saysYes("yes no"))
-        assertEquals(null, Asks.saysYes("yes but first tell me what the weather is"))
-        assertEquals(null, Asks.saysYes("maybe"))
+        assertEquals(true, saysYes("Yes."))
+        assertEquals(true, saysYes("approve it"))
+        assertEquals(false, saysYes("No, reject"))
+        assertEquals(false, saysYes("yes no"))
+        assertEquals(null, saysYes("yes but first tell me what the weather is"))
+        assertEquals(null, saysYes("maybe"))
     }
 
     @Test fun transcriptLinesKeepTheirTurnCardAndAddOnChoices() = runBlocking {

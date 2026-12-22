@@ -1,7 +1,19 @@
-package app.localchat
+package app.localchat.inbox
 
-import app.localchat.ui.Screens
+import app.localchat.core.webPage
+import app.localchat.Feedback
+import app.localchat.Prefs
+import app.localchat.ServerConfig
+import app.localchat.Session
+import app.localchat.Settings
+import app.localchat.core.Http
+import app.localchat.core.webPage
 import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -19,11 +31,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 
 /** The inbox against a fake LocalAI: what it holds, what is told on the phone, and how it is kept up to date. */
 class InboxTest {
@@ -79,21 +86,21 @@ class InboxTest {
     private fun item(id: Long, more: String = "") = """{"id":$id,"title":"Item $id"$more}"""
 
     @Test fun newsKnowsItsChatAndAnApprovalShowsOnlyAsAnAsk() {
-        val news = Mails.news(JSONObject("""{"notifications":[
+        val items = news(JSONObject("""{"notifications":[
             ${item(3, ""","code":"approval.waiting"""")},
             ${item(2, ""","link":"/app/chats/ab-1","source":"trigger","kind":"needs_attention"""")},
             ${item(1, ""","link":"/app/models","read":true,"code":"updates.run","params":{"progress":140}""")}]}"""))
-        assertEquals(listOf(2L, 1L), news.map(News::id))
-        assertEquals("ab-1", news[0].chat)
-        assertTrue(news[0].automated && news[0].waiting)
-        assertNull(news[1].chat)
-        assertEquals(100, news[1].progress)
-        assertEquals(1, Mail(news).count)
+        assertEquals(listOf(2L, 1L), items.map(News::id))
+        assertEquals("ab-1", items[0].chat)
+        assertTrue(items[0].automated && items[0].waiting)
+        assertNull(items[1].chat)
+        assertEquals(100, items[1].progress)
+        assertEquals(1, Mail(items).count)
     }
 
     @Test fun aLinkOnlyEverLeadsToTheServersOwnPages() {
-        assertEquals(config.baseUrl + "/app/models", Mails.webPage(config, "/app/models"))
-        listOf("https://elsewhere.example/app/", "//elsewhere.example", "", "/api/settings", "/app/\\elsewhere").forEach { assertNull(it, Mails.webPage(config, it)) }
+        assertEquals(config.baseUrl + "/app/models", webPage(config, "/app/models"))
+        listOf("https://elsewhere.example/app/", "//elsewhere.example", "", "/api/settings", "/app/\\elsewhere").forEach { assertNull(it, webPage(config, it)) }
     }
 
     @Test fun everythingIsToldOnce() {
@@ -109,7 +116,7 @@ class InboxTest {
     @Test fun approvalsAndProposalsWaitTogether() = runBlocking {
         approvals = """{"approvals":[{"id":"x/1","workflow_name":"Weekly report","step_title":"Send","message":"Shall I?","inputs":{"to":"#team"}},{"id":"y","can_answer":false}]}"""
         changes = """[{"id":"c","kind":"memory","status":"pending","summary":"Likes tea","source":{"chat":"k"}},{"id":"d","kind":"delivery","status":"pending"}]"""
-        val asks = Asks.waiting(config)
+        val asks = Http(config).asksOutsideChats()
         assertEquals("Weekly report: Send", asks[0].title)
         assertEquals("Shall I?\nto: #team", asks[0].text)
         assertEquals("/api/chats/approvals/x%2F1/approve", asks[0].yes?.path)
@@ -121,7 +128,7 @@ class InboxTest {
 
     @Test fun theInboxIsReadOnConnectingAndOnEachEventAndNeverInBetween() = runBlocking {
         val seen = CopyOnWriteArrayList<Mail>()
-        val following = scope.launch { Mails.follow(config).collect(seen::add) }
+        val following = scope.launch { Http(config).followMail(pace = 0).collect { if (it is MailSignal.Now) seen += it.mail } }
         until { seen.size == 1 }
         delay(700) // several of the server's signs of life pass
         assertEquals(1, reads())
@@ -137,7 +144,7 @@ class InboxTest {
         val online = Channel<Unit>(Channel.CONFLATED)
         val down = CopyOnWriteArrayList<Exception>()
         val seen = CopyOnWriteArrayList<Mail>()
-        val following = scope.launch { Mails.follow(config, online, onDown = down::add).collect(seen::add) }
+        val following = scope.launch { Http(config).followMail(online, pace = 0).collect { if (it is MailSignal.Now) seen += it.mail else if (it is MailSignal.Down) down += it.why } }
         until { seen.size == 1 }
         events.put("")
         until { down.size == 1 }
@@ -158,14 +165,6 @@ class InboxTest {
         withContext(main) { inbox.answer(inbox.mail.asks.single(), yes = false) }
         until { asked.any { it.startsWith("POST /api/chats/approvals/x/reject") } && inbox.mail.asks.isEmpty() }
         assertNull(feedback.error)
-    }
-
-    @Test fun backWalksTheWayThePersonCame() {
-        val settings = listOf(Screens.MORE, Screens.SETTINGS, Screens.API_KEYS).fold(listOf(Screens.CHAT), Screens::walk)
-        assertEquals(listOf(Screens.CHAT, Screens.MORE, Screens.SETTINGS, Screens.API_KEYS), settings)
-        assertEquals(listOf(Screens.CHAT, Screens.MORE, Screens.SETTINGS), Screens.walk(settings, Screens.SETTINGS))
-        assertEquals(listOf(Screens.CHAT, Screens.LIBRARY), Screens.walk(settings, Screens.LIBRARY))
-        assertEquals(listOf(Screens.CHAT), Screens.walk(settings, Screens.CHAT))
     }
 
     private fun reads() = asked.count { it.startsWith("GET /api/notifications ") }

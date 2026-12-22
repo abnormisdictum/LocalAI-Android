@@ -17,7 +17,9 @@ fun JSONObject.whole(name: String): Long? = if (isNull(name)) null else (opt(nam
 fun JSONObject.number(name: String): Double? = if (isNull(name)) null else (opt(name) as? Number)?.toDouble()
 
 /** The objects of the list at [name]; anything else in it is left out. */
-fun JSONObject.objects(name: String): List<JSONObject> = optJSONArray(name).values().filterIsInstance<JSONObject>()
+fun JSONObject.objects(name: String): List<JSONObject> = optJSONArray(name).objects()
+
+fun JSONArray?.objects(): List<JSONObject> = values().filterIsInstance<JSONObject>()
 
 /** The texts of the list at [name]. */
 fun JSONObject.texts(name: String): List<String> = optJSONArray(name).values().filterIsInstance<String>()
