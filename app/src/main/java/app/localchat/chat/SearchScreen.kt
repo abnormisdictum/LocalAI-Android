@@ -1,5 +1,7 @@
 package app.localchat.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,9 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.SmartToy
@@ -23,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -38,37 +45,77 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.core.Errors
+import app.localchat.core.Http
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.core.start
+import app.localchat.core.text
+import app.localchat.files.Files
+import app.localchat.knowledge.Knowledge
 import app.localchat.projects.chats
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.FilterField
 import app.localchat.ui.Hint
+import app.localchat.ui.Item
 import app.localchat.ui.ListPadding
+import app.localchat.ui.LocalAccess
 import app.localchat.ui.Section
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 /** How long typing has to rest before the server is asked. */
 private const val REST_MS = 300L
 
-/** Searches the words of every chat on the server; a tapped result opens its chat at that message. */
+/** Where to look: in chats of one origin, or in [FILES] or [KNOWLEDGE]. */
+private enum class Scope(val label: String, val origin: String = "") {
+    ALL("All chats"), MINE("My chats", ChatSearch.MINE), AUTOMATED("Automated", ChatSearch.AUTOMATED), FILES("Files"), KNOWLEDGE("Knowledge")
+}
+
+/** What a search found, and what to know about it. Only one of the lists has anything in it. */
+private class Finds(val chats: List<ChatHit> = emptyList(), val others: List<Other> = emptyList(), val note: String = "")
+
+/** A file or a passage that was found, and the page it is on. */
+private class Other(val title: String, val icon: ImageVector, val detail: String, val page: Page)
+
+private suspend fun find(http: Http, words: String, scope: Scope): Finds = when (scope) {
+    Scope.FILES -> Files.search(http, words, Files.HOME).let { found ->
+        Finds(
+            others = found.hits.map { Other(Files.name(it.path), if (it.folder) Icons.Outlined.Folder else fileIcon(Files.mime(it.path)), it.snippet.ifEmpty { Files.name(Files.parent(it.path)) }, if (it.folder) Page(Place.FILES, it.path, Files.name(it.path)) else Page(Place.FILE, it.path)) },
+            note = if (found.reading > 0) "The server is still reading ${found.reading} documents, so some may be missing." else "",
+        )
+    }
+    Scope.KNOWLEDGE -> coroutineScope {
+        val passages = Knowledge.collections(http).map { name -> async { Knowledge.search(http, name, words).map { name to it } } }.awaitAll().flatten()
+        Finds(others = passages.sortedByDescending { (_, it) -> it.score ?: 0.0 }.map { (name, it) -> Other(it.source.ifBlank { name }, Icons.AutoMirrored.Outlined.MenuBook, it.text.trim(), Page(Place.COLLECTION, name)) })
+    }
+    else -> ChatSearch.find(http, words, scope.origin).let { Finds(it.hits, note = if (it.incomplete) "The server is still reading older chats, so some may be missing." else "") }
+}
+
+/** Searches the words of every chat on the server, the person's files or their knowledge; a tapped chat opens at that message, anything else its page. */
 @Composable
-fun SearchScreen(vm: AppViewModel, start: String, onBack: () -> Unit, onOpen: (ChatHit) -> Unit) {
+fun SearchScreen(vm: AppViewModel, start: String, go: (Page) -> Unit, onBack: () -> Unit, onOpen: (ChatHit) -> Unit) {
     var words by rememberSaveable { mutableStateOf(start) }
-    var origin by rememberSaveable { mutableStateOf("") }
-    var found by remember { mutableStateOf<ChatHits?>(null) }
+    var scope by rememberSaveable { mutableStateOf(Scope.ALL) }
+    var found by remember { mutableStateOf<Finds?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (words.isEmpty()) field.requestFocus() }
-    LaunchedEffect(words, origin) {
+    LaunchedEffect(words, scope) {
         error = null
         if (words.isBlank()) { found = null; busy = false; return@LaunchedEffect }
         busy = true
         delay(REST_MS)
         try {
-            found = ChatSearch.find(vm.session.http, words.trim(), origin)
+            found = find(vm.session.http, words.trim(), scope)
         } catch (left: CancellationException) {
             throw left
         } catch (failure: Exception) {
@@ -77,25 +124,25 @@ fun SearchScreen(vm: AppViewModel, start: String, onBack: () -> Unit, onOpen: (C
         }
         busy = false
     }
+    val access = LocalAccess.current
     Section("Search", onBack = onBack) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            FilterField(words, { words = it }, "Search every chat", Modifier.focusRequester(field))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("" to "Everything", ChatSearch.MINE to "My chats", ChatSearch.AUTOMATED to "Automated").forEach { (value, label) ->
-                    FilterChip(selected = origin == value, onClick = { origin = value }, label = { Text(label) })
-                }
+        FilterField(words, { words = it }, "Search every chat", Modifier.padding(horizontal = 16.dp).focusRequester(field))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Scope.entries.filter { it != Scope.KNOWLEDGE || access.can("collections") }.forEach { each ->
+                FilterChip(selected = scope == each, onClick = { scope = each; found = null }, label = { Text(each.label) })
             }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { ErrorBanner(it) }
-        val hits = found
+        val finds = found
         when {
-            words.isBlank() -> EmptyState(Icons.Outlined.Search, "Find anything you or the model wrote, in any chat.")
-            hits == null -> Unit
-            hits.hits.isEmpty() -> if (!busy) EmptyState(Icons.Outlined.SearchOff, "Nothing found" + if (hits.incomplete) " yet: the server is still reading older chats." else ".")
+            words.isBlank() -> EmptyState(Icons.Outlined.Search, "Find anything you or the model wrote, in any chat, or look in your files and knowledge.")
+            finds == null -> Unit
+            finds.chats.isEmpty() && finds.others.isEmpty() -> if (!busy) EmptyState(Icons.Outlined.SearchOff, "Nothing found. ${finds.note}".trim())
             else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(hits.hits, key = { it.chat.id }) { hit -> Hit(hit) { onOpen(hit) } }
-                if (hits.incomplete) item { Hint("The server is still reading older chats, so some may be missing.") }
+                items(finds.chats, key = { it.chat.id }) { hit -> Hit(hit) { onOpen(hit) } }
+                items(finds.others) { Item(it.title, it.icon, it.detail, onClick = { go(it.page) }) }
+                if (finds.note.isNotEmpty()) item { Hint(finds.note) }
             }
         }
     }

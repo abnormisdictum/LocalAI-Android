@@ -28,8 +28,8 @@ data class Step(val id: String, val kind: String, val title: String) {
     val name get() = title.ifBlank { kind }
 }
 
-/** The steps of an automation that has several, made on LocalAI's web page; [problems] keep it from being turned on. */
-data class Flow(val id: String, val enabled: Boolean, val steps: List<Step>, val problems: List<String> = emptyList())
+/** The steps of an automation that has several, as the server holds them in [json]; [problems] keep it from being turned on. */
+data class Flow(val id: String, val enabled: Boolean, val steps: List<Step>, val problems: List<String> = emptyList(), val json: JSONObject = JSONObject())
 
 /**
  * Something the server does by itself: when it [start]s, an agent is asked, the person is reminded
@@ -281,6 +281,20 @@ object Automations {
         }
     }
 
+    /** The steps of [automation] for their form: those it has, or its one task as the first; null when only LocalAI's web page can change them. */
+    fun steps(automation: Automation): List<StepDraft>? = when {
+        automation.flow != null -> Steps.of(automation.flow.json)
+        automation.reminds || automation.start !in setOf(Start.TIME, Start.FILE) -> null
+        else -> listOf(StepDraft("step1", Job.ASK, automation.prompt, listOfNotNull(Steps.FILE.takeIf { automation.start == Start.FILE }), automation.agentId))
+    }
+
+    /** Saves [steps] as what [automation] does from now on. [gives]: see [Steps.body]. */
+    suspend fun saveSteps(http: Http, automation: Automation, steps: List<StepDraft>, gives: Map<String, String>) {
+        val flow = automation.flow
+        val body = Steps.body(steps, automation.name, automation.id, gives, flow?.json)
+        if (flow == null) http.post(FLOWS, body) else http.put(Http.path(FLOWS, flow.id), body)
+    }
+
     suspend fun stop(http: Http, run: Run) = http.post(Http.path("$FLOWS/runs", run.id) + "/stop")
 
     /** What the server makes of a schedule [text] on the clock of [zone]. */
@@ -332,6 +346,7 @@ object Automations {
         enabled = json.optBoolean("enabled"),
         steps = json.objects("steps").filter { it.text("kind") != "start" }.map { Step(it.getString("id"), KINDS[it.text("kind")] ?: "Step", it.text("title")) },
         problems = json.objects("problems").map { it.text("message") },
+        json = json,
     )
 
     private val KINDS = mapOf(

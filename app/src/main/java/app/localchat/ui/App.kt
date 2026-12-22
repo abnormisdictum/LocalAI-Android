@@ -146,7 +146,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.PROJECTS -> ProjectsScreen(vm, go, back)
             Place.PROJECT -> ProjectScreen(vm, here.name, go, back)
             Place.SHARED_PROJECT -> SharedProjectScreen(vm, here.name, back)
-            Place.SEARCH -> SearchScreen(vm, here.name, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
+            Place.SEARCH -> SearchScreen(vm, here.name, go, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
             Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { "Files" })
             Place.FILE -> FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
             Place.KNOWLEDGE -> KnowledgeScreen(http, go, back)

@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,9 +40,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -93,13 +96,17 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.localchat.core.start
+import app.localchat.create.icon
 import app.localchat.files.what
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
@@ -201,16 +208,19 @@ fun Item(
     icon: ImageVector,
     detail: String = "",
     onClick: (() -> Unit)? = null,
+    onHold: (() -> Unit)? = null,
+    picked: Boolean = false,
     trailing: @Composable () -> Unit = {},
 ) = ListItem(
     supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
-    leadingContent = { Badge(icon) },
+    leadingContent = { Badge(if (picked) Icons.Outlined.Check else icon) },
     trailingContent = trailing,
-    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
     modifier = Modifier
         .padding(vertical = 3.dp)
         .clip(MaterialTheme.shapes.large)
-        .then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
+        .then(onClick?.let { Modifier.combinedClickable(onLongClickLabel = "Choose several".takeIf { onHold != null }, onLongClick = onHold, onClick = it) } ?: Modifier)
+        .then(if (picked) Modifier.semantics { selected = true } else Modifier),
 ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
 /** A card with a header that folds its [content] away when tapped. [summary] says what is inside. */

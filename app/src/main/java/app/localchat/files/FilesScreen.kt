@@ -1,6 +1,8 @@
 package app.localchat.files
 
 import android.text.format.Formatter
+import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.UploadFile
@@ -41,6 +45,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,10 +64,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import app.localchat.automations.moment
 import app.localchat.chat.PendingFile
 import app.localchat.chat.fileIcon
 import app.localchat.chat.pending
 import app.localchat.core.Http
+import app.localchat.core.number
+import app.localchat.core.start
+import app.localchat.core.text
 import app.localchat.core.webPage
 import app.localchat.knowledge.AddingFiles
 import app.localchat.projects.UndoBar
@@ -82,6 +92,10 @@ import app.localchat.ui.Status
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** What the files page shows at its top level. */
 private enum class FileTab(val label: String) { ALL("All"), SHARED("Shared with me"), TRASH("Trash"), HISTORY("History") }
@@ -201,14 +215,19 @@ private fun Folder(http: Http, folder: String, listing: Remote<Listing>, place: 
     val here = listing.data ?: return
     if (here.entries.isEmpty()) return EmptyState(Icons.Outlined.Folder, if (folder == Files.HOME) "Nothing here yet. Files you add, and those your chats make for you, are kept here on your server." else "This folder is empty.")
     val context = LocalContext.current
+    var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val several = here.own.filter { it.path in chosen }
+    if (several.isNotEmpty()) Several(http, several, listing, undoing, onDone = { chosen = emptyList() })
     val row: @Composable (Entry) -> Unit = { entry ->
+        // What LocalAI reads or made is changed one by one, with its warning.
+        val choose = { chosen = if (entry.path in chosen) chosen - entry.path else chosen + entry.path }.takeIf { entry.managed.isEmpty() && Files.loss(entry) == null }
         val detail = listOfNotNull(
             "Another version of ${Files.name(entry.conflict)}".takeIf { entry.conflict.isNotEmpty() },
             Formatter.formatShortFileSize(context, entry.size).takeUnless { entry.folder },
             ago(entry.modified).takeIf(String::isNotEmpty),
         ).joinToString(" · ")
-        Item(entry.name, icon(entry), if (entry.folder && entry.managed.isNotEmpty()) about(entry.managed) else detail, onClick = { if (entry.folder) onFolder(entry.path) else onFile(entry.path) }) {
-            EntryMenu(http, entry, listing, undoing, takeout)
+        Item(entry.name, icon(entry), if (entry.folder && entry.managed.isNotEmpty()) about(entry.managed) else detail, onClick = { if (several.isNotEmpty()) choose?.invoke() else if (entry.folder) onFolder(entry.path) else onFile(entry.path) }, onHold = choose, picked = entry.path in chosen) {
+            if (several.isEmpty()) EntryMenu(http, entry, listing, undoing, takeout)
         }
     }
     LazyColumn(state = place, contentPadding = ListPadding) {
@@ -216,6 +235,28 @@ private fun Folder(http: Http, folder: String, listing: Remote<Listing>, place: 
         if (here.managed.isNotEmpty()) item { ListHeader("Managed by LocalAI") }
         items(here.managed, key = { it.path }) { row(it) }
     }
+}
+
+/** What can be done with [entries] together: moving them, or putting them in the Trash. */
+@Composable
+private fun Several(http: Http, entries: List<Entry>, listing: Remote<Listing>, undoing: Undoing, onDone: () -> Unit) {
+    var moving by rememberSaveable { mutableStateOf(false) }
+    val from = Files.parent(entries.first().path)
+    BackHandler(onBack = onDone)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("${entries.size} chosen", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        IconButton(onClick = { moving = true }) { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, "Move them") }
+        IconButton(onClick = { onDone(); listing.act { entries.forEach { Files.delete(http, it.path) }; undoing.offer("", null) } }) { Icon(Icons.Outlined.Delete, "Move them to the Trash") }
+        IconButton(onClick = onDone) { Icon(Icons.Outlined.Close, "Choose none") }
+    }
+    if (moving) PickFolder(
+        http, from, title = { "Move ${entries.size} to ${Files.name(it)}" }, action = "Move here", onDismiss = { moving = false },
+        problem = { at, there ->
+            val inside = entries.any { at == it.path || at.startsWith(it.path + "/") }
+            val taken = entries.filter { there.has(it.name) }.map(Entry::path)
+            if (at == from) "" else if (inside) "A folder can't go into itself." else if (taken.isNotEmpty()) "Already in this folder: ${names(taken)}." else null
+        },
+    ) { to -> moving = false; onDone(); listing.act { entries.forEach { Files.move(http, it.path, Files.inside(to, it.name)) }; undoing.offer("", null) } }
 }
 
 private fun about(managed: String) = when (managed) {

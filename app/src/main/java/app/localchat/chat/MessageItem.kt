@@ -65,6 +65,8 @@ import app.localchat.ui.rememberShare
 class MessageActions(
     val edit: (() -> Unit)? = null,
     val regenerate: (() -> Unit)? = null,
+    /** Goes on with a reply that failed. */
+    val goOn: (() -> Unit)? = null,
     val fork: (() -> Unit)? = null,
     val reply: (() -> Unit)? = null,
     /** Reads the answer aloud, or stops; [reading] while it does. */
@@ -139,7 +141,7 @@ private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean,
     if (live || reply.steps.isNotEmpty()) Steps(reply.steps, live)
     reply.answer?.let { SelectionContainer { Markdown(it.text.trim(), Modifier.fillMaxWidth()) } }
     reply.made.takeIf { it.isNotEmpty() }?.let { MadeFiles(it, onFile) }
-    reply.failures.forEach { ErrorBanner(it.text.ifBlank { "The turn failed." }) }
+    reply.failures.forEach { ErrorBanner(it.text.ifBlank { "The turn failed." }, "Go on", actions?.goOn) }
     actions?.let { ReplyActions(reply.text.trim(), it) }
 }
 

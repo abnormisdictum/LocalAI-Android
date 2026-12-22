@@ -30,6 +30,7 @@ data class Agent(
     val shared: Boolean = false,
     val sharedBy: String = "",
     val extras: String = "",
+    val gives: String = "",
 ) : Serializable
 
 /** A starter agent the server offers. */
@@ -82,6 +83,7 @@ object Agents {
         shared = json.optJSONObject("access")?.text("role").orEmpty() !in setOf("", "owner"),
         sharedBy = json.optJSONObject("access")?.text("owner").orEmpty(),
         extras = extras(json),
+        gives = json.objects("gives").firstOrNull()?.text("path").orEmpty(),
         fenced = (json.optJSONArray("folders")?.length() ?: 0) > 0 || json.optJSONObject("folder") != null,
     )
 

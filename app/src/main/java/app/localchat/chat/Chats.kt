@@ -6,12 +6,17 @@ import app.localchat.core.all
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.files.Parcel
 import app.localchat.projects.Projects
+import app.localchat.projects.chats
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -258,6 +263,12 @@ object Chats {
 
     /** Asks for the last reply again. */
     suspend fun regenerate(http: Http, id: String) = http.post(path(id, "/regenerate"))
+
+    /** Goes on from where the last reply failed. */
+    suspend fun goOn(http: Http, id: String) = http.post(path(id, "/resume"))
+
+    /** The conversation as a document to keep or share. */
+    fun parcel(chat: Chat) = Parcel(chat.title.ifBlank { "Chat" }.replace(Regex("""[\\/:*?"<>|\s]+"""), " ").trim().take(80) + ".md", path(chat.id, "/export"))
 
     /** Forgets the conversation so far; the chat itself stays. */
     suspend fun clear(http: Http, id: String) = http.post(path(id, "/clear"))

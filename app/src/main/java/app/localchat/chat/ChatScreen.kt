@@ -290,11 +290,13 @@ private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: 
     val onServer = saved && !vm.conversation.busy
     val quoted = (turn as? Turn.Asked)?.let { Quotes.split(it.line.text).first }
     val answer = (turn as? Turn.Answered)?.text?.trim().orEmpty()
+    val last = onServer && turn is Turn.Answered && index == shown.lastIndex
     return MessageActions(
         readAloud = { vm.readAloud.toggle(answer) }.takeIf { answer.isNotEmpty() },
         reading = answer.isNotEmpty() && vm.readAloud.reading == answer,
         edit = { onEdit(line) }.takeIf { onServer && turn is Turn.Asked },
-        regenerate = { vm.conversation.regenerate(); Unit }.takeIf { onServer && turn is Turn.Answered && index == shown.lastIndex },
+        regenerate = { vm.conversation.regenerate(); Unit }.takeIf { last },
+        goOn = vm.conversation::goOn.takeIf { last },
         fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
         reply = replyTo(shown, index)?.let { reply -> { vm.conversation.replying = reply } }.takeIf { saved },
         showQuoted = quoted?.let { quote -> shown.take(index).indexOfLast { Quotes.matches(quote, words(it)) } }?.takeIf { it >= 0 }?.let { at -> { onShow(at) } },

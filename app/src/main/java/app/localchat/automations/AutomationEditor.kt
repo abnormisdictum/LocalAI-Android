@@ -137,7 +137,10 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
                     StartChoice(http, draft, change)
                     WhenPart(http, draft, change)
                 }
-                Question.WHAT -> WhatPart(draft, data, change)
+                Question.WHAT -> {
+                    WhatPart(draft, data, change)
+                    if (draft.start != Start.CALL) Hint("More steps can follow: add them once it is saved.")
+                }
                 Question.WHERE -> WherePart(http, draft, change)
                 Question.MAY -> {
                     MayPart(draft, data, change)
@@ -169,7 +172,7 @@ private fun StartChoice(http: Http, draft: AutomationDraft, onChange: (Automatio
     }
     if (draft.start == Start.CALL) Hint("You get a web address and a secret when it is saved. A service that calls the address with the secret starts it, if it can reach your server.")
     http.webPage("/app/automations/new")?.let { page ->
-        TextButton(onClick = { browser.openUri(page) }) { Text("Changes in an add-on, or several steps: use the web page") }
+        TextButton(onClick = { browser.openUri(page) }) { Text("Changes in an add-on: use the web page") }
     }
 }
 
