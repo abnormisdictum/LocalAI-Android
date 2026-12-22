@@ -2,7 +2,6 @@ package app.localchat.browser
 
 import android.content.Context
 import app.localchat.core.text
-import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.WebExtension
 

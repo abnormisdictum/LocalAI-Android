@@ -46,7 +46,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -89,7 +88,6 @@ import app.localchat.chat.Thinking
 import app.localchat.core.Errors
 import app.localchat.core.models
 import app.localchat.server.InstalledModel
-import app.localchat.server.Models
 import app.localchat.ui.EffortChoice
 import app.localchat.ui.Field
 import app.localchat.ui.FormGroup
@@ -105,8 +103,10 @@ import app.localchat.ui.SwitchRow
 import app.localchat.ui.TextEditor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The Talk assistant's own settings (mockup Q), apart from the app's: how it starts, its own server,
@@ -429,7 +429,8 @@ private fun Downsides() = Surface(shape = MaterialTheme.shapes.medium, color = M
 @Composable
 private fun WakePhraseField(context: Context, saved: String, onSave: (String) -> Unit) {
     var phrase by rememberSaveable { mutableStateOf(saved) }
-    val valid = remember(phrase) { runCatching { WakePhrase.pieces(phrase, WakePhrase.scores(VoiceModels.folder(context, Stage.WAKE).bytes("bpe.model"))) != null }.getOrDefault(true) }
+    val scores by produceState<Map<String, Float>?>(null) { value = withContext(Dispatchers.IO) { runCatching { WakePhrase.scores(VoiceModels.folder(context, Stage.WAKE).bytes("bpe.model")) }.getOrNull() } }
+    val valid = remember(phrase, scores) { scores?.let { WakePhrase.pieces(phrase, it) != null } ?: true }
     LaunchedEffect(phrase) {
         if (phrase == saved || !valid) return@LaunchedEffect
         delay(1_500)

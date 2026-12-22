@@ -1,8 +1,11 @@
 package app.localchat.talk
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
@@ -13,16 +16,22 @@ import android.os.SystemClock
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -119,3 +128,22 @@ suspend fun play(pcm: Pcm) = withContext(Dispatchers.IO) {
         track.release()
     }
 }
+
+/** The [microphone] in the background of this scope: up to half a minute of sound waits here while what was said before is worked on. */
+fun CoroutineScope.listening(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION): ReceiveChannel<FloatArray> =
+    microphone(source).buffer(300, BufferOverflow.DROP_OLDEST).produceIn(this)
+
+/** Runs [block] while other apps play more softly, for the assistant's voice to be heard. */
+suspend fun <T> overOtherSound(context: Context, block: suspend () -> T): T {
+    val audio = context.getSystemService(AudioManager::class.java)
+    val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(assistantAudio).build()
+    audio.requestAudioFocus(focus)
+    try {
+        return block()
+    } finally {
+        audio.abandonAudioFocusRequest(focus)
+    }
+}
+
+/** How loud [frame] is, from 0 (silence) to 1. */
+fun loudness(frame: FloatArray) = sqrt(frame.fold(0f) { sum, sample -> sum + sample * sample } / frame.size.coerceAtLeast(1))

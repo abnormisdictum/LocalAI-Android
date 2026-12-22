@@ -8,10 +8,7 @@ import java.io.DataOutputStream
 import java.io.File
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -61,8 +58,7 @@ object VoicePrint {
      * print; fails when nothing is heard for ten seconds. Callers check the microphone permission first.
      */
     suspend fun enroll(context: Context, onSentence: (Int) -> Unit) = coroutineScope {
-        val mic = Channel<FloatArray>(capacity = 300, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-        val feed = launch { microphone().collect { mic.trySend(it) } }
+        val mic = listening()
         try {
             VoiceDetector(VoiceModels.folder(context, Stage.VAD), 800).use { detector ->
                 Maker(VoiceModels.folder(context, Stage.SPEAKER)).use { maker ->
@@ -76,7 +72,7 @@ object VoicePrint {
                 }
             }
         } finally {
-            feed.cancel()
+            mic.cancel()
         }
     }
 

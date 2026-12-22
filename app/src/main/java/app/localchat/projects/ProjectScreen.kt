@@ -52,7 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.agents.Agent
-import app.localchat.automations.AutomationDraft
 import app.localchat.chat.Chat
 import app.localchat.core.Page
 import app.localchat.core.Place

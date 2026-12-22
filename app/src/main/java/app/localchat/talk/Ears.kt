@@ -111,7 +111,7 @@ class OverTalk(private val detector: VoiceDetector, private val aboveNoise: Bool
     /** Adds [frame]; true once it is the person interrupting. */
     fun heard(frame: FloatArray): Boolean {
         detector.utterance(frame)
-        val level = level(frame)
+        val level = loudness(frame)
         if (!detector.speaking) {
             noise = noise * 0.9f + level * 0.1f
             speech.clear()
@@ -119,13 +119,11 @@ class OverTalk(private val detector: VoiceDetector, private val aboveNoise: Bool
         }
         speech += frame
         if (speech.size < HALF_SECOND) return false
-        if (aboveNoise && speech.sumOf { level(it).toDouble() } / speech.size < noise * LOUDER) return false
+        if (aboveNoise && speech.sumOf { loudness(it).toDouble() } / speech.size < noise * LOUDER) return false
         if (mine == null || prints == null) return true
         // A voice print needs about a second of speech; it is checked again as more comes.
         return speech.size >= SECOND && speech.size % HALF_SECOND == 0 && VoicePrint.same(prints.print(speech.flatten()), mine)
     }
-
-    private fun level(frame: FloatArray) = kotlin.math.sqrt(frame.sumOf { (it * it).toDouble() } / frame.size.coerceAtLeast(1)).toFloat()
 
     private fun List<FloatArray>.flatten() = FloatArray(sumOf { it.size }).also { all -> fold(0) { at, part -> part.copyInto(all, at); at + part.size } }
 

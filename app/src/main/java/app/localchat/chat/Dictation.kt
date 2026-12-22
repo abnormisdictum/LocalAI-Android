@@ -13,8 +13,8 @@ import app.localchat.talk.Stage
 import app.localchat.talk.TalkStore
 import app.localchat.talk.VoiceDetector
 import app.localchat.talk.VoiceModels
+import app.localchat.talk.loudness
 import app.localchat.talk.microphone
-import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,7 +64,7 @@ class Dictation(private val context: Context, private val session: Session, priv
         val detector = withContext(Dispatchers.IO) { VoiceDetector(VoiceModels.folder(context, Stage.VAD), settings.pauseMs) }
         try {
             // Sound waits in memory while words are worked out, so nothing said meanwhile is missed.
-            microphone().takeWhile { phase == Phase.LISTENING }.onEach { level = loudness(it) }.buffer(Channel.UNLIMITED).collect { frame ->
+            microphone().takeWhile { phase == Phase.LISTENING }.onEach { level = (loudness(it) * 6).coerceAtMost(1f) }.buffer(Channel.UNLIMITED).collect { frame ->
                 withContext(Dispatchers.Default) { detector.utterance(frame) }?.let { write(loading.await().text(it)) }
             }
             detector.cutShort()?.let { write(loading.await().text(it)) }
@@ -74,6 +74,4 @@ class Dictation(private val context: Context, private val session: Session, priv
             withContext(NonCancellable) { runCatching { loading.await().close() } }
         }
     }
-
-    private fun loudness(frame: FloatArray) = (sqrt(frame.fold(0f) { sum, sample -> sum + sample * sample } / frame.size) * 6).coerceIn(0f, 1f)
 }

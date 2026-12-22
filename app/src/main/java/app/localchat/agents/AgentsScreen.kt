@@ -63,7 +63,6 @@ import app.localchat.files.what
 import app.localchat.knowledge.Knowledge
 import app.localchat.projects.chats
 import app.localchat.server.ModelPicker
-import app.localchat.server.Models
 import app.localchat.ui.ActionButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.Field

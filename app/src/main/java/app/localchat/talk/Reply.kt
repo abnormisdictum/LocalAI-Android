@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
 
 /** What a talk hears of a reply as it is written: its words, where a piece of it ends, and what the model does meanwhile. */
 sealed interface ReplyPart {

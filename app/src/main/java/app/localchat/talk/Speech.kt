@@ -24,19 +24,19 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Turns speech into text. */
-fun interface Transcriber {
+fun interface Transcriber : AutoCloseable {
     suspend fun text(speech: FloatArray): String
 
     /** Frees the model's memory, for one on the phone. */
-    fun close() {}
+    override fun close() {}
 }
 
 /** Turns text into speech. */
-fun interface Voice {
+fun interface Voice : AutoCloseable {
     suspend fun speech(text: String): Pcm
 
     /** Frees the model's memory, for one on the phone. */
-    fun close() {}
+    override fun close() {}
 }
 
 /** Speech to text and voice on this phone, or on the server, as the person chose. */

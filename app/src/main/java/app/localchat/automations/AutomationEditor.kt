@@ -67,7 +67,6 @@ import app.localchat.core.webPage
 import app.localchat.files.Files
 import app.localchat.files.PickFolder
 import app.localchat.files.what
-import app.localchat.server.Models
 import app.localchat.ui.ActionButton
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Field

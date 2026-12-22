@@ -70,10 +70,10 @@ data class TalkSettings(
     val thinkClose: String = "",
 ) {
     /** Talk's own server: it never sends anything anywhere else. */
+    val connection get() = ServerConfig(serverUrl.trim(), apiKey.trim(), model = "", headers = headers.trim())
+
     /** The way to it. */
     val http get() = Http(connection)
-
-    val connection get() = ServerConfig(serverUrl.trim(), apiKey.trim(), model = "", headers = headers.trim())
 
     val target get() = Target(model, agentId, agentName)
 

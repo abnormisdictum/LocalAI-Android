@@ -80,7 +80,7 @@ object BrowserAgent {
         onLine: (Line) -> Unit,
     ): String {
         repeat(MAX_STEPS) {
-            val reply = Completions.reply(http, Completions.request(model, compact(messages), settings).put("tools", tools))
+            val reply = Completions.reply(http, Completions.request(model, messages.also(::compact), settings).put("tools", tools))
             messages.put(reply)
             val calls = reply.objects("tool_calls")
             if (calls.isEmpty()) return Completions.text(reply)
@@ -121,22 +121,15 @@ object BrowserAgent {
     fun withoutPicture(result: JSONObject) = JSONObject(result.toString()).apply { remove("screenshot") }.toString()
 
     /**
-     * What is sent to the model: the whole exchange, but only the newest page description and picture
-     * in full. Older ones shrink to what was done and where, so long tasks still fit small models.
+     * Keeps only the newest page description and picture of [messages] in full. Older ones shrink to
+     * what was done and where, so long tasks still fit small models and this phone's memory.
      */
-    fun compact(messages: JSONArray): JSONArray {
+    fun compact(messages: JSONArray) {
         val all = messages.objects()
-        val pictures = all.indices.filter { all[it].opt("content") is JSONArray }.dropLast(1).toSet()
-        val pages = all.indices.filter { all[it].text("role") == "tool" }.dropLast(1).toSet()
-        return JSONArray(
-            all.mapIndexed { i, m ->
-                when (i) {
-                    in pictures -> Completions.message(m.getString("role"), "(An older picture of the page was here.)")
-                    in pages -> JSONObject(m.toString()).put("content", brief(m.getString("content")))
-                    else -> m
-                }
-            },
-        )
+        all.indices.filter { all[it].opt("content") is JSONArray }.dropLast(1)
+            .forEach { messages.put(it, Completions.message(all[it].getString("role"), "(An older picture of the page was here.)")) }
+        all.indices.filter { all[it].text("role") == "tool" }.dropLast(1)
+            .forEach { all[it].put("content", brief(all[it].getString("content"))) }
     }
 
     /** An older page description cut down to what happened and which page it was. */

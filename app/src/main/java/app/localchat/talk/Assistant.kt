@@ -14,7 +14,6 @@ import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import app.localchat.core.text
 import kotlin.math.log10
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,5 +139,5 @@ class SpeechService : RecognitionService() {
     }
 
     /** How loud [frame] is, in the decibel scale speech apps draw their level meters with. */
-    private fun decibels(frame: FloatArray) = 20 * log10(sqrt(frame.fold(0f) { sum, x -> sum + x * x } / frame.size).coerceAtLeast(1e-5f))
+    private fun decibels(frame: FloatArray) = 20 * log10(loudness(frame).coerceAtLeast(1e-5f))
 }

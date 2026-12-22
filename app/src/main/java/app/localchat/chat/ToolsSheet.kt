@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
-import app.localchat.agents.Agent
 import app.localchat.agents.Agents
 import app.localchat.chat.Switch as ToolSwitch
 import app.localchat.core.optional

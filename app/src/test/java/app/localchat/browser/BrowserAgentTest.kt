@@ -70,14 +70,15 @@ class BrowserAgentTest {
         val picture = { JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "image_url"))) }
         val page = { done: String -> Completions.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("text", "long page text").toString()) }
         val messages = JSONArray().put(page("Opened a.b")).put(picture()).put(page("Clicked “Go”")).put(picture())
-        val sent = BrowserAgent.compact(messages)
-        assertTrue(sent.getJSONObject(1).get("content") is String)
-        assertTrue(sent.getJSONObject(3).get("content") is JSONArray)
-        val older = JSONObject(sent.getJSONObject(0).getString("content"))
+        BrowserAgent.compact(messages)
+        assertTrue(messages.getJSONObject(1).get("content") is String)
+        assertTrue(messages.getJSONObject(3).get("content") is JSONArray)
+        val older = JSONObject(messages.getJSONObject(0).getString("content"))
         assertEquals(2, older.length())
         assertEquals("Opened a.b", older.getString("done"))
-        assertTrue(sent.getJSONObject(2).getString("content").contains("long page text"))
-        assertTrue(messages.getJSONObject(0).getString("content").contains("long page text")) // the history itself keeps everything
+        assertTrue(messages.getJSONObject(2).getString("content").contains("long page text"))
+        BrowserAgent.compact(messages) // again, before the next step: nothing more is lost
+        assertEquals("Opened a.b", JSONObject(messages.getJSONObject(0).getString("content")).getString("done"))
     }
 
     @Test fun scrollCanTargetAnAreaOrElement() {

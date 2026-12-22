@@ -1,10 +1,5 @@
 package app.localchat.inbox
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,8 +8,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
 import android.os.PowerManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import app.localchat.MainActivity
 import app.localchat.R
 import app.localchat.chat.ChatEvent
@@ -22,15 +15,11 @@ import app.localchat.chat.ChatFeed
 import app.localchat.chat.Chats
 import app.localchat.core.Errors
 import app.localchat.core.Http
+import app.localchat.core.LastingService
 import app.localchat.core.ServerConfig
 import app.localchat.core.ServerError
 import app.localchat.settings.Settings
 import java.io.IOException
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -42,8 +31,7 @@ import kotlinx.coroutines.launch
  * notification in return, which says whether the connection stands. Replies the person left are
  * followed the same way, each on its chat's own stream, until they are done.
  */
-class NewsService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> stopSelf() })
+class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connection", "Connection to your server", "Stays while notifications are on, so your server can reach this phone at once. Silent.")) {
     private val alerts by lazy { Alerts.of(this) }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -54,8 +42,6 @@ class NewsService : Service() {
     private val awake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "localai:news").apply { setReferenceCounted(false) } }
     private var running = false
     private var state = "Connecting"
-
-    override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!show()) return START_NOT_STICKY
@@ -72,7 +58,6 @@ class NewsService : Service() {
 
     override fun onDestroy() {
         if (running) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
-        scope.cancel()
         if (awake.isHeld) awake.release()
         super.onDestroy()
     }
@@ -81,12 +66,12 @@ class NewsService : Service() {
         when (signal) {
             MailSignal.Reading -> awake.acquire(AWAKE_MS)
             is MailSignal.Now -> {
-                show("Connected to your server")
+                say("Connected to your server")
                 alerts.arrived(signal.mail)
                 awake.release()
             }
             is MailSignal.Down -> {
-                show("Not connected. " + Errors.plain(signal.why))
+                say("Not connected. " + Errors.plain(signal.why))
                 awake.release()
             }
         }
@@ -111,38 +96,17 @@ class NewsService : Service() {
         }
     }
 
-    private fun show(state: String) {
+    private fun say(state: String) {
         if (state == this.state) return
         this.state = state
         show()
     }
 
-    /** Puts the service in the foreground, saying its [state]; false (and stopped) when Android won't allow it now. */
-    private fun show(): Boolean = runCatching {
-        ServiceCompat.startForeground(this, ID, notification(), if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
-    }.onFailure { stopSelf() }.isSuccess
-
-    private fun notification(): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Connection to your server", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Stays while notifications are on, so your server can reach this phone at once. Silent."
-                setShowBadge(false)
-            },
-        )
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(state)
-            .setContentText("Kept open so news and replies arrive at once.")
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, "Turn off", PendingIntent.getService(this, 0, Intent(this, NewsService::class.java).setAction(OFF), PendingIntent.FLAG_IMMUTABLE))
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setOngoing(true)
-            .setSilent(true)
-            .setShowWhen(false)
-            .build()
-    }
+    /** Says how the connection stands; false when Android won't allow it. */
+    private fun show() = show(
+        notification(state, "Kept open so news and replies arrive at once.", Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN), "Turn off" to action(OFF)),
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+    )
 
     /** Android tells that the phone has started, or that the app was updated: the connection opens again. */
     class Starter : BroadcastReceiver() {
@@ -152,9 +116,7 @@ class NewsService : Service() {
     }
 
     companion object {
-        private const val ID = 3
         private const val OFF = "off"
-        private const val CHANNEL = "connection"
 
         /** The longest one event may keep the phone awake. */
         private const val AWAKE_MS = 15_000L
@@ -162,16 +124,14 @@ class NewsService : Service() {
 
         /** Opens or closes the connection, as the person's choice and Android's permission say. */
         fun sync(context: Context) {
-            val intent = Intent(context, NewsService::class.java)
             val alerts = Alerts.of(context)
             val wanted = alerts.on && alerts.allowed && Settings(context).load().baseUrl.isNotBlank()
-            // Android may refuse to start it from the background; it then starts the next time the app opens.
-            if (wanted) runCatching { context.startForegroundService(intent) } else context.stopService(intent)
+            run(context, NewsService::class.java, wanted)
         }
 
         /** Connects afresh, to another server or with another key. */
         fun restart(context: Context) {
-            context.stopService(Intent(context, NewsService::class.java))
+            run(context, NewsService::class.java, wanted = false)
             sync(context)
         }
     }
