@@ -61,7 +61,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             LazyColumn(contentPadding = ListPadding) {
                 item { Hint(tr("This app is built with the work of these projects. Tap one to read its license. Every text here is inside the app.")) }
                 Notices.all.groupBy { it.group }.forEach { (group, notices) ->
-                    item(group) { ListHeader(group) }
+                    item(group) { ListHeader(tr(group)) }
                     items(notices, key = { it.name }) { NoticeRow(it) { open = it.name } }
                 }
             }

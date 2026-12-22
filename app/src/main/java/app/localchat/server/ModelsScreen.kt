@@ -125,7 +125,7 @@ private fun state(model: InstalledModel) = listOfNotNull(
     tr("Off").takeIf { model.disabled },
     tr("In memory").takeIf { model.loaded },
     tr("Kept loaded").takeIf { model.pinned },
-    model.capabilities.take(3).joinToString(", ").takeIf(String::isNotBlank),
+    model.uses.take(3).joinToString(", ").takeIf(String::isNotBlank),
     model.backend.takeIf(String::isNotBlank),
 ).joinToString(" · ")
 

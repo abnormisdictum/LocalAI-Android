@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.localchat.core.Route
 import app.localchat.core.text
+import app.localchat.core.texts
 import app.localchat.settings.Settings
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -31,6 +33,11 @@ class TalkStore(private val prefs: SharedPreferences) {
 
     fun saveProject(server: String, id: String) = put(KEY_PROJECTS, server, id)
 
+    /** The threads on [server] that can't be in the Voice project, because their agent has a project or folders of its own. */
+    fun apart(server: String): List<String> = map(KEY_APART).texts(server)
+
+    fun saveApart(server: String, ids: List<String>) = prefs.edit { putString(KEY_APART, map(KEY_APART).put(server, JSONArray(ids)).toString()) }
+
     /** When listening for the wake phrase starts again after a pause, in the phone's clock time; 0 when it isn't paused. Never more than [PAUSE_MS] away, also when the clock was set back. */
     var pausedUntil: Long
         get() = prefs.getLong(KEY_PAUSED, 0).takeIf { it - System.currentTimeMillis() in 1..PAUSE_MS } ?: 0
@@ -53,6 +60,7 @@ class TalkStore(private val prefs: SharedPreferences) {
         private const val KEY_SETTINGS = "settings"
         private const val KEY_THREADS = "threads"
         private const val KEY_PROJECTS = "projects"
+        private const val KEY_APART = "apart"
         private const val KEY_THREADS_OPEN = "threads_open"
         private const val KEY_PAUSED = "paused_until"
 

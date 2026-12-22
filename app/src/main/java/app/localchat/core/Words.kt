@@ -26,7 +26,7 @@ object Words {
     /** Reads the words of the language that [context] is shown in, or of the one chosen in the app. */
     fun load(context: Context) {
         val language = chosen(context).ifEmpty { match(context.resources.configuration.locales) }
-        words = if (language == ENGLISH) emptyMap() else read(context.assets.open("words/$language.json").bufferedReader().use { it.readText() })
+        words = if (language == ENGLISH) emptyMap() else context.assets.open("words/$language.json").bufferedReader().use { read(it.readText()) }
     }
 
     /** The language chosen for this app; "" when it follows the phone. */

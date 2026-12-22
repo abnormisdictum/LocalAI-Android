@@ -65,6 +65,7 @@ android {
     // Android's default skips asset folders whose names start with "_", which drops the browser
     // extensions' _locales folders and makes the engine reject them. Keep everything but hidden and VCS files.
     androidResources {
+        generateLocaleConfig = true
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 
