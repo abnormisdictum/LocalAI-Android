@@ -43,6 +43,7 @@ import app.localchat.files.FilesScreen
 import app.localchat.inbox.InboxScreen
 import app.localchat.knowledge.CollectionScreen
 import app.localchat.knowledge.KnowledgeScreen
+import app.localchat.phone.PhoneToolsScreen
 import app.localchat.projects.ProjectScreen
 import app.localchat.projects.ProjectsScreen
 import app.localchat.projects.SharedProjectScreen
@@ -134,6 +135,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.SERVERS -> ServersScreen(vm, go, back)
             Place.SERVER -> ServerScreen(vm, here, back)
             Place.PHONE -> PhoneScreen(back)
+            Place.PHONE_TOOLS -> PhoneToolsScreen(back)
             Place.SERVER_SETTINGS -> ServerSettingsScreen(http, back)
             Place.CONNECTORS -> ConnectorsScreen(http, back)
             Place.API_KEYS -> ApiKeysScreen(http, back)

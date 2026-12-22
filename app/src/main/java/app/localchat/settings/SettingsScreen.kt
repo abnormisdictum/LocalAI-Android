@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -93,6 +94,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Page) -> Unit)
             Tray {
                 PanelRow("Servers", vm.session.config.label + ". The app talks only to the server in use.", Icons.Outlined.Dns, onClick = { onOpen(Page(Place.SERVERS)) })
                 PanelRow("This phone", "App lock, recent apps", Icons.Outlined.PhoneAndroid, onClick = { onOpen(Page(Place.PHONE)) })
+                PanelRow("Phone as a tool", "Alarms, calendar, contacts and location for chats", Icons.Outlined.Build, onClick = { onOpen(Page(Place.PHONE_TOOLS)) })
             }
             if (vm.session.access.signedIn) AccountPanel(vm.session.http, onKeys = { onOpen(Page(Place.API_KEYS)) })
             AlertsPanel(vm.alerts)

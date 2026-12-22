@@ -47,7 +47,7 @@ class BrowserActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Extra: the tab to show (BrowserChats.tab: named after the chat it opened in, and kept when the chat is saved under a new id). */
+        /** Extra: the tab to show (LocalChats.tab: named after the chat it opened in, and kept when the chat is saved under a new id). */
         const val CHAT = "chat"
     }
 }
