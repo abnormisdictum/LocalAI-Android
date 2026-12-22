@@ -38,7 +38,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.localchat.Agent
 import app.localchat.AgentTemplate
+import app.localchat.AppViewModel
 import app.localchat.Agents
 import app.localchat.Connectors
 import app.localchat.Grant
@@ -59,19 +62,34 @@ import app.localchat.Models
 import app.localchat.ServerConfig
 import app.localchat.optional
 
-/** The saved agents: list them, start one blank or from a template, chat with one (tap it) or edit it (its settings button). */
+/** What the Agents place shows. */
+private enum class AgentTab(val label: String) { AGENTS("Agents"), AUTOMATIONS("Automations"), RUNS("Runs") }
+
+/**
+ * The saved agents, and what the server does by itself with them ([AutomationsScreen]). Agents are
+ * listed, started blank or from a template, chatted with (tap one) or edited (its settings button).
+ */
 @Composable
-fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
+fun AgentsScreen(vm: AppViewModel, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
+    val config = vm.session.config
     val remote = rememberRemote { Agents.list(config) }
+    var tab by rememberSaveable { mutableStateOf(AgentTab.AGENTS) }
     var editing by rememberSaveable { mutableStateOf<Agent?>(null) }
     var starting by remember { mutableStateOf(false) }
     editing?.let { agent ->
         AgentEditor(config, agent, onDone = { editing = null; remote.reload() })
         return
     }
+    val tabs: @Composable () -> Unit = {
+        if (LocalAccess.current.can("triggers")) PrimaryTabRow(tab.ordinal, containerColor = MaterialTheme.colorScheme.background) {
+            AgentTab.entries.forEach { each -> Tab(tab == each, onClick = { tab = each }, text = { Text(each.label) }) }
+        }
+    }
+    if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), dock, tabs)
     Section("Agents", remote = remote, dock = dock, button = {
         ActionButton("New agent", Icons.Outlined.Add) { starting = true }
     }) {
+        tabs()
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "Agents are assistants with their own instructions, tools and knowledge. Make one with New agent.")
         LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { agent ->
@@ -205,13 +223,13 @@ private fun GrantRow(grant: Grant, on: Boolean, onChange: (Boolean) -> Unit) = S
     onSet = onChange,
 )
 
-/** A list of radio choices, each with a line of explanation. */
+/** A list of radio choices, each with a line of explanation (or none). */
 @Composable
-private fun Choices(options: List<Pair<String, Pair<String, String>>>, selected: String, onSelect: (String) -> Unit) = Column {
+fun <T> Choices(options: List<Pair<T, Pair<String, String>>>, selected: T, onSelect: (T) -> Unit) = Column {
     options.forEach { (value, text) ->
         ListItem(
             leadingContent = { RadioButton(selected == value, onClick = null) },
-            supportingContent = { Text(text.second) },
+            supportingContent = text.second.takeIf(String::isNotEmpty)?.let { { Text(it) } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.selectable(selected == value, role = Role.RadioButton) { onSelect(value) },
         ) { Text(text.first) }

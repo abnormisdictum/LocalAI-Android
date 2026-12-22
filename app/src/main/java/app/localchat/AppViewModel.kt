@@ -110,6 +110,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         draft.dictate("About my file “$path”:")
     }
 
+    /** Starts a chat that asks for an automation, which the model then proposes; the person finishes the words. */
+    fun askForAutomation() {
+        startChat()
+        draft.write("Set up an automation for me: ")
+    }
+
     /** Shows an empty chat on the chat screen. */
     fun startChat() {
         viewing = null
