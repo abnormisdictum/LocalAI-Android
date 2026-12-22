@@ -153,7 +153,7 @@ private fun ChatProjects(vm: AppViewModel) {
     when (picking) {
         "home" -> ProjectPicker("Move this chat to", vm.projects.usable, chat.projectId, "No project", onDismiss = close, onPick = { close(); vm.conversation.moveTo(it?.id.orEmpty()) })
         "pull" -> ProjectPicker(
-            "Also read from", vm.projects.usable.filter { it.id != chat.projectId && it.id !in chat.pulled }, null, null,
+            "Also read from", vm.projects.readable.filter { it.id != chat.projectId && it.id !in chat.pulled }, null, null,
             onDismiss = close, onPick = { picked -> close(); picked?.let { vm.conversation.pull(chat.pulled + it.id) } },
         )
     }

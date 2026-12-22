@@ -81,12 +81,12 @@ private enum class FileTab(val label: String) { ALL("All"), SHARED("Shared with 
 
 /**
  * The person's files on the server: their folders, what others share with them, the Trash and what
- * was changed. Back goes up one folder. [onAsk] starts a chat about a file.
+ * was changed. Back goes up one folder. [onAsk] starts a chat about a file. Given another [start], it shows only that folder, called [title].
  */
 @Composable
-fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit, onBack: () -> Unit) {
+fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit, onBack: () -> Unit, start: String = Files.HOME, title: String = "Files") {
     var tab by rememberSaveable { mutableStateOf(FileTab.ALL) }
-    var folder by rememberSaveable { mutableStateOf(Files.HOME) }
+    var folder by rememberSaveable { mutableStateOf(start) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var words by rememberSaveable { mutableStateOf("") }
     val listing = key(folder) { rememberRemote { Files.list(config, folder) } }
@@ -100,16 +100,16 @@ fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit,
         FileScreen(config, path, onAsk, onBack = { open = null })
         return
     }
-    val home = folder == Files.HOME
+    val home = folder == start
     val go = { path: String -> folder = path; words = "" }
     Section(
-        if (home) "Files" else Files.name(folder),
+        if (home) title else Files.name(folder),
         onBack = { if (words.isNotEmpty()) words = "" else if (home) onBack() else go(Files.parent(folder)) },
         remote = listing.takeIf { tab == FileTab.ALL },
         button = { if (tab == FileTab.ALL && listing.data != null) AddButton(config, folder, listing, uploads) },
     ) {
         TakeoutStatus(takeout)
-        if (home) {
+        if (folder == Files.HOME) {
             var trashed by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(changed, listing.data) { trashed = runCatching { Files.trashCount(config) }.getOrNull() }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +122,7 @@ fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit,
             FileTab.ALL -> {
                 uploads.adding[folder]?.let { AddingFiles(it) { file -> uploads.dismiss(folder, file) } }
                 undoing.Bar()
-                FilterField(words, { words = it }, if (home) "Search your files" else "Search in ${Files.name(folder)}", Modifier.padding(horizontal = 16.dp))
+                FilterField(words, { words = it }, if (folder == Files.HOME) "Search your files" else "Search in ${Files.name(folder)}", Modifier.padding(horizontal = 16.dp))
                 if (words.trim().length > 1) Found(config, words.trim(), folder, onFolder = go, onFile = { open = it })
                 else Folder(config, folder, listing, place, undoing, takeout, onFolder = go, onFile = { open = it })
             }
@@ -236,8 +236,8 @@ private fun EntryMenu(config: ServerConfig, entry: Entry, listing: Remote<Listin
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More for ${entry.name}") }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (!entry.folder) {
-                choice("Save to this phone", Icons.Outlined.SaveAlt) { takeout.save(entry.path) }
-                choice("Share to an app", Icons.Outlined.Share) { takeout.share(entry.path) }
+                choice("Save to this phone", Icons.Outlined.SaveAlt) { takeout.save(Files.parcel(entry.path)) }
+                choice("Share to an app", Icons.Outlined.Share) { takeout.share(Files.parcel(entry.path)) }
                 if (Files.isArchive(entry.path)) choice("Unpack here", Icons.Outlined.Unarchive) { listing.act { Files.unpack(config, entry.path) } }
             }
             choice("Rename", Icons.Outlined.DriveFileRenameOutline) { asking = "rename" }

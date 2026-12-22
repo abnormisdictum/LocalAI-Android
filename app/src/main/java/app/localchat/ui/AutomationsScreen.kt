@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.localchat.Agent
+import app.localchat.Agents
 import app.localchat.Api
 import app.localchat.AppViewModel
 import app.localchat.Ask
@@ -164,14 +165,15 @@ private fun RunItem(run: Run, title: String, onClick: (() -> Unit)?) = Item(
     onClick = onClick,
 )
 
-/** One automation: whether it is on, what it does, when, where its answers go, and its runs. [opened] carries its secret when it was just made. */
+/** One automation: whether it is on, what it does, when, where its answers go, and its runs. [opened] carries its secret when it was just made; [agents] name who does the work, and are read when not given. */
 @Composable
-private fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>, onBack: () -> Unit) {
+fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>?, onBack: () -> Unit) {
     val config = vm.session.config
     val browser = LocalUriHandler.current
     var secret by rememberSaveable { mutableStateOf(opened.secret) }
     var editing by rememberSaveable { mutableStateOf<AutomationDraft?>(null) }
     var steps by rememberSaveable { mutableStateOf<String?>(null) }
+    val named = agents ?: rememberRemote { optional(emptyList()) { Agents.list(config) } }.data.orEmpty()
     val remote = rememberRemote { Automations.find(config, opened.id)?.let { it to optional(emptyList()) { Automations.runs(config, it) } } to true }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
     val automation = remote.data?.first?.first
@@ -195,7 +197,7 @@ private fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>,
             }
             if (automation.address.isNotEmpty()) item { WebCall(config, automation, secret, onNew = { remote.act { secret = Automations.newSecret(config, automation.id) } }) }
             item {
-                Panel("What it does", Icons.Outlined.AutoAwesome, automation.flow?.let(::count) ?: automation.worker(agents)) {
+                Panel("What it does", Icons.Outlined.AutoAwesome, automation.flow?.let(::count) ?: automation.worker(named)) {
                     if (automation.flow == null) SelectionContainer { Text(automation.prompt) }
                     automation.flow?.steps?.forEachIndexed { index, step -> PanelRow("${index + 1}. ${step.name}", step.kind.takeIf { it != step.name }.orEmpty()) }
                     if (automation.flow != null) webPage(config, automation)?.let { page ->

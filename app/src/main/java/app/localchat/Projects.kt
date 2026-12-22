@@ -57,7 +57,8 @@ enum class ToolKind(val key: String, val title: String) {
 /**
  * One of the person's projects: a folder on the server (Projects/[slug]) with files, memory, tool
  * choices, agents and chats. [status] is active, archived or broken ([error] says why). [attachedBlocked]
- * is set while someone else may write the folder, so its attached tools are ignored.
+ * and [skillsBlocked] are set while someone else may write the folder, so its attached tools and its own
+ * skills are ignored. One that somebody shares names its [owner]; its [id] then only reads it.
  */
 data class Project(
     val id: String,
@@ -72,7 +73,11 @@ data class Project(
     val limit: ToolLists = ToolLists(),
     val attached: ToolLists = ToolLists(),
     val attachedBlocked: Boolean = false,
+    val skillsBlocked: Boolean = false,
+    val owner: String = "",
 ) : Serializable {
+    /** The folder of its files, among the person's files on the server. */
+    val files get() = "/Projects/$slug/files"
     val active get() = status == ACTIVE
     val archived get() = status == ARCHIVED
     val broken get() = status == BROKEN
@@ -102,6 +107,17 @@ data class MemoryFile(val name: String, val size: Long, val modified: String)
 
 /** Something installed that a project can name: [value] is what the server matches, [label] what people read; not [usable] while switched off. */
 data class ToolChoice(val value: String, val label: String, val usable: Boolean = true)
+
+/** Something that runs by itself with an agent of a project; [key] is what [Automation.key] is, and [steps] tells one that has several. */
+data class ProjectAutomation(val key: String, val name: String, val on: Boolean, val agent: String = "", val next: String = "", val steps: Boolean = false)
+
+/** A prompt that a chat of a project repeats. */
+data class ProjectLoop(val id: String, val chat: String, val chatTitle: String, val prompt: String, val state: String)
+
+data class ProjectWork(val automations: List<ProjectAutomation>, val loops: List<ProjectLoop>)
+
+/** A chat app in which [agent] of a project answers. */
+data class ProjectConnection(val id: String, val name: String, val kind: String, val agent: String, val on: Boolean)
 
 /** The person's projects on the server (/api/chats/projects). */
 object Projects {
@@ -149,12 +165,44 @@ object Projects {
         )
     }
 
+    /** The projects others share with the person, by a reference that only reads them; none on a server that doesn't have this. */
+    suspend fun shared(config: ServerConfig) = optional(emptyList()) {
+        Json.objects(JSONObject(Api.get(config, "$BASE/shared")).optJSONArray("projects")).map {
+            Project(it.getString("ref"), it.optString("name"), it.optString("description"), status = it.optString("status", Project.ACTIVE), error = it.optString("error"), owner = it.optString("owner_name").ifBlank { "someone" })
+        }
+    }
+
+    suspend fun sharedMemory(config: ServerConfig, ref: String) = memory(JSONObject(Api.get(config, Api.path("$BASE/shared", ref) + "/memory")))
+
+    /** What runs by itself in the project; no automations for a person who may not use them. */
+    suspend fun work(config: ServerConfig, id: String): ProjectWork {
+        val triggers = optional(JSONObject()) { JSONObject(Api.get(config, path(id, "/triggers"))) }
+        val loops = JSONObject(Api.get(config, path(id, "/loops"))).optJSONArray("loops")
+        return work(triggers, Json.objects(loops))
+    }
+
+    /** A workflow that a trigger starts is one automation with it. */
+    fun work(triggers: JSONObject, loops: List<JSONObject>): ProjectWork {
+        val flows = Json.objects(triggers.optJSONArray("workflows"))
+        val own = Json.objects(triggers.optJSONArray("triggers")).filterNot { it.optBoolean("proposed") }.map { trigger ->
+            ProjectAutomation(trigger.getString("id"), trigger.optString("name"), trigger.optBoolean("enabled"), trigger.optString("agent_name"), trigger.optString("next"), flows.any { it.optString("trigger_id") == trigger.getString("id") })
+        }
+        val known = own.map(ProjectAutomation::key)
+        val rest = flows.filter { it.optString("trigger_id") !in known }.map { ProjectAutomation(it.optString("trigger_id").ifEmpty { it.getString("id") }, it.optString("name"), it.optBoolean("enabled"), steps = true) }
+        return ProjectWork(own + rest, loops.map { ProjectLoop(it.getString("id"), it.optString("chat_id"), it.optString("chat_title"), it.optString("prompt"), it.optString("state")) })
+    }
+
+    suspend fun connections(config: ServerConfig, id: String) = Json.objects(JSONObject(Api.get(config, path(id, "/connections"))).optJSONArray("connections")).map {
+        ProjectConnection(it.getString("id"), it.optString("name"), it.optString("kind"), it.optString("agent_name"), it.optBoolean("enabled"))
+    }
+
     /** How many triggers the project's agents have; they stop when it is deleted. */
     suspend fun triggerCount(config: ServerConfig, id: String) = JSONObject(Api.get(config, path(id, "/triggers"))).optJSONArray("triggers")?.length() ?: 0
 
-    suspend fun memory(config: ServerConfig, id: String) = JSONObject(Api.get(config, path(id, "/memory"))).let { json ->
+    suspend fun memory(config: ServerConfig, id: String) = memory(JSONObject(Api.get(config, path(id, "/memory"))))
+
+    private fun memory(json: JSONObject) =
         ProjectMemory(json.optString("index"), Json.objects(json.optJSONArray("files")).map { MemoryFile(it.getString("name"), it.optLong("size"), it.optString("modified")) })
-    }
 
     /** One memory file's text, read through the person's files (the memory call lists names only). */
     suspend fun memoryText(config: ServerConfig, project: Project, file: String) =
@@ -195,8 +243,7 @@ object Projects {
         val tools = runCatching { JSONObject(Api.get(config, "/api/chats/draft/tools")) }.getOrNull()
         return listOfNotNull(
             runCatching {
-                ToolKind.SKILLS to Json.objects(JSONObject(Api.get(config, "/api/chats/skills")).optJSONArray("skills"))
-                    .filter { it.optString("shadowed").isEmpty() && !it.optBoolean("invalid") }
+                ToolKind.SKILLS to Skills.working(JSONObject(Api.get(config, "/api/chats/skills")))
                     .map { ToolChoice(it.getString("name"), it.getString("name"), !it.optBoolean("locked")) }
             }.getOrNull(),
             tools?.let { json -> ToolKind.ADDONS to Json.objects(json.optJSONArray("addons")).map { ToolChoice(it.getString("id"), it.optString("title").ifBlank { it.getString("id") }) } },
@@ -233,5 +280,6 @@ object Projects {
         limit = ToolLists.of(json.optJSONObject("defaults")),
         attached = ToolLists.of(json.optJSONObject("attached")),
         attachedBlocked = json.optBoolean("attached_blocked"),
+        skillsBlocked = json.optBoolean("skills_blocked"),
     )
 }

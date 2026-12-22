@@ -103,8 +103,8 @@ fun FileScreen(config: ServerConfig, path: String, onAsk: (String) -> Unit, onBa
     Section(
         Files.name(path), onBack,
         actions = {
-            IconButton(onClick = { takeout.save(path) }) { Icon(Icons.Outlined.SaveAlt, "Save to this phone") }
-            IconButton(onClick = { takeout.share(path) }) { Icon(Icons.Outlined.Share, "Share to an app") }
+            IconButton(onClick = { takeout.save(Files.parcel(path)) }) { Icon(Icons.Outlined.SaveAlt, "Save to this phone") }
+            IconButton(onClick = { takeout.share(Files.parcel(path)) }) { Icon(Icons.Outlined.Share, "Share to an app") }
         },
         button = { if (tab == 0) ActionButton("Ask about this file", Icons.AutoMirrored.Outlined.Chat) { onAsk(path) } },
     ) {

@@ -52,14 +52,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Agent
 import app.localchat.AppViewModel
+import app.localchat.AutomationDraft
 import app.localchat.Chat
+import app.localchat.Files
 import app.localchat.Project
 import app.localchat.ProjectMemory
 import app.localchat.Projects
+import app.localchat.Saved
+import app.localchat.Skill
+import app.localchat.SkillDraft
+import app.localchat.SkillSource
 import app.localchat.ToolLists
+import java.io.Serializable
 
-/** The project page's tabs (phase 1). */
-private val tabs = listOf("Overview", "Chats", "Memory", "Tool defaults", "Agents")
+/** The project page's tabs, in the web interface's order. */
+private val tabs = listOf("Overview", "Chats", "Files", "Memory", "Skills", "Tool defaults", "Agents", "Automations", "Connections")
+
+/** What is open over the project page, if anything: a folder or file of it, a skill (or a new one), an automation or a new one's agent. */
+private data class Nested(val folder: String = "", val file: String = "", val skill: Skill? = null, val newSkill: Boolean = false, val automation: Saved? = null, val agent: String = "") : Serializable
 
 /**
  * One project (mockups C to F, J): its name and state, Edit, a menu to archive, restore or delete it,
@@ -77,6 +87,8 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
     // Tool defaults changed and not saved yet: kept while other tabs are read.
     var tools by rememberSaveable { mutableStateOf<Pair<ToolLists, ToolLists>?>(null) }
     if (newAgent && project != null) return AgentEditor(config, Agent(model = config.model, projectId = project.id), onDone = { newAgent = false; tab = tabs.indexOf("Agents") })
+    var opened by rememberSaveable { mutableStateOf<Nested?>(null) }
+    if (project != null) opened?.let { return ProjectPage(vm, project, it, onOpen = { next -> opened = next }) }
     val usedByTalk = id == talk
     val chat = { chat: Chat -> vm.open(chat); go(Screens.CHAT) }
     Section(project?.name ?: "Project", onBack, remote, edited = tools != null, actions = {
@@ -95,9 +107,13 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
             when (tabs[tab]) {
                 "Overview" -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Screens.CHAT) })
                 "Chats" -> ChatsTab(vm, project, onChat = chat)
+                "Files" -> ProjectFiles(config, project) { folder, path -> opened = if (folder) Nested(folder = path) else Nested(file = path) }
                 "Memory" -> MemoryTab(vm, project)
+                "Skills" -> ProjectSkills(config, project, onNew = { opened = Nested(newSkill = true) }, onOpen = { opened = Nested(skill = it) })
                 "Tool defaults" -> ToolsTab(vm, project, tools, onEdit = { tools = it }, onSaved = { tools = null; remote.reload() })
                 "Agents" -> AgentsTab(vm, project, onNew = { newAgent = true }, onChat = { agent -> vm.conversation.newChat(agent); go(Screens.CHAT) })
+                "Automations" -> ProjectAutomations(config, project, onNew = { opened = Nested(agent = it.id) }, onOpen = { opened = Nested(automation = Saved(it)) }, onChat = vm::openChat)
+                "Connections" -> ProjectConnections(config, project)
             }
         }
     }
@@ -108,6 +124,22 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
             onConfirm = { close(); remote.act { Projects.archive(config, id) } }, onDismiss = close,
         )
         "delete" -> project?.let { DeleteProject(vm, it, usedByTalk, onConfirm = { close(); vm.projects.delete(it); onBack() }, onDismiss = close) }
+    }
+}
+
+/** What was [opened] from a tab of the project, on a page of its own. */
+@Composable
+private fun ProjectPage(vm: AppViewModel, project: Project, opened: Nested, onOpen: (Nested?) -> Unit) {
+    val config = vm.session.config
+    val back = { onOpen(null) }
+    val ask = { path: String -> vm.askAbout(path, newChat = true) }
+    when {
+        opened.folder.isNotEmpty() -> FilesScreen(config, vm.fileUploads, ask, back, start = opened.folder, title = if (opened.folder == project.files) "Files of ${project.name}" else Files.name(opened.folder))
+        opened.file.isNotEmpty() -> FileScreen(config, opened.file, ask, back)
+        opened.skill != null -> SkillPage(vm, opened.skill, back)
+        opened.newSkill -> SkillEditor(config, SkillDraft(source = SkillSource.PROJECT, project = project.id), onDone = back, onBack = back)
+        opened.automation != null -> AutomationPage(vm, opened.automation, agents = null, back)
+        else -> AutomationEditor(config, AutomationDraft(agentId = opened.agent), onSaved = { onOpen(Nested(automation = it)) }, onBack = back)
     }
 }
 
