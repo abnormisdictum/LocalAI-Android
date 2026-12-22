@@ -9,7 +9,8 @@ import java.time.ZoneId
 /**
  * A conversation kept on the server. [updated] is its last change as ISO-8601 text, when the server
  * says; [agentId] is set when it talks to a saved agent; [projectId] when it is in one of the person's
- * projects, and [pulled] the other projects it reads from; [running] while a reply is being written; [window] is the context window it runs with, in
+ * projects, and [pulled] the other projects it reads from; [origin] says what started it when that wasn't
+ * the person (trigger, connector, job, page or addon); [running] while a reply is being written; [window] is the context window it runs with, in
  * tokens (0 when unknown, and in the chat list).
  */
 data class Chat(
@@ -22,7 +23,11 @@ data class Chat(
     val window: Int = 0,
     val projectId: String = "",
     val pulled: List<String> = emptyList(),
-)
+    val origin: String = "",
+) {
+    /** Started by an automation or another app rather than by the person. */
+    val automated get() = origin.isNotEmpty() && origin != "person"
+}
 
 /**
  * One transcript line. [role] is user, assistant, reasoning, tool or failure, or a line LocalAI adds
@@ -73,11 +78,13 @@ data class Attached(val name: String, val mime: String, val size: Long = 0, val 
 
 /**
  * What the server did with a message: it [started] a turn, or the chat is busy and it waits as
- * [pendingId] for the running turn's next step, or the chat [waiting] in line for its agent runs it later.
+ * [pendingId] for the running turn's next step, or for the chat's place in line for its agent ([waiting]).
  */
-data class Sent(val started: Boolean, val pendingId: String = "", val waiting: Boolean = false) {
-    /** True when a turn of its own will run it (now or later), rather than the turn already running. */
-    val ownTurn get() = started || waiting
+data class Sent(val started: Boolean, val pendingId: String = "", val waiting: Boolean = false)
+
+/** Who a message is for, typed as a command: a [skill] by name, or a saved agent by id. */
+data class Aim(val skill: String = "", val agent: String = "") {
+    val fields get() = listOf("skill" to skill, "agent" to agent).filter { it.second.isNotEmpty() }.toMap()
 }
 
 /** A chat's own model settings; null or empty means the model's default. */
@@ -129,19 +136,33 @@ object Chats {
 
     private suspend fun conversations(config: ServerConfig, path: String) = Json.objects(JSONObject(Api.get(config, path)).getJSONArray("conversations")).map(::chat)
 
-    /** Starts a chat with [model], or with a saved agent (which brings its own model); in a project when [projectId] is given. */
-    suspend fun create(config: ServerConfig, agentId: String? = null, model: String = config.model, projectId: String? = null) =
-        chat(JSONObject(Api.post(config, BASE, JSONObject().put("model", model).putOpt("agent_id", agentId).putOpt("project_id", projectId).toString())))
+    /** Starts a chat with [model], or with a saved agent (which brings its own model); in a project when [projectId] is given; with [switches] set. */
+    suspend fun create(config: ServerConfig, agentId: String? = null, model: String = config.model, projectId: String? = null, switches: Switches = Switches()) = chat(
+        JSONObject(
+            Api.post(
+                config, BASE,
+                JSONObject().put("model", model).putOpt("agent_id", agentId).putOpt("project_id", projectId)
+                    .putOpt("switches", switches.takeUnless(Switches::untouched)?.json()).toString(),
+            ),
+        ),
+    )
 
     /** One chat, as the list shows it. */
     suspend fun get(config: ServerConfig, id: String) = chat(JSONObject(Api.get(config, path(id))))
 
     suspend fun delete(config: ServerConfig, id: String) = Api.delete(config, path(id))
 
-    suspend fun lines(config: ServerConfig, id: String) =
-        Json.objects(JSONObject(Api.get(config, path(id, "/messages?limit=1000"))).getJSONArray("messages"))
-            .filter { it.getString("role") in shownRoles }
-            .map(::line)
+    /** The whole transcript. The server gives it in pages of [PAGE] lines, oldest first. */
+    suspend fun lines(config: ServerConfig, id: String): List<Line> {
+        val all = mutableListOf<JSONObject>()
+        do {
+            val page = Json.objects(JSONObject(Api.get(config, path(id, "/messages?limit=$PAGE&after=${all.lastOrNull()?.optLong("seq") ?: 0}"))).getJSONArray("messages"))
+            all += page
+        } while (page.size == PAGE)
+        return all.filter { it.getString("role") in shownRoles }.map(::line)
+    }
+
+    private const val PAGE = 1000
 
     /** One transcript line as the server keeps it. */
     fun line(json: JSONObject) = Line(
@@ -156,10 +177,11 @@ object Chats {
         mark = json.optString("goal_event"),
     )
 
-    /** Sends a message; with [files] as a form, which the server saves in the chat's folder. */
-    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList()): Sent =
-        if (files.isEmpty()) sent(Api.post(config, path(id, "/messages"), JSONObject().put("text", text).toString()))
-        else sent(Api.form(config, path(id, "/messages"), "files", files, mapOf("text" to text)))
+    /** Sends a message to the chat's model, or to [aim]; with [files] as a form, which the server saves in the chat's folder. */
+    suspend fun send(config: ServerConfig, id: String, text: String, files: List<Upload> = emptyList(), aim: Aim = Aim()): Sent {
+        val fields = mapOf("text" to text) + aim.fields
+        return sent(if (files.isEmpty()) Api.post(config, path(id, "/messages"), JSONObject(fields).toString()) else Api.form(config, path(id, "/messages"), "files", files, fields))
+    }
 
     /** A server that doesn't say (an older one) has started the turn. */
     private fun sent(reply: String) = runCatching { JSONObject(reply) }.getOrDefault(JSONObject()).let {
@@ -236,11 +258,12 @@ object Chats {
         lines.forEach { messages.put(JSONObject().put("role", it.role).put("text", it.text).put("at", at)) }
     }
 
-    private fun attached(files: JSONArray?) = Json.objects(files).map {
+    fun attached(files: JSONArray?) = Json.objects(files).map {
         Attached(it.optString("name"), it.optString("mime"), it.optLong("size"), it.optString("path"), it.optBoolean("missing"))
     }
 
-    private fun chat(json: JSONObject) = Chat(
+    /** A chat as the server's lists and records give it. */
+    fun chat(json: JSONObject) = Chat(
         id = json.getString("id"),
         title = json.optString("title"),
         model = json.optString("model"),
@@ -250,5 +273,6 @@ object Chats {
         window = json.optJSONObject("harness")?.optInt("window") ?: 0,
         projectId = json.optString("project_id"),
         pulled = Json.strings(json.optJSONArray("pulled_projects")),
+        origin = json.optString("origin"),
     )
 }

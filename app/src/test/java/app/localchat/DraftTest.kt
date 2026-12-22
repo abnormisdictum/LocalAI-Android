@@ -49,4 +49,19 @@ class DraftTest {
         assertEquals(emptyList<PendingFile>(), files)
         assertEquals(true, draft.isEmpty)
     }
+
+    @Test fun spokenWordsFollowWhatIsThere() {
+        val draft = Draft()
+        draft.dictate(" Hello. ")
+        draft.dictate("How are you?")
+        draft.dictate(" ")
+        assertEquals("Hello. How are you?", draft.text)
+    }
+
+    @Test fun anUnsentMessageComesBackBeforeWhatWasWrittenSince() {
+        val draft = Draft()
+        draft.type("newer")
+        draft.giveBack("older", emptyList())
+        assertEquals("older\n\nnewer", draft.text)
+    }
 }

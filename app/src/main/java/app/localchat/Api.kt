@@ -28,7 +28,8 @@ object Api {
 
     suspend fun post(config: ServerConfig, path: String, json: String = "{}") = text(config, "POST", path, json)
 
-    suspend fun put(config: ServerConfig, path: String, json: String = "{}") = text(config, "PUT", path, json)
+    /** With [version], the change is refused (409) when what is there is no longer that version. */
+    suspend fun put(config: ServerConfig, path: String, json: String = "{}", version: Long? = null) = text(config, "PUT", path, json, version)
 
     /** Android's HttpURLConnection sends PATCH as is (the desktop JDK's does not). */
     suspend fun patch(config: ServerConfig, path: String, json: String) = text(config, "PATCH", path, json)
@@ -131,8 +132,8 @@ object Api {
             require(it.authority == URL(baseUrl.trim()).authority) { "Only addresses on your server can be used" }
         }
 
-    private suspend fun text(config: ServerConfig, method: String, path: String, json: String? = null): String = withContext(Dispatchers.IO) {
-        open(config, method, path).apply { json?.let { send(it) } }.withResponse { it.bufferedReader().readText() }
+    private suspend fun text(config: ServerConfig, method: String, path: String, json: String? = null, version: Long? = null): String = withContext(Dispatchers.IO) {
+        open(config, method, path).apply { version?.let { setRequestProperty("If-Match", "\"$it\"") }; json?.let { send(it) } }.withResponse { it.bufferedReader().readText() }
     }
 
     private fun open(config: ServerConfig, method: String, path: String, readTimeout: Int = 120_000) =

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +67,9 @@ class MessageActions(
     val regenerate: (() -> Unit)? = null,
     val fork: (() -> Unit)? = null,
     val reply: (() -> Unit)? = null,
+    /** Reads the answer aloud, or stops; [reading] while it does. */
+    val readAloud: (() -> Unit)? = null,
+    val reading: Boolean = false,
     /** Shows the message a reply quotes. */
     val showQuoted: (() -> Unit)? = null,
 )
@@ -136,15 +142,18 @@ private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean)
     actions?.let { ReplyActions(reply.text.trim(), it) }
 }
 
-/** Small buttons under a reply: copy its answer, write again, fork from here, reply to it. */
+/** Small buttons under a reply: copy its answer, hear it, write it again, fork from here, reply to it, share it. */
 @Composable
 private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier.offset(x = (-12).dp)) {
     val copy = rememberCopy()
+    val share = rememberShare()
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = tint) }
+    actions.readAloud?.takeIf { answer.isNotEmpty() }?.let { IconButton(onClick = it) { Icon(if (actions.reading) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (actions.reading) "Stop reading aloud" else "Read aloud", Modifier.size(20.dp), tint = if (actions.reading) MaterialTheme.colorScheme.primary else tint) } }
     actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, "Write this reply again", Modifier.size(20.dp), tint = tint) } }
     actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, "Fork from here", Modifier.size(20.dp), tint = tint) } }
     actions.reply?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.Reply, "Reply to this", Modifier.size(20.dp), tint = tint) } }
+    if (answer.isNotEmpty()) IconButton(onClick = { share(answer) }) { Icon(Icons.Outlined.Share, "Share", Modifier.size(20.dp), tint = tint) }
 }
 
 /** Every step of a reply under one heading, folded until tapped; while [live], the heading follows the latest step. */

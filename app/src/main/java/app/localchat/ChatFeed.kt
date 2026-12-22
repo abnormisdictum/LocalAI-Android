@@ -1,6 +1,8 @@
 package app.localchat
 
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.json.JSONObject
@@ -41,6 +43,9 @@ sealed interface ChatEvent {
 
     /** The model's context was compacted, from [before] to [after] tokens. */
     data class Compacted(val before: Int, val after: Int) : ChatEvent
+
+    /** What the chat does by itself changed (its loops): read how it stands. */
+    data object Standing : ChatEvent
 
     /** The transcript changed in a way events don't carry (an add-on posted): read it again. */
     data object Changed : ChatEvent
@@ -83,6 +88,7 @@ object ChatFeed {
                 if (failure is ServerError && failure.code < 500 && failure.code != 429) throw failure
                 failure
             }
+            currentCoroutineContext().ensureActive() // leaving the chat closes the stream too, and then nobody listens any more
             emit(ChatEvent.Dropped(++drops, failure))
             delay(minOf(MAX_WAIT_MS, 1_000L shl minOf(drops - 1, 5)))
         }
@@ -102,6 +108,7 @@ object ChatFeed {
             "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Request(usage(it)) }
             "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))
             "posted", "goal" -> ChatEvent.Changed
+            "loops" -> ChatEvent.Standing
             "cleared" -> ChatEvent.Cleared
             "trigger_proposed", "host_exec_consent", "egress_consent", "egress_card", "handover", "sub_agent_started", "sub_agent_done" -> ChatEvent.Waiting
             "resync" -> ChatEvent.Connected(caughtUp = false)

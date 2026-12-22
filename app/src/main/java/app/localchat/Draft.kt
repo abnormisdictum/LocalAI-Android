@@ -2,7 +2,6 @@ package app.localchat
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -57,6 +56,22 @@ class Draft {
         } else {
             text = new
         }
+    }
+
+    /** Puts [new] in the box as it is, however long. */
+    fun write(new: String) {
+        text = new
+    }
+
+    /** Adds words that were spoken after the ones already there. */
+    fun dictate(words: String) {
+        if (words.isNotBlank()) text = text.trimEnd() + (if (text.isBlank()) "" else " ") + words.trim()
+    }
+
+    /** A message that couldn't be sent comes back, before anything written since. */
+    fun giveBack(message: String, unsent: List<PendingFile>) {
+        text = listOf(message, text).filter(String::isNotBlank).joinToString("\n\n")
+        files = unsent + files
     }
 
     fun add(file: PendingFile) {

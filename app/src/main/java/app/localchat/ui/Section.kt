@@ -7,55 +7,34 @@ import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.getValue
 import android.content.ClipData
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
-
 import androidx.compose.ui.text.input.KeyboardType
-
 import androidx.compose.material.icons.outlined.VisibilityOff
-
 import androidx.compose.material.icons.outlined.Visibility
-
 import androidx.compose.foundation.text.input.TextFieldState
-
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-
 import androidx.compose.foundation.text.input.OutputTransformation
-
 import androidx.compose.foundation.text.KeyboardOptions
-
 import androidx.compose.ui.unit.Dp
-
 import androidx.compose.ui.semantics.semantics
-
 import androidx.compose.ui.semantics.contentDescription
-
 import androidx.compose.ui.draw.alpha
-
 import androidx.compose.foundation.background
-
 import androidx.compose.animation.core.tween
-
 import androidx.compose.animation.core.rememberInfiniteTransition
-
 import androidx.compose.animation.core.infiniteRepeatable
-
 import androidx.compose.animation.core.animateFloat
-
 import androidx.compose.animation.core.RepeatMode
-
 import kotlinx.coroutines.launch
-
 import androidx.compose.runtime.rememberCoroutineScope
-
 import androidx.compose.material3.CircularProgressIndicator
-
 import androidx.compose.material.icons.outlined.AutoAwesome
-
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -81,6 +60,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -114,6 +94,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -247,6 +228,10 @@ fun PanelRow(title: String, detail: String, icon: ImageVector? = null, onClick: 
     modifier = Modifier.clip(MaterialTheme.shapes.medium).then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
 ) { Text(title) }
 
+/** Makes a whole row a switch that is [on]; one that isn't [free] can't be moved. */
+@Composable
+fun Modifier.toggle(on: Boolean, free: Boolean = true, onSet: (Boolean) -> Unit) = clip(MaterialTheme.shapes.medium).toggleable(on, enabled = free, role = Role.Switch, onValueChange = onSet)
+
 /** An icon on a soft circle of the theme's secondary colour. */
 @Composable
 fun Badge(icon: ImageVector) = Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -283,13 +268,13 @@ fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, 
 
 /** A search field that narrows a list as you type. */
 @Composable
-fun FilterField(value: String, onChange: (String) -> Unit, label: String) = OutlinedTextField(
+fun FilterField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) = OutlinedTextField(
     value, onChange,
     placeholder = { Text(label) },
     leadingIcon = { Icon(Icons.Outlined.Search, null) },
     singleLine = true,
     shape = CircleShape,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
 )
 
 /** A small heading inside a list. */
@@ -427,6 +412,13 @@ fun rememberCopy(): (String) -> Unit {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Text", text))) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
     }
+}
+
+/** Hands text to another app the person picks on Android's own share sheet. */
+@Composable
+fun rememberShare(): (String) -> Unit {
+    val context = LocalContext.current
+    return { text -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
 }
 
 /** A slider that can be left at the model's default with its switch. */

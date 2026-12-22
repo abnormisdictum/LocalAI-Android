@@ -2,7 +2,6 @@ package app.localchat.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -48,6 +47,7 @@ object Screens {
     const val API_KEYS = "api_keys"
     const val LICENSES = "licenses"
     const val PROJECTS = "projects"
+    const val SEARCH = "search"
     val dock = listOf(
         Destination(CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
         Destination(AGENTS, "Agents", Icons.Outlined.SmartToy),
@@ -82,6 +82,7 @@ private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, dock:
     val connected = vm.session.connected
     when (screen) {
         Screens.PROJECTS -> ProjectsScreen(vm, go)
+        Screens.SEARCH -> SearchScreen(vm, onBack = { go(Screens.CHAT) }, onOpen = { vm.open(it.chat, it.seq); go(Screens.CHAT) })
         Screens.AGENTS -> AgentsScreen(vm.session.config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
         Screens.KNOWLEDGE -> KnowledgeScreen(vm.session.config, dock)
         Screens.MODELS -> ModelsScreen(vm.session.config, dock)
