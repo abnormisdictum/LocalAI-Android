@@ -1,6 +1,5 @@
 package app.localchat
 
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +14,23 @@ data class InstalledModel(
     val disabled: Boolean = false,
     val pinned: Boolean = false,
     val loaded: Boolean = false,
+)
+
+/**
+ * An install or removal the server works on, started here or elsewhere: how far it is (0 to 100, and in
+ * bytes when it downloads), or why it failed ([error]), until the person has seen that.
+ */
+data class ModelJob(
+    val id: String,
+    val model: String,
+    val name: String,
+    val removing: Boolean = false,
+    val queued: Boolean = false,
+    val progress: Int = 0,
+    val bytes: Long = 0,
+    val total: Long = 0,
+    val error: String = "",
+    val cancellable: Boolean = false,
 )
 
 /** Model management: what is installed, what the galleries offer, install and remove, load and unload. */
@@ -65,22 +81,22 @@ object Models {
             )
         }
 
-    /** Installs a gallery model and waits for the job, reporting progress from 0 to 100. */
-    suspend fun install(config: ServerConfig, id: String, progress: (Double) -> Unit) =
-        follow(config, Api.post(config, "/models/apply", JSONObject().put("id", id).toString()), progress)
+    /** Asks the server to install a gallery model; it is then one of the [jobs]. */
+    suspend fun install(config: ServerConfig, id: String) = Api.post(config, Api.path("/api/models/install", id))
 
-    suspend fun remove(config: ServerConfig, name: String) =
-        follow(config, Api.post(config, Api.path("/models/delete", name)), {})
+    /** Asks the server to remove a model and its files; it is then one of the [jobs]. */
+    suspend fun remove(config: ServerConfig, name: String) = Api.post(config, Api.path("/api/models/delete", name))
 
-    /** Polls a gallery job until it ends; a failed job becomes an exception with the server's message. */
-    private suspend fun follow(config: ServerConfig, response: String, progress: (Double) -> Unit) {
-        val job = Api.path("/models/jobs", JSONObject(response).getString("uuid"))
-        while (true) {
-            val status = JSONObject(Api.get(config, job))
-            progress(status.optDouble("progress", 0.0))
-            status.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let { error(it) }
-            if (status.optBoolean("processed")) return
-            delay(1_000)
+    /** What the server installs or removes now (models and the engines they need), and what failed. Finished ones are gone from it. */
+    suspend fun jobs(config: ServerConfig): List<ModelJob> =
+        Json.objects(JSONObject(Api.get(config, "/api/operations")).optJSONArray("operations")).filterNot { it.optBoolean("isAddon") || it.optBoolean("isPlugin") }.map {
+            ModelJob(
+                it.getString("jobID"), it.optString("id"), it.optString("name"), it.optBoolean("isDeletion"), it.optBoolean("isQueued"),
+                it.optInt("progress"), it.optLong("currentBytes"), it.optLong("totalBytes"), it.optString("error"), it.optBoolean("cancellable"),
+            )
         }
-    }
+
+    /** Stops a running [job], or takes a failed one off the list. */
+    suspend fun end(config: ServerConfig, job: ModelJob) =
+        Api.post(config, Api.path("/api/operations", job.id) + if (job.error.isEmpty()) "/cancel" else "/dismiss")
 }

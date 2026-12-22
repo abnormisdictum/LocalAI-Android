@@ -91,7 +91,7 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
     }, button = {
         if (!locked) {
             ActionButton("Save", Icons.Outlined.Save) {
-                if (connector.name.isNotBlank() && !remote.busy) remote.act {
+                if (connector.name.isNotBlank()) remote.finish {
                     Connectors.save(config, connector.copy(args = connector.args.filter(String::isNotBlank)), ConnectorSecrets(secret(token), secret(headers), secret(env)))
                     onDone()
                 }

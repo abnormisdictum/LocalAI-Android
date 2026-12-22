@@ -156,7 +156,7 @@ object Api {
 
     /** Runs [read] on a successful response body, turns any other status into a [ServerError], and always disconnects. */
     private inline fun <T> HttpURLConnection.withResponse(read: (InputStream) -> T): T = try {
-        if (responseCode !in 200..299) throw ServerError(responseCode, errorStream?.bufferedReader()?.use { it.readText().take(300) }.orEmpty())
+        if (responseCode !in 200..299) throw ServerError(responseCode, errorStream?.bufferedReader()?.use { it.readText().take(10_000) }.orEmpty())
         inputStream.use(read)
     } finally {
         disconnect()
@@ -184,5 +184,3 @@ sealed interface Sse {
 /** How long an event stream may stay silent before it counts as dropped: three missed heartbeats. */
 const val SILENT_MS = 45_000
 
-/** A reply outside 200 to 299, with the server's status [code] and the start of its error text. */
-class ServerError(val code: Int, detail: String) : IOException("Server replied $code: $detail")

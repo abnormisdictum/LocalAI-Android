@@ -1,5 +1,6 @@
 package app.localchat
 
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -16,10 +17,17 @@ data class Access(val admin: Boolean, val granted: Set<String> = emptySet(), val
 
         /**
          * Reads /api/auth/status (who is signed in, their role and permissions) and /api/features (what
-         * runs on the server). A server without user accounts lets every key do everything.
+         * runs on the server). A server without user accounts lets every key do everything. One that
+         * can't be reached, or has a problem, says nothing about it: that is a failure.
          */
         suspend fun load(config: ServerConfig): Access {
-            val status = runCatching { JSONObject(Api.get(config, "/api/auth/status")) }.getOrNull() ?: return FULL
+            val status = try {
+                JSONObject(Api.get(config, "/api/auth/status"))
+            } catch (missing: ServerError) {
+                if (missing.code < 500) return FULL else throw missing
+            } catch (_: JSONException) {
+                return FULL // not LocalAI's answer: a server or a proxy that doesn't know the address
+            }
             val user = status.optJSONObject("user")
             val features = runCatching { JSONObject(Api.get(config, "/api/features")) }.getOrNull()
             return Access(

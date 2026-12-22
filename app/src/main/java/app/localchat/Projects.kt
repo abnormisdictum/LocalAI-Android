@@ -119,7 +119,7 @@ object Projects {
     fun validMemoryName(name: String) = memoryName.matches(name)
 
     /** True when [error] says projects are switched off on the server (or for this person). */
-    fun isOff(error: Throwable) = error is ServerError && (error.code == 403 || (error.code == 409 && "projects_off" in error.message.orEmpty()))
+    fun isOff(error: Throwable) = error is ServerError && (error.code == 403 || (error.code == 409 && error.type == "projects_off"))
 
     private fun path(id: String, rest: String = "") = Api.path(BASE, id) + rest
 
@@ -160,8 +160,20 @@ object Projects {
     suspend fun memoryText(config: ServerConfig, project: Project, file: String) =
         Chats.file(config, "/Projects/${project.slug}/memory/$file").decodeToString()
 
-    suspend fun saveMemory(config: ServerConfig, id: String, file: String, text: String) =
-        Api.put(config, path(id, "/memory/") + Api.encode(file), JSONObject().put("content", text).toString())
+    /**
+     * Saves [text] as memory [file], which was [before] when the person began to edit it ("" when new).
+     * Chats write to these files too, and the server just replaces them, so it is read again first: a
+     * file that changed meanwhile isn't overwritten.
+     */
+    suspend fun saveMemory(config: ServerConfig, project: Project, file: String, before: String, text: String) {
+        check(text.encodeToByteArray().size <= MEMORY_MAX) { "$file is too large: a memory file holds at most 16 KB." }
+        val now = if (file == INDEX) memory(config, project.id).index else optional("") { memoryText(config, project, file) }
+        check(now == before) { "$file changed on the server while you were editing, so nothing was saved. Copy your text, go back, and open the file again." }
+        Api.put(config, path(project.id, "/memory/") + Api.encode(file), JSONObject().put("content", text).toString())
+    }
+
+    /** The memory file every chat of a project reads. */
+    const val INDEX = "index.md"
 
     /** Puts a chat in [projectId], or takes it out of its project when empty. The chat must be idle. */
     suspend fun move(config: ServerConfig, chat: String, projectId: String) =

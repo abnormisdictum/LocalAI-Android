@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
@@ -32,6 +35,8 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** The real app on a simulated phone, against a fake LocalAI: what a person typed or set is never lost. */
 @RunWith(RobolectricTestRunner::class)
@@ -71,10 +76,13 @@ class ScreensTest {
         start()
     }
 
-    /** A chat's event stream, open and quiet until the test ends. */
+    /** What the open chat's event stream says next. */
+    private val events = LinkedBlockingQueue<String>()
+
+    /** A chat's event stream, open until the test ends. */
     private fun heartbeats(exchange: HttpExchange) {
         exchange.sendResponseHeaders(200, 0)
-        runCatching { while (true) exchange.responseBody.apply { write(": heartbeat\n\n".toByteArray()); flush(); Thread.sleep(100) } }
+        runCatching { while (true) exchange.responseBody.apply { write(((events.poll(100, TimeUnit.MILLISECONDS)?.let { "data: $it" } ?: ": heartbeat") + "\n\n").toByteArray()); flush() } }
     }
 
     private var app: ActivityScenario<MainActivity>? = null
@@ -181,6 +189,79 @@ class ScreensTest {
         assertEquals("Trip (browser)", saved.getString("title"))
         assertEquals("Book a table", saved.getJSONArray("messages").getJSONObject(0).getString("text"))
         assertFalse(sent.containsKey("DELETE /api/chats/c1"))
+    }
+
+    @Test fun installsComeFromTheServerAndFailuresSayWhy() {
+        answers["GET /models/available"] = """[{"name":"phi","gallery":{"name":"localai"}}]"""
+        answers["GET /api/operations"] = """{"operations":[{"id":"localai@phi","name":"phi","jobID":"j1","progress":46,"cancellable":true},{"id":"big","name":"big","jobID":"j2","error":"no space left"}]}"""
+        answers["POST /api/operations/j1/cancel"] = "{}"
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Models"))
+        see(hasText("Installing · 46%"))
+        assertTrue(shown(hasText("Couldn't install it: no space left")))
+        tap(hasText("Gallery"))
+        see(hasText("Installing · 46%"))
+        tap(hasContentDescription("Cancel phi"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/operations/j1/cancel") }
+    }
+
+    @Test fun aSettingThatIsNotANumberIsNotSaved() {
+        answers["GET /api/settings"] = """{"max_active_backends":4}"""
+        answers["POST /api/settings"] = "{}"
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Server settings"))
+        see(hasSetTextAction() and hasText("4"))
+        rule.onNode(hasSetTextAction() and hasText("4")).performTextReplacement("ten")
+        see(hasText("Enter a number."))
+        tap(hasContentDescription("Save changes"))
+        see(hasText("needs a number", substring = true))
+        assertFalse(sent.containsKey("POST /api/settings"))
+        rule.onNode(hasSetTextAction() and hasText("ten")).performTextReplacement("8")
+        tap(hasContentDescription("Save changes"))
+        rule.waitUntil(WAIT) { sent["POST /api/settings"]?.let { JSONObject(it).getInt("max_active_backends") } == 8 }
+    }
+
+    @Test fun readingFurtherUpIsNotInterrupted() {
+        val say = { last: Int -> (1..last).joinToString(",", """{"messages":[""", "]}") { """{"seq":$it,"role":"${if (it % 2 == 1) "user" else "assistant"}","text":"Line $it"}""" } }
+        answers["GET /api/chats/c1/messages"] = say(60)
+        launch(chat = "c1")
+        see(hasText("Line 60"))
+        assertFalse(shown(hasText("Newest")))
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performTouchInput { repeat(4) { swipeDown(startY = centerY / 2, endY = centerY) } }
+        see(hasText("Newest"))
+        events += """{"kind":"turn_start"}"""
+        events += """{"kind":"text","text":"A new answer","turn":31}"""
+        see(hasContentDescription("Stop"))
+        rule.waitUntil(WAIT) { events.isEmpty() }
+        Thread.sleep(300)
+        rule.waitForIdle()
+        assertFalse(shown(hasText("A new answer")))
+        tap(hasText("Newest"))
+        see(hasText("A new answer"))
+        assertFalse(shown(hasText("Newest")))
+    }
+
+    @Test fun aGrowingReplyStaysInView() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"}]}"""
+        launch(chat = "c1")
+        see(hasText("Hi there"))
+        events += """{"kind":"turn_start"}"""
+        repeat(60) { events += """{"kind":"text","text":"Part $it\n\n","turn":2}""" }
+        see(hasText("Part 59", substring = true))
+        rule.waitForIdle()
+        assertFalse(shown(hasText("Newest")))
+    }
+
+    @Test fun codeHasItsOwnCopyButton() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Sort"},{"seq":2,"role":"assistant","text":"Use this:\n\n```python\npeople.sort()\n```\n\nDone."}]}"""
+        launch(chat = "c1")
+        see(hasText("people.sort()"))
+        tap(hasText("Copy"))
+        rule.waitForIdle()
+        val clipboard = ApplicationProvider.getApplicationContext<Context>().getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals("people.sort()", clipboard.primaryClip?.getItemAt(0)?.text.toString())
     }
 
     /** Opens the app on this test's server, on chat [chat] when given. */

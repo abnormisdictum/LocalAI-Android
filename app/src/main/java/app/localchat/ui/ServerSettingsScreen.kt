@@ -61,7 +61,7 @@ fun ServerSettingsScreen(config: ServerConfig, onBack: () -> Unit) {
                 val count = settings.size.let { if (it == 1) "1 setting" else "$it settings" }
                 Panel(group.title, groupIcons[SettingsCatalog.groups.indexOf(group)], count, startOpen = !dev || index == 0) {
                     settings.forEach { setting ->
-                        SettingRow(setting.key, changed[setting.key] ?: setting.value, dev) { changed = changed + (setting.key to it) }
+                        SettingRow(setting, changed[setting.key] ?: setting.value, dev) { changed = changed + (setting.key to it) }
                     }
                 }
             }
@@ -69,9 +69,11 @@ fun ServerSettingsScreen(config: ServerConfig, onBack: () -> Unit) {
     }
 }
 
-/** A switch for a yes/no setting, a field for anything else; developer mode adds the server's name for it. */
+/** A switch for a yes/no setting, a field for anything else; developer mode adds the server's name for it. [value] is what it is set to here. */
 @Composable
-private fun SettingRow(key: String, value: Any, dev: Boolean, onChange: (Any) -> Unit) {
+private fun SettingRow(setting: Setting, value: Any, dev: Boolean, onChange: (Any) -> Unit) {
+    val key = setting.key
+    val wrong = setting.value is Number && number(value.toString()) == null
     val help = listOf(SettingsCatalog.help(key), key.takeIf { dev }.orEmpty()).filter(String::isNotBlank).joinToString("\n")
     if (value is Boolean) {
         PanelRow(SettingsCatalog.name(key), help, trailing = { Switch(value, onCheckedChange = onChange) })
@@ -80,17 +82,19 @@ private fun SettingRow(key: String, value: Any, dev: Boolean, onChange: (Any) ->
             value.toString(),
             { onChange(it) },
             label = { Text(SettingsCatalog.name(key)) },
-            supportingText = help.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+            isError = wrong,
+            supportingText = (if (wrong) "Enter a number." else help).takeIf { it.isNotBlank() }?.let { { Text(it) } },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = if (value is Number) KeyboardType.Decimal else KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = if (setting.value is Number) KeyboardType.Decimal else KeyboardType.Text),
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
-/** Turns edited text back into numbers where the server had a number; text that is not a number is left out. */
+private fun number(text: String): Number? = text.trim().let { it.toLongOrNull() ?: it.toDoubleOrNull()?.takeIf(Double::isFinite) }
+
+/** Turns edited text back into numbers where the server had a number; nothing is saved while one of them isn't a number. */
 private fun typed(original: List<Setting>, changed: Map<String, Any>): List<Setting> = original.mapNotNull { setting ->
     val edit = changed[setting.key] ?: return@mapNotNull null
-    val value = if (setting.value is Number) edit.toString().let { it.toLongOrNull() ?: it.toDoubleOrNull() } else edit
-    value?.let { Setting(setting.key, it) }
+    Setting(setting.key, if (setting.value is Number) checkNotNull(number(edit.toString())) { "“${SettingsCatalog.name(setting.key)}” needs a number. Nothing was saved yet." } else edit)
 }

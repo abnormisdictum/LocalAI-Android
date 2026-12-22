@@ -17,6 +17,18 @@ class FriendlyTest {
     }
 
     @Test
+    fun theServersOwnWordsAreShown() {
+        val said = { code: Int, body: String -> Errors.plain(ServerError(code, body)) }
+        assertEquals("The chat is running.", said(409, """{"error":{"message":"the chat is running","type":"conflict"}}"""))
+        assertEquals("File required.", said(400, """{"error":"file required"}"""))
+        assertEquals("Model not found.", said(404, """{"error":{"code":404,"message":"code=404, message=model not found, internal=EOF"}}"""))
+        assertEquals("The server ran into a problem: Out of memory.", said(500, """{"error":{"message":"out of memory"}}"""))
+        assertTrue(said(404, """{"error":{"message":"Resource not found"}}""").startsWith("This server doesn't offer that"))
+        assertTrue(said(403, "<html>Forbidden</html>").contains("API key"))
+        assertEquals("projects_off", ServerError(409, """{"error":{"message":"x","type":"projects_off"}}""").type)
+    }
+
+    @Test
     fun developerModeAddsTheTechnicalText() {
         val error = ServerError(500, "boom")
         assertEquals(Errors.plain(error), Errors.describe(error, detail = false))

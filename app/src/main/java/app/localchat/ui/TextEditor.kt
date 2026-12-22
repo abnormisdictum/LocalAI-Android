@@ -32,7 +32,8 @@ import androidx.compose.ui.window.DialogProperties
 /**
  * A longer text, full screen, to read and change: a pasted text before it is sent, or the Talk assistant's
  * instructions. Back leaves it as it was, [actions] act on the text being edited (removing it,
- * resetting it), Done keeps the changes. [about] says what the text is for.
+ * resetting it), Done keeps the changes. [about] says what the text is for, and [problem] why the
+ * changes couldn't be kept.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +44,7 @@ fun TextEditor(
     onDismiss: () -> Unit,
     about: String? = null,
     monospace: Boolean = false,
+    problem: String? = null,
     actions: @Composable (setText: (String) -> Unit) -> Unit = {},
 ) = Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     var text by rememberSaveable { mutableStateOf(initial) }
@@ -64,6 +66,7 @@ fun TextEditor(
         },
     ) { padding ->
         Column(Modifier.padding(padding).imePadding().fillMaxSize()) {
+            problem?.let { ErrorBanner(it) }
             about?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             TextField(
                 value = text,

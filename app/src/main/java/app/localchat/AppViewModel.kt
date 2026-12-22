@@ -26,6 +26,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val chatList: ChatList = ChatList(session, viewModelScope) { conversation.current?.id }
     val projects = ProjectList(session, viewModelScope, feedback)
     val setups = SetupList(session)
+    val uploads = Uploads(session, viewModelScope)
     val browser: BrowserChats = BrowserChats(
         session, feedback, viewModelScope, BrowserLink(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
@@ -65,19 +66,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Uses another server, or the same one with another key or headers. Moving to another server
-     * leaves nothing of the last one: its open chat, browsers (saved there first) and list go.
+     * Uses another server, or the same one with another key or headers, which may be another person's.
+     * Nothing of the last one is left: its open chat, browsers (saved there first), uploads and lists go.
      */
     fun connect(baseUrl: String, apiKey: String, headers: String) {
         val before = session.config
         session.connect(baseUrl, apiKey, headers)
-        if (session.config.baseUrl != before.baseUrl) {
+        if (session.config != before) {
             val closed = browser.closeAll()
             conversation.newChat()
             chatList.reset()
             projects.reset()
             setups.reset()
             inbox.reset()
+            uploads.reset()
             alerts.clear()
             if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
         }

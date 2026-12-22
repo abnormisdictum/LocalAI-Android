@@ -51,7 +51,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,16 +58,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import android.text.format.Formatter
 import app.localchat.GalleryModel
+import app.localchat.ModelJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import app.localchat.Models
 import app.localchat.ServerConfig
 
-/** Installed models, and the gallery to install more from. */
+/** How often the server is asked how far its jobs are: while some run, and otherwise (one may start elsewhere). */
+private const val BUSY_MS = 1_000L
+private const val IDLE_MS = 5_000L
+
+/**
+ * Installed models, and the gallery to install more from. Installs and removals run on the server, so
+ * they are read from it for as long as this screen is looked at, whoever started them.
+ */
 @Composable
 fun ModelsScreen(config: ServerConfig, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val installed = rememberRemote { Models.detailed(config) }
-    LaunchedEffect(tab) { if (tab == 0 && installed.data != null) installed.reload() }
+    var jobs by remember { mutableStateOf(emptyList<ModelJob>()) }
+    var finished by remember { mutableIntStateOf(0) }
+    val readJobs = suspend { jobs = readJobs(config, jobs) }
+    val installed = rememberRemote { Models.detailed(config).also { readJobs() } }
+    LaunchedEffect(finished) { if (finished > 0) installed.reload() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(if (jobs.any { it.error.isEmpty() }) BUSY_MS else IDLE_MS)
+                val before = jobs
+                readJobs()
+                // What is gone is done: it is installed, or removed.
+                if (before.any { job -> job.error.isEmpty() && jobs.none { it.id == job.id } }) finished++
+            }
+        }
+    }
     Section("Models", onBack = onBack, actions = {
         IconButton(onClick = { installed.act { Models.reloadAll(config) } }) { Icon(Icons.Outlined.Refresh, "Read model files again") }
     }) {
@@ -76,21 +108,58 @@ fun ModelsScreen(config: ServerConfig, onBack: () -> Unit) {
             Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Installed") }, icon = { Icon(Icons.Outlined.Inventory2, null) })
             Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Gallery") }, icon = { Icon(Icons.Outlined.Explore, null) })
         }
-        if (tab == 0) Installed(config, installed) else Gallery(config)
+        if (tab == 0) Installed(config, installed, jobs) else Gallery(config, jobs, finished, readJobs)
     }
 }
 
+/** The server's jobs now; [last] when they can't be read (the connection dropped for a moment, or the server keeps no such list). */
+private suspend fun readJobs(config: ServerConfig, last: List<ModelJob>) = try {
+    Models.jobs(config)
+} catch (left: CancellationException) {
+    throw left
+} catch (_: Exception) {
+    last
+}
+
 @Composable
-private fun Installed(config: ServerConfig, remote: Remote<List<InstalledModel>>) {
+private fun Installed(config: ServerConfig, remote: Remote<List<InstalledModel>>, jobs: List<ModelJob>) {
     var filter by rememberSaveable { mutableStateOf("") }
     Status(remote)
-    if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Memory, "No models installed yet. Find one in the Gallery tab.")
+    if (remote.data?.isEmpty() == true && jobs.isEmpty()) EmptyState(Icons.Outlined.Memory, "No models installed yet. Find one in the Gallery tab.")
     LazyColumn(contentPadding = ListPadding) {
+        jobs(jobs) { job -> remote.act { Models.end(config, job) } }
         if (remote.data.orEmpty().size > 5) item { FilterField(filter, { filter = it }, "Find a model") }
         items(remote.data.orEmpty().filter { it.id.contains(filter, ignoreCase = true) }, key = { it.id }) { model ->
             Item(model.id, if (model.disabled) Icons.Outlined.Block else Icons.Outlined.Memory, state(model), trailing = { ModelMenu(config, model, remote) })
         }
     }
+}
+
+/** What the server is installing or removing, at the top of a list; [onEnd] stops a job or takes away a failed one. */
+private fun LazyListScope.jobs(jobs: List<ModelJob>, onEnd: (ModelJob) -> Unit) {
+    if (jobs.isEmpty()) return
+    item(key = "jobs") { ListHeader("On its way") }
+    items(jobs, key = { "job " + it.id }) { JobItem(it) { onEnd(it) } }
+    item(key = "rest") { ListHeader("Models") }
+}
+
+/** One job: the model, how far it is or why it failed, and a button to stop it or take it away. */
+@Composable
+private fun JobItem(job: ModelJob, onEnd: () -> Unit) = Column {
+    val context = LocalContext.current
+    val size = { bytes: Long -> Formatter.formatShortFileSize(context, bytes) }
+    val failed = job.error.isNotEmpty()
+    val state = when {
+        failed -> (if (job.removing) "Couldn't remove it: " else "Couldn't install it: ") + job.error
+        job.queued -> "Waiting to start"
+        job.removing -> "Removing"
+        job.total > 0 -> "Downloading · ${job.progress}% · ${size(job.bytes)} of ${size(job.total)}"
+        else -> "Installing · ${job.progress}%"
+    }
+    Item(job.name, if (failed) Icons.Outlined.ErrorOutline else Icons.Outlined.Download, state, trailing = {
+        if (failed || job.cancellable) IconButton(onClick = onEnd) { Icon(Icons.Outlined.Close, if (failed) "Dismiss ${job.name}" else "Cancel ${job.name}") }
+    })
+    if (!failed && !job.queued) LinearProgressIndicator(progress = { job.progress / 100f }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
 }
 
 /** A model's state in words: in memory, kept loaded, switched off, and what it can do. */
@@ -127,18 +196,12 @@ private fun ModelMenu(config: ServerConfig, model: InstalledModel, remote: Remot
 }
 
 @Composable
-private fun Gallery(config: ServerConfig) {
-    val remote = rememberRemote { Models.gallery(config) }
+private fun Gallery(config: ServerConfig, jobs: List<ModelJob>, finished: Int, readJobs: suspend () -> Unit) {
+    val remote = rememberRemote { Models.gallery(config).also { readJobs() } }
+    LaunchedEffect(finished) { if (remote.data != null) remote.reload() }
     var query by rememberSaveable { mutableStateOf("") }
-    var installing by rememberSaveable { mutableStateOf("") }
-    var progress by rememberSaveable { mutableFloatStateOf(0f) }
+    val going = jobs.filter { it.error.isEmpty() }.map(ModelJob::model)
     Status(remote)
-    if (installing.isNotEmpty() && remote.busy) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("Installing $installing: ${progress.toInt()}%", style = MaterialTheme.typography.labelLarge)
-            LinearProgressIndicator(progress = { progress / 100 }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-        }
-    }
     OutlinedTextField(
         query, { query = it },
         label = { Text("Search the gallery") },
@@ -147,11 +210,9 @@ private fun Gallery(config: ServerConfig) {
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     )
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        jobs(jobs) { job -> remote.act { Models.end(config, job) } }
         items(remote.data.orEmpty().filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }, key = { it.id }) { model ->
-            GalleryCard(model, installEnabled = !remote.busy) {
-                installing = model.name
-                remote.act { Models.install(config, model.id) { progress = it.toFloat() } }
-            }
+            GalleryCard(model, installEnabled = !remote.busy && model.id !in going) { remote.act { Models.install(config, model.id) } }
         }
     }
 }

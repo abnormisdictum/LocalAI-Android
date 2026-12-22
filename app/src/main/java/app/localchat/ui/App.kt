@@ -93,7 +93,7 @@ private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, back:
         Screens.PROJECTS -> ProjectsScreen(vm, go, back)
         Screens.SEARCH -> SearchScreen(vm, back, onOpen = { vm.open(it.chat, it.seq); go(Screens.CHAT) })
         Screens.AGENTS -> AgentsScreen(config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
-        Screens.KNOWLEDGE -> KnowledgeScreen(config, back)
+        Screens.KNOWLEDGE -> KnowledgeScreen(config, vm.uploads, back)
         Screens.MODELS -> ModelsScreen(config, back)
         Screens.SETTINGS -> SettingsScreen(vm, back.takeIf { vm.session.connected }, go)
         Screens.SERVER_SETTINGS -> ServerSettingsScreen(config, back)
