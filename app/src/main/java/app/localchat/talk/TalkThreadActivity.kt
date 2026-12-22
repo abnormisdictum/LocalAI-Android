@@ -38,10 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.localchat.Chat
-import app.localchat.Chats
-import app.localchat.Line
-import app.localchat.Thinking
+import app.localchat.chat.Chat
+import app.localchat.chat.Chats
+import app.localchat.chat.Line
+import app.localchat.chat.Thinking
 import app.localchat.core.Errors
 import app.localchat.ui.Confirm
 import app.localchat.ui.EmptyState

@@ -4,6 +4,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.chat.ThinkTags
 import app.localchat.core.Access
 import app.localchat.core.Branding
 import app.localchat.core.Http
@@ -11,6 +12,7 @@ import app.localchat.core.ServerConfig
 import app.localchat.core.access
 import app.localchat.core.branding
 import app.localchat.core.models
+import app.localchat.settings.Settings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 

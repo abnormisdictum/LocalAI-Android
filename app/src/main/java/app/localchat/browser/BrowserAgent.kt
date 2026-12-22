@@ -1,9 +1,9 @@
 package app.localchat.browser
 
-import app.localchat.ChatSettings
-import app.localchat.Chats
-import app.localchat.Completions
-import app.localchat.Line
+import app.localchat.chat.ChatSettings
+import app.localchat.chat.Chats
+import app.localchat.chat.Completions
+import app.localchat.chat.Line
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text

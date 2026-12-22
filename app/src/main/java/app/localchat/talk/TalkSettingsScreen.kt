@@ -84,12 +84,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.localchat.Agents
-import app.localchat.InstalledModel
-import app.localchat.Models
-import app.localchat.Thinking
+import app.localchat.agents.Agents
+import app.localchat.chat.Thinking
 import app.localchat.core.Errors
 import app.localchat.core.models
+import app.localchat.server.InstalledModel
+import app.localchat.server.Models
 import app.localchat.ui.EffortChoice
 import app.localchat.ui.Field
 import app.localchat.ui.FormGroup
@@ -218,7 +218,7 @@ private fun ConnectionPanel(prefs: TalkPrefs) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = {
-                val app = app.localchat.Settings(context).load()
+                val app = app.localchat.settings.Settings(context).load()
                 url = app.baseUrl
                 key.setTextAndPlaceCursorAtEnd(app.apiKey)
                 headers.setTextAndPlaceCursorAtEnd(app.headers)

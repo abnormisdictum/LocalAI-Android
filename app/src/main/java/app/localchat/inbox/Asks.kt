@@ -1,10 +1,10 @@
 package app.localchat.inbox
 
-import app.localchat.AddonPost
-import app.localchat.Chats
-import app.localchat.Line
-import app.localchat.Glance
-import app.localchat.ToolCall
+import app.localchat.chat.AddonPost
+import app.localchat.chat.Chats
+import app.localchat.chat.Glance
+import app.localchat.chat.Line
+import app.localchat.chat.ToolCall
 import app.localchat.core.Body
 import app.localchat.core.Http
 import app.localchat.core.ServerError

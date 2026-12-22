@@ -1,6 +1,6 @@
 package app.localchat.talk
 
-import app.localchat.ChatSettings
+import app.localchat.chat.ChatSettings
 import app.localchat.core.ServerConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test

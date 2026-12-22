@@ -64,13 +64,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.localchat.Replies
+import app.localchat.chat.AskCard
+import app.localchat.chat.Replies
 import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.webPage
 import app.localchat.talk.Talk.Phase
-import app.localchat.ui.AskCard
 import app.localchat.ui.BrandLogo
 import app.localchat.ui.Hint
 import kotlin.math.PI

@@ -1,12 +1,12 @@
 package app.localchat.talk
 
-import app.localchat.Chat
-import app.localchat.ChatSettings
-import app.localchat.Chats
-import app.localchat.Projects
-import app.localchat.ToolLists
+import app.localchat.chat.Chat
+import app.localchat.chat.ChatSettings
+import app.localchat.chat.Chats
 import app.localchat.core.Http
 import app.localchat.core.ServerError
+import app.localchat.projects.Projects
+import app.localchat.projects.ToolLists
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime

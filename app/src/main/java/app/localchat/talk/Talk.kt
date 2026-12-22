@@ -8,13 +8,12 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.localchat.Agents
-import app.localchat.Chat
-import app.localchat.Chats
-import app.localchat.Models
-import app.localchat.Standing
-import app.localchat.Thinking
-import app.localchat.Titles
+import app.localchat.agents.Agents
+import app.localchat.chat.Chat
+import app.localchat.chat.Chats
+import app.localchat.chat.Standing
+import app.localchat.chat.Thinking
+import app.localchat.chat.Titles
 import app.localchat.core.Errors
 import app.localchat.core.Http
 import app.localchat.core.models
@@ -23,6 +22,7 @@ import app.localchat.inbox.Ask
 import app.localchat.inbox.answer
 import app.localchat.inbox.asks
 import app.localchat.inbox.saysYes
+import app.localchat.server.Models
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

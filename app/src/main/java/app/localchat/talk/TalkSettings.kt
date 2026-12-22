@@ -1,7 +1,7 @@
 package app.localchat.talk
 
-import app.localchat.ChatSettings
-import app.localchat.ThinkTags
+import app.localchat.chat.ChatSettings
+import app.localchat.chat.ThinkTags
 import app.localchat.core.Http
 import app.localchat.core.ServerConfig
 import app.localchat.core.text

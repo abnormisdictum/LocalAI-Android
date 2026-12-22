@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.inbox.Mail
+import app.localchat.projects.chats
 
 /** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable

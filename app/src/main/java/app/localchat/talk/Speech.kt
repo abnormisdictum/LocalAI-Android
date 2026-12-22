@@ -1,14 +1,14 @@
 package app.localchat.talk
 
 import android.content.Context
-import app.localchat.InstalledModel
-import app.localchat.Models
 import app.localchat.core.Body
 import app.localchat.core.Http
 import app.localchat.core.Upload
 import app.localchat.core.all
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.server.InstalledModel
+import app.localchat.server.Models
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig

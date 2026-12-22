@@ -1,8 +1,8 @@
 package app.localchat.talk
 
-import app.localchat.ChatEvent
-import app.localchat.Line
-import app.localchat.Sent
+import app.localchat.chat.ChatEvent
+import app.localchat.chat.Line
+import app.localchat.chat.Sent
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow

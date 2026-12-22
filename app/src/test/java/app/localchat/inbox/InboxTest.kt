@@ -1,12 +1,12 @@
 package app.localchat.inbox
 
 import app.localchat.Feedback
-import app.localchat.Prefs
 import app.localchat.Session
-import app.localchat.Settings
+import app.localchat.chat.Prefs
 import app.localchat.core.Http
 import app.localchat.core.ServerConfig
 import app.localchat.core.webPage
+import app.localchat.settings.Settings
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList

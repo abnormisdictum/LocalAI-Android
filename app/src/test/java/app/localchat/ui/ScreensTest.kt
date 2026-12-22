@@ -21,11 +21,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.localchat.AppViewModel
 import app.localchat.MainActivity
-import app.localchat.Settings
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.ServerConfig
 import app.localchat.core.Trail
+import app.localchat.files.what
+import app.localchat.projects.chats
+import app.localchat.settings.Settings
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress

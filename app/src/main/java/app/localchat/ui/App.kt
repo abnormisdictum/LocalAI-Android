@@ -23,11 +23,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.localchat.AppViewModel
-import app.localchat.Files
+import app.localchat.agents.AgentPage
+import app.localchat.agents.AgentsScreen
+import app.localchat.automations.AutomationPage
+import app.localchat.automations.RunPage
+import app.localchat.chat.ChatScreen
+import app.localchat.chat.SearchScreen
+import app.localchat.connections.ConnectorsScreen
 import app.localchat.core.Access
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.Trail
+import app.localchat.files.FileScreen
+import app.localchat.files.Files
+import app.localchat.files.FilesScreen
+import app.localchat.inbox.InboxScreen
+import app.localchat.knowledge.CollectionScreen
+import app.localchat.knowledge.KnowledgeScreen
+import app.localchat.projects.ProjectScreen
+import app.localchat.projects.ProjectsScreen
+import app.localchat.projects.SharedProjectScreen
+import app.localchat.server.ModelsScreen
+import app.localchat.server.ServerSettingsScreen
+import app.localchat.settings.ApiKeysScreen
+import app.localchat.settings.LicensesScreen
+import app.localchat.settings.SettingsScreen
+import app.localchat.skills.SkillPage
+import app.localchat.skills.SkillsScreen
 
 /** Whether developer mode is on: screens show technical settings and details only then. */
 val LocalDevMode = compositionLocalOf { false }

@@ -3,8 +3,8 @@ package app.localchat.talk
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import app.localchat.Settings
 import app.localchat.core.text
+import app.localchat.settings.Settings
 import org.json.JSONObject
 
 /**

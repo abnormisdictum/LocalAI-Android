@@ -1,10 +1,10 @@
 package app.localchat.talk
 
-import app.localchat.ChatEvent
-import app.localchat.ChatFeed
-import app.localchat.Chats
-import app.localchat.Sent
-import app.localchat.ToolCall
+import app.localchat.chat.ChatEvent
+import app.localchat.chat.ChatFeed
+import app.localchat.chat.Chats
+import app.localchat.chat.Sent
+import app.localchat.chat.ToolCall
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text

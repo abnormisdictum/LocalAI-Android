@@ -30,7 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.localchat.Chat
+import app.localchat.chat.Chat
 
 /**
  * The side panel's Talk threads (mockup R): Talk's own threads, read from Talk's server, in a folding

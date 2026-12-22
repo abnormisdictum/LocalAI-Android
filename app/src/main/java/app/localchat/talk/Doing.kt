@@ -1,6 +1,6 @@
 package app.localchat.talk
 
-import app.localchat.Replies
+import app.localchat.chat.Replies
 
 /** What a talk is doing at the moment, so the person is never left guessing: said on the talk sheet, and by a soft tick. */
 sealed interface Doing {

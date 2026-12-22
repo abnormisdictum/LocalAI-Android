@@ -7,10 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.RemoteInput
-import app.localchat.Chats
-import app.localchat.Settings
+import app.localchat.chat.Chats
 import app.localchat.core.Http
 import app.localchat.core.ServerError
+import app.localchat.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
