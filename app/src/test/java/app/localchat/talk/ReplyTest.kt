@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.IOException
 
 class ReplyTest {
     /** A chat's events, then a stream that stays open (as LocalAI's does). */
@@ -23,7 +24,10 @@ class ReplyTest {
         delay(60_000)
     }
 
-    private fun said(parts: List<ReplyPart>) = parts.joinToString("") { if (it is ReplyPart.Words) it.text else "|" }
+    private fun said(parts: List<ReplyPart>) = parts.filter { it !is ReplyPart.Now }.joinToString("") { if (it is ReplyPart.Words) it.text else "|" }
+
+    /** What the model was said to be doing, one after the other. */
+    private fun doings(parts: List<ReplyPart>) = parts.filterIsInstance<ReplyPart.Now>().map { it.doing }
 
     private fun run(events: Flow<ChatEvent>, send: (suspend () -> Sent)? = { Sent(started = true) }, working: () -> Boolean = { false }, transcript: String = "") = runBlocking {
         withTimeout(10_000) {
@@ -62,5 +66,20 @@ class ReplyTest {
     @Test fun wordsMissedWhileTheStreamDroppedComeFromTheTranscript() {
         val parts = run(events(0L to ChatEvent.TurnStart(1), 0L to ChatEvent.Text("Hel"), 0L to ChatEvent.Connected(caughtUp = false), 0L to ChatEvent.TurnEnd), transcript = "Hello there")
         assertEquals("Hello there|", said(parts))
+    }
+
+    @Test fun saysWhatTheModelDoesUntilItsTurnEnds() {
+        val parts = run(events(0L to ChatEvent.TurnStart(1), 0L to ChatEvent.Reasoning("Hm"), 0L to tool, 0L to tool.copy(done = true), 0L to ChatEvent.Text("Found it."), 0L to ChatEvent.TurnEnd))
+        assertEquals(listOf(Doing.Thinking, Doing.Thinking, Doing.Thinking, Doing.Using("search"), Doing.Thinking, null), doings(parts))
+    }
+
+    @Test fun saysWhenTheConnectionDropsAndIsBack() {
+        val parts = run(events(0L to ChatEvent.TurnStart(1), 0L to ChatEvent.Dropped(1, IOException()), 0L to ChatEvent.Connected(caughtUp = true), 0L to ChatEvent.TurnEnd))
+        assertEquals(listOf(Doing.Thinking, Doing.Thinking, Doing.Reconnecting, Doing.Thinking, null), doings(parts))
+    }
+
+    @Test fun saysTheThreadStillWorksAfterItsTurn() {
+        val parts = run(events(0L to ChatEvent.TurnStart(1), 0L to ChatEvent.TurnEnd, 350L to ChatEvent.TurnStart(2), 0L to ChatEvent.TurnEnd), working = { true })
+        assertEquals(listOf(Doing.Thinking, Doing.Thinking, null, Doing.StillWorking), doings(parts).take(4))
     }
 }

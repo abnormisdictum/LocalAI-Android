@@ -1,11 +1,14 @@
 package app.localchat.talk
 
+import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -51,20 +55,28 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.Branding
 import app.localchat.Asks
+import app.localchat.Replies
 import app.localchat.ui.AskCard
 import app.localchat.ui.BrandLogo
 import app.localchat.ui.Hint
 import app.localchat.talk.Talk.Phase
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * The talk sheet (mockups A and B): what was heard, the reply as it is written and then read aloud, and
+ * The talk sheet: what it is doing at the moment, what was heard, the reply as it is written and then read aloud, and
  * buttons to stop, to quieten the voice, or to close. Talk threads are read in the app's side panel.
  */
 @Composable
@@ -86,7 +98,7 @@ fun TalkSheet(talk: Talk, onClose: () -> Unit) {
         ) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Header(talk)
-                if (talk.phase == Phase.ANSWERING || talk.reply.isNotEmpty()) Answer(talk) else Listening(talk)
+                if (talk.phase == Phase.THINKING || talk.phase == Phase.ANSWERING || talk.reply.isNotEmpty()) Answer(talk) else Listening(talk)
                 talk.note?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                 talk.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 Buttons(talk, onClose)
@@ -147,7 +159,6 @@ private fun Listening(talk: Talk) = Column(Modifier.fillMaxWidth().padding(top =
         when (talk.phase) {
             Phase.STARTING -> "Getting ready…"
             Phase.LISTENING -> "Listening…"
-            Phase.THINKING -> "Working it out…"
             else -> "Tap Talk to say something else."
         },
         style = MaterialTheme.typography.bodyMedium,
@@ -157,17 +168,18 @@ private fun Listening(talk: Talk) = Column(Modifier.fillMaxWidth().padding(top =
     if (talk.phase == Phase.LISTENING) Hint("Stop talking and it sends by itself.")
 }
 
-/** Mockup B: the person's words as a bubble, then the reply. */
+/** The person's words as a bubble, then the reply, with what the talk is doing: large until there are words, a line under them after. */
 @Composable
 private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Surface(shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.align(Alignment.End).padding(start = 48.dp)) {
+    if (talk.heard.isNotEmpty()) Surface(shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.align(Alignment.End).padding(start = 48.dp)) {
         Text(talk.heard, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }
-    Text(
-        talk.reply.ifEmpty { "…" },
+    if (talk.reply.isNotEmpty()) Text(
+        talk.reply,
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
     )
+    talk.doing?.let { if (talk.reply.isEmpty() && it.waits) Waiting(it, talk) else DoingRow(it, talk) }
     talk.asks.forEach { ask ->
         AskCard(ask, Asks.webPage(talk.connection, talk.thread?.id.orEmpty()), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
     }
@@ -179,6 +191,70 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
             else -> "It listens again when it is done."
         },
     )
+}
+
+/** What the talk is doing, large enough to see at arm's length: moving dots in a circle that ripples, the words for it under them. */
+@Composable
+private fun Waiting(doing: Doing, talk: Talk) = Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    val moving = rememberInfiniteTransition(label = "waiting")
+    val ripple by moving.animateFloat(0f, 1f, infiniteRepeatable(tween(1_800)), label = "ripple")
+    val turn by moving.animateFloat(0f, 1f, infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "dots")
+    val halo = MaterialTheme.colorScheme.primaryContainer
+    val dots = MaterialTheme.colorScheme.onPrimary
+    Box(Modifier.size(96.dp).drawBehind { drawCircle(halo, radius = size.minDimension / 2 * (1 + 0.3f * ripple), alpha = 0.7f * (1 - ripple)) }.background(halo, CircleShape), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) {
+            repeat(3) { dot ->
+                val lift = sin(2 * PI * (turn - dot * 0.14f)).toFloat().coerceAtLeast(0f)
+                drawCircle(dots, radius = 5.dp.toPx(), center = center + Offset((dot - 1) * 16.dp.toPx(), -6.dp.toPx() * lift))
+            }
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(doing.label, style = MaterialTheme.typography.titleMedium)
+        // The line stays when there is nothing to add, so the sheet doesn't jump.
+        Text(listOfNotNull(doing.detail(talk.advanced), waited(doing, talk)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+/** What the talk is doing, in a line under the reply's words. */
+@Composable
+private fun DoingRow(doing: Doing, talk: Talk) = Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (doing) {
+            Doing.Listening -> Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Doing.Reading -> Bars()
+            else -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+        Column {
+            Text(listOfNotNull(doing.label, waited(doing, talk)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
+            doing.detail(talk.advanced)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/** How long the person has waited since they spoke, such as "8s", while the model thinks; null when that isn't worth showing. */
+@Composable
+private fun waited(doing: Doing, talk: Talk): String? {
+    val now by produceState(SystemClock.elapsedRealtime(), talk.askedAt) {
+        while (true) {
+            value = SystemClock.elapsedRealtime()
+            delay(1_000)
+        }
+    }
+    return if (doing.timed) Replies.duration((now - talk.askedAt).coerceAtLeast(0)) else null
+}
+
+/** Bars that move like a voice. */
+@Composable
+private fun Bars() {
+    val turn by rememberInfiniteTransition(label = "bars").animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "turn")
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(20.dp)) {
+        repeat(4) { bar ->
+            val height = size.height * (0.6f + 0.4f * sin(2 * PI * (turn + bar * 0.3f)).toFloat())
+            drawRoundRect(color, Offset(size.width * (bar + 0.2f) / 4, (size.height - height) / 2), Size(size.width * 0.15f, height), CornerRadius(size.width))
+        }
+    }
 }
 
 /** The main action of the moment, in the middle, and close. */

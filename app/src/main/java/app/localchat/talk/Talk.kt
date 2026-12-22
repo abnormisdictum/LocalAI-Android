@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaRecorder
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,12 +29,16 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How long to wait for someone to start speaking. */
 const val WAIT_MS = 8_000L
+
+/** How long after one soft tick the next comes, while a reply is waited for. */
+private const val TICK_MS = 3_000L
 
 /**
  * One spoken conversation with the Talk assistant, on Talk's own server and settings only: listen
@@ -62,6 +67,20 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     var reply by mutableStateOf(""); private set
     var problem by mutableStateOf<String?>(null); private set
 
+    /** What the model does for the reply, and what the voice does, each null while it does nothing. */
+    private var model by mutableStateOf<Doing?>(null)
+    private var voice by mutableStateOf<Doing?>(null)
+
+    /** What the talk is doing now, to show; null when nothing goes on. */
+    val doing get() = when (phase) {
+        Phase.LISTENING -> Doing.Listening
+        Phase.THINKING, Phase.ANSWERING -> Doing.of(model, voice)
+        else -> null
+    }
+
+    /** When what was said last went to the model, on the phone's running clock. */
+    var askedAt by mutableStateOf(0L); private set
+
     /** What the thread waits on the person for, read out after the reply; a yes or no (or an answer) said next answers the first. */
     var asks by mutableStateOf(emptyList<Ask>()); private set
 
@@ -77,12 +96,16 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     /** This talk's threads, per who answers, so switching back returns to the same one. */
     private val talked = mutableMapOf<String, Chat>()
 
+    /** Whether names and errors show as the server gives them. */
+    val advanced get() = settings.advanced
+
     /** Whether a tap on the talk window, or talking over the reply, stops it. */
     val tapToInterrupt get() = settings.tapToInterrupt
     val talkOver get() = settings.talkOver
 
     private var job: Job? = null
     private var speaking: Job? = null
+    private var ticking: Job? = null
     private val taps = Channel<Unit>(Channel.CONFLATED)
 
     /**
@@ -110,9 +133,10 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         phase = Phase.DONE
     }
 
-    /** Stops reading this reply aloud; the text keeps coming. */
+    /** Stops reading this reply aloud, and ticking while it is waited for; the text keeps coming. */
     fun quiet() {
         speaking?.cancel()
+        ticking?.cancel()
     }
 
     /** Stops the reply (text and voice) and listens again: a tap on the talk window. */
@@ -178,6 +202,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
             while (true) {
                 phase = Phase.LISTENING
                 val speech = listen(mic, detector, fresh) ?: break
+                model = Doing.Hearing
                 phase = Phase.THINKING
                 heard = engines.hearing.await().text(speech)
                 fresh = true
@@ -218,6 +243,8 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         reply = ""
         problem = null
         note = null
+        askedAt = SystemClock.elapsedRealtime()
+        model = Doing.Thinking
         val (chat, isNew) = threadFor(target)
         val settles = settling(text)
         phase = Phase.ANSWERING
@@ -225,7 +252,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         while (taps.tryReceive().isSuccess) continue // a tap before this reply doesn't stop it
         val ending = untilEnded(chat) {
             val stopped = CompletableDeferred<Ending>()
+            ticking = if (settings.thinkingSound && speaker != null) launch { tickWhileWaiting() } else null
             val jobs = listOfNotNull(
+                ticking,
                 launch {
                     if (settles == null) follow(Reply.to(connection, chat.id, text), speaker)
                     else {
@@ -288,18 +317,30 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
                 is ReplyPart.Words -> {
                     written += part.text
                     piece += part.text
+                    visible(written).let {
+                        if (it != reply) model = Doing.Writing // words of thinking, which don't show, leave it thinking
+                        reply = it
+                    }
                 }
                 ReplyPart.PieceEnd -> {
                     pieces.trySend(piece)
                     piece = ""
                     if (written.isNotBlank() && !written.endsWith("\n\n")) written += "\n\n" // each piece a paragraph of its own
                 }
+                is ReplyPart.Now -> model = part.doing
             }
-            reply = visible(written)
         }
         pieces.trySend(piece.ifBlank { said.takeIf { written.isBlank() }.orEmpty() })
         pieces.close()
         reading?.join()
+    }
+
+    /** Ticks softly every now and then for as long as the person can only wait. A tick that can't be played is not worth an error. */
+    private suspend fun tickWhileWaiting() {
+        while (true) {
+            delay(TICK_MS)
+            if (doing?.waits == true) runCatching { play(tick) }
+        }
     }
 
     /** Reads out what the thread waits on the person for, and keeps it to answer by voice or tap. */
@@ -315,11 +356,16 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     private suspend fun say(voice: Voice, text: String) {
         val words = Spoken.text(visible(text)).ifEmpty { return }
         try {
-            play(voice.speech(words))
+            this.voice = Doing.Voicing
+            val speech = voice.speech(words)
+            this.voice = Doing.Reading
+            play(speech)
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
             problem = "The reply couldn't be read aloud: " + Errors.describe(failure, settings.advanced)
+        } finally {
+            this.voice = null
         }
     }
 

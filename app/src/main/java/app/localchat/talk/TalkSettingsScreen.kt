@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -280,6 +281,12 @@ private fun SpeechPanel(prefs: TalkPrefs) {
             if (talk.readAloud) "Each part of a reply is read aloud as soon as it is written." else "Replies show as text only.",
             Icons.AutoMirrored.Outlined.VolumeUp,
             trailing = { Switch(talk.readAloud, onCheckedChange = { on -> prefs.update { it.copy(readAloud = on) } }) },
+        )
+        PanelRow(
+            "Sound while thinking",
+            "A soft, low tick every few seconds, so you know it is working without looking. It stops when the reply is read.",
+            Icons.Outlined.MusicNote,
+            trailing = { Switch(talk.thinkingSound, enabled = talk.readAloud, onCheckedChange = { on -> prefs.update { it.copy(thinkingSound = on) } }) },
         )
         if (talk.onPhone) {
             Pick("Voice", Icons.Outlined.RecordVoiceOver, TalkSettings.phoneVoices.withIndex().map { (index, name) -> index to name }, talk.phoneVoice) { voice -> prefs.update { it.copy(phoneVoice = voice) } }
