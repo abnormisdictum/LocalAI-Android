@@ -11,7 +11,11 @@ import app.localchat.inbox.asks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
@@ -242,7 +246,7 @@ class Conversation(
             }
             else -> {
                 if (waits == null) lines = lines.without(line)
-                safely { stand(chat) }
+                safely { look(chat) }
                 waits?.let { leaving = leaving.without(it) }
                 sending = false
             }
@@ -258,7 +262,7 @@ class Conversation(
     private fun change(lost: () -> Unit = {}, call: suspend (Chat) -> Unit) = attempt(lost) {
         val chat = ensureChat()
         call(chat)
-        stand(chat)
+        look(chat)
     }
 
     /** Gives the chat a goal: it goes on by itself, turn after turn, until it is reached. [lost] when the server didn't take it. */
@@ -366,7 +370,7 @@ class Conversation(
     private fun settle(call: suspend () -> Unit) = current?.let { chat ->
         attempt {
             call()
-            readAsks(chat)
+            look(chat)
         }
     }
 
@@ -452,6 +456,9 @@ class Conversation(
      */
     private fun follow(chat: Chat, first: First? = null) {
         following = true
+        val glances = Channel<Unit>(Channel.CONFLATED)
+        // Beside the stream, so the words of a reply never wait for it; several reasons at once are one look.
+        work.launch { for (glance in glances) safely { look(chat) } }
         var waiting = first
         work.launch {
             var shown: String? = null
@@ -471,7 +478,7 @@ class Conversation(
                                 shown = feedback.error
                             }
                         }
-                        else -> apply(chat, event)
+                        else -> apply(chat, event, glances)
                     }
                 }
             } catch (refused: ServerError) {
@@ -484,7 +491,7 @@ class Conversation(
         }
     }
 
-    private suspend fun apply(chat: Chat, event: ChatEvent) {
+    private suspend fun apply(chat: Chat, event: ChatEvent, glances: SendChannel<Unit>) {
         when (event) {
             is ChatEvent.TurnStart -> {
                 turn = true
@@ -497,7 +504,7 @@ class Conversation(
             is ChatEvent.Reasoning -> add(Line("reasoning", event.text, turn = event.turn))
             is ChatEvent.Tool -> if (event.done) {
                 lines = lines.finish(event.line)
-                if (event.line.card != null) safely { readAsks(chat) } // a proposal shows while the turn goes on
+                if (event.line.card != null) glances.trySend(Unit) // a proposal shows while the turn goes on
             } else {
                 lines = lines + event.line
                 fresh = false
@@ -511,7 +518,7 @@ class Conversation(
             }
             // The server saves the words so far before it hands over what waited, so reading again loses none.
             is ChatEvent.Delivered, ChatEvent.Changed -> catchUp(chat)
-            ChatEvent.Standing -> safely { stand(chat) }
+            ChatEvent.Standing, ChatEvent.Waiting -> glances.trySend(Unit)
             ChatEvent.Cleared -> {
                 stats = stats.copy(used = 0)
                 catchUp(chat)
@@ -521,10 +528,6 @@ class Conversation(
                 pace.requestEnded()
             }
             is ChatEvent.Compacted -> stats = stats.copy(used = event.after)
-            ChatEvent.Waiting -> safely {
-                readAsks(chat)
-                readHelpers(chat)
-            }
             is ChatEvent.Connected, is ChatEvent.Dropped -> Unit // the stream's own, handled where it is followed
         }
     }
@@ -537,33 +540,29 @@ class Conversation(
     }
 
     /**
-     * The transcript as the server has it (plus lines this phone's browser hasn't saved yet), and
-     * whether a turn runs: what streamed events add up to, from the source.
+     * The transcript as the server has it (plus lines this phone's browser hasn't saved yet), how the
+     * chat stands and whether a turn runs: what streamed events add up to, from the source.
      */
     private suspend fun catchUp(chat: Chat) = safely {
-        val transcript = Chats.lines(session.http, chat.id)
-        lines = transcript + local(chat.id)
-        stand(chat)
-        readAsks(chat)
-        readHelpers(chat)
+        coroutineScope {
+            val look = async { Standing.look(session.http, chat.id) }
+            lines = Chats.lines(session.http, chat.id) + local(chat.id)
+            val fresh = look.await()
+            turn = fresh.now.chat.running
+            show(chat, fresh)
+        }
     }
 
-    /** How the chat stands on the server: whether a turn runs, what waits, its goal and its loops. */
-    private suspend fun stand(chat: Chat) {
-        val fresh = Standing.now(session.http, chat.id)
+    /** Reads how the chat stands apart from its transcript. */
+    private suspend fun look(chat: Chat) = show(chat, Standing.look(session.http, chat.id))
+
+    /** Shows [look]: what waits, the goal and the loops, who helps, and what the chat waits on the person for. Answered asks already known aren't read again. */
+    private suspend fun show(chat: Chat, look: Glance) {
+        val fresh = look.now
         now = fresh
-        turn = fresh.chat.running
+        helpers = look.helpers
         if (fresh.chat.window > 0) stats = stats.copy(window = fresh.chat.window)
-    }
-
-    /** The chat's sub-agents; a server that has none to list shows none. */
-    private suspend fun readHelpers(chat: Chat) {
-        helpers = runCatching { Standing.helpers(session.http, chat.id) }.getOrDefault(emptyList())
-    }
-
-    /** What the chat waits on, from the server; answered asks already known aren't read again. */
-    private suspend fun readAsks(chat: Chat) {
-        asks = session.http.asks(chat.id, lines, session.http.get(Chats.path(chat.id)), asks)
+        asks = session.http.asks(chat.id, lines, look, asks)
     }
 
     /** At the end of a turn the side panel learns of it, and a new chat gets its name; neither belongs to the open chat. */

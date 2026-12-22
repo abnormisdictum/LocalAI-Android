@@ -3,6 +3,7 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -10,7 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** How often the list is read again while a chat is working, so the side panel sees replies finish. */
+/** How often the list is read again while a chat is working and the app is on screen, so the side panel sees replies finish. LocalAI has no events for it. */
 private const val POLL_MS = 3_000L
 
 /**
@@ -26,6 +27,7 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
 
     private val reading = Mutex()
     private var poll: Job? = null
+    private var watched = false
 
     /** Chats already given a model-written title (tried once each). */
     private val named = mutableSetOf<String>()
@@ -36,10 +38,29 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
         val running = fresh.filter { it.running }.map { it.id }.toSet()
         chats.filter { it.running && it.id !in running && it.id != onScreen() }.forEach { finishedElsewhere(it.id) }
         chats = fresh
-        if (running.isNotEmpty() && poll?.isActive != true) poll = scope.launch {
-            while (chats.any { it.running }) {
+        if (watched) watch()
+    }
+
+    /** The app is on screen: the list keeps up with the chats that work, until [rest]. */
+    fun follow() {
+        watched = true
+        watch()
+    }
+
+    fun rest() {
+        watched = false
+        poll?.cancel()
+    }
+
+    private fun watch() {
+        if (poll?.isActive != true && chats.any(Chat::running)) poll = scope.launch {
+            while (chats.any(Chat::running)) {
                 delay(POLL_MS)
-                runCatching { load() } // a missed read is made up by the next one
+                try {
+                    load()
+                } catch (_: IOException) {
+                    // a missed read is made up by the next one
+                }
             }
         }
     }

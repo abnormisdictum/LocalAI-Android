@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import app.localchat.core.Http
 import app.localchat.core.ServerError
 import app.localchat.core.objects
+import app.localchat.core.optional
 import app.localchat.core.text
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,7 +59,7 @@ class SetupList(private val session: Session) {
     val default get() = all.firstOrNull { it.id == defaultId }
 
     suspend fun load() {
-        val file = runCatching { HomeFiles.read(session.http, FILE) }.getOrNull()
+        val file = optional(null) { HomeFiles.read(session.http, FILE) }
         available = file != null
         show(file?.data ?: JSONObject())
     }

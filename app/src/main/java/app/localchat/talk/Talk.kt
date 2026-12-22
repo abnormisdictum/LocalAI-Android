@@ -12,6 +12,7 @@ import app.localchat.Agents
 import app.localchat.Chat
 import app.localchat.Chats
 import app.localchat.Models
+import app.localchat.Standing
 import app.localchat.Thinking
 import app.localchat.Titles
 import app.localchat.core.Errors
@@ -353,7 +354,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     /** Reads out what the thread waits on the person for, and keeps it to answer by voice or tap. On a locked phone it only says that something waits. */
     private suspend fun waiting(chat: Chat, voice: Voice?) {
-        asks = runCatching { connection.run { asks(chat.id, Chats.lines(connection, chat.id), get(Chats.path(chat.id))) }.filter(Ask::open) }.getOrDefault(emptyList())
+        asks = runCatching { connection.run { asks(chat.id, Chats.lines(connection, chat.id), Standing.look(connection, chat.id)) }.filter(Ask::open) }.getOrDefault(emptyList())
         if (asks.isNotEmpty() && isLocked(context)) {
             asks = emptyList()
             note = UNLOCK

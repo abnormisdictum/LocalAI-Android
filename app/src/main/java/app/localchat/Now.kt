@@ -2,11 +2,14 @@ package app.localchat
 
 import app.localchat.core.Http
 import app.localchat.core.objects
+import app.localchat.core.optional
 import app.localchat.core.text
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -117,14 +120,21 @@ data class Now(val chat: Chat, val pending: List<Pending> = emptyList(), val que
     }
 }
 
+/** The server's two records of a chat at one moment: the chat itself and its sub-agents. */
+class Glance(val chat: JSONObject, val agents: JSONObject) {
+    val now get() = Now.of(chat)
+
+    /** The sub-agents at work. */
+    val helpers get() = agents.objects("sub_agents").filter { it.optBoolean("running") }.map { Helper(it.getString("id"), it.text("title").ifBlank { "Helper" }) }
+}
+
 /** What a chat does by itself, and the messages that wait in it: every call that reads or changes them. */
 object Standing {
-    suspend fun now(http: Http, chat: String) = Now.of(http.get(Chats.path(chat)))
-
-    /** The sub-agents working for [chat]. */
-    suspend fun helpers(http: Http, chat: String) = http.get(Chats.path(chat, "/agents")).objects("sub_agents")
-        .filter { it.optBoolean("running") }
-        .map { Helper(it.getString("id"), it.text("title").ifBlank { "Helper" }) }
+    /** How [chat] stands and who works for it, read at the same time; a server that has no sub-agents to list has none. */
+    suspend fun look(http: Http, chat: String): Glance = coroutineScope {
+        val agents = async { optional(JSONObject()) { http.get(Chats.path(chat, "/agents")) } }
+        Glance(http.get(Chats.path(chat)), agents.await())
+    }
 
     suspend fun stopHelper(http: Http, chat: String, id: String) = http.post(Chats.path(chat, "/agents/" + Http.encode(id) + "/stop"))
 

@@ -3,6 +3,7 @@ package app.localchat.inbox
 import app.localchat.AddonPost
 import app.localchat.Chats
 import app.localchat.Line
+import app.localchat.Glance
 import app.localchat.ToolCall
 import app.localchat.core.Body
 import app.localchat.core.Http
@@ -54,20 +55,18 @@ data class Ask(
 }
 
 /**
- * What chat [id] waits on the person for, for its transcript [lines] and its record [chat] on the
- * server. LocalAI keeps it in several places: proposals the model made point at their record from a
- * tool line, an add-on's held write and its message's choices are in the transcript, and a command,
- * a network host or a sub-agent's question wait on the chat itself. Asks in [known] that were
+ * What chat [id] waits on the person for, given its transcript [lines] and the last [look] at it.
+ * LocalAI keeps it in several places: proposals the model made point at their record from a tool
+ * line, an add-on's held write and its message's choices are in the transcript, and a command, a network host or a sub-agent's question wait on the chat itself. Asks in [known] that were
  * answered already are kept as they are rather than read again. What this server doesn't have or
  * no longer keeps is left out; when the server can't be reached it fails, so that nothing that
  * waits looks as if it were gone.
  */
-suspend fun Http.asks(id: String, lines: List<Line>, chat: JSONObject, known: List<Ask> = emptyList()): List<Ask> = coroutineScope {
+suspend fun Http.asks(id: String, lines: List<Line>, look: Glance, known: List<Ask> = emptyList()): List<Ask> = coroutineScope {
     val settled = known.filterNot(Ask::open).associateBy(Ask::id)
     val hosts = async { orNone { hosts(id) } }
-    val agents = async { orNone { subAgents(id) } }
     val proposals = lines.filter { it.seq > 0 }.map { line -> async { orNone { listOfNotNull(ofLine(line, settled)) } } }.awaitAll().flatten()
-    proposals + listOfNotNull(command(id, chat)) + hosts.await() + agents.await()
+    proposals + listOfNotNull(command(id, look.chat)) + hosts.await() + subAgents(id, look.agents)
 }
 
 /**
@@ -286,8 +285,8 @@ private suspend fun Http.hosts(id: String): List<Ask> {
 }
 
 /** What the chat's sub-agents (jobs of saved agents) ask: questions answered here, changes on the web page. */
-private suspend fun Http.subAgents(id: String): List<Ask> =
-    get(Chats.path(id, "/agents")).objects("sub_agents").flatMap { agent ->
+private fun subAgents(id: String, agents: JSONObject): List<Ask> =
+    agents.objects("sub_agents").flatMap { agent ->
         val name = agent.text("title").ifBlank { "An agent" }
         val answer = Chats.path(id, "/agents/" + Http.encode(agent.text("id")) + "/answer")
         agent.optJSONObject("handover")?.objects("requests").orEmpty().filter { it.text("status") == "open" }.map { request ->

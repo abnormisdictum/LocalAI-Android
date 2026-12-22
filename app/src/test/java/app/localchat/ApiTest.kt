@@ -202,7 +202,7 @@ class ApiTest {
         server.route("/api/chats/c8/agents") { """{"sub_agents":[{"id":"s1","title":"Researcher","running":true,"handover":{"requests":[{"code":"q1","kind":"question","text":"Which city?","status":"open"},{"code":"q2","kind":"approval","text":"Write file","status":"open"}]}}]}""" }
         server.route("/api/chats/c8/agents/s1/answer") { "{}" }
         val line = Line("tool", "propose_change: knowledge\nproposed", seq = 2, card = Card("change_proposal", "ch1"))
-        val asks = http.asks("c8", listOf(Line("user", "save it", seq = 1), line), http.get("/api/chats/c8"))
+        val asks = http.asks("c8", listOf(Line("user", "save it", seq = 1), line), Standing.look(http, "c8"))
         assertEquals(listOf("Add to knowledge", "Run a command on the server", "Reach example.org:443", "Reach 10.0.0.2:80", "Researcher asks", "Researcher wants to change something"), asks.map { it.title })
         val knowledge = asks.first()
         assertEquals(2L, knowledge.seq)
@@ -215,7 +215,7 @@ class ApiTest {
         assertTrue(seen.any { it.startsWith("POST /api/chats/c8/agents/s1/answer") && "\"request\":\"q1\"" in it && "\"text\":\"Stockholm\"" in it })
         // Answered asks are kept as they were rather than read again.
         val answered = knowledge.copy(open = false, outcome = "Allowed")
-        assertEquals(answered, http.asks("c8", listOf(line), JSONObject(), known = listOf(answered)).first())
+        assertEquals(answered, http.asks("c8", listOf(line), Glance(JSONObject(), JSONObject()), known = listOf(answered)).first())
     }
 
     @Test fun aSpokenYesOrNoAnswersAnAsk() {

@@ -37,6 +37,9 @@ val LocalAccess = compositionLocalOf { Access.FULL }
 /** The pages this version shows; a link to another one opens on LocalAI's web page. */
 private val SHOWN = Place.entries - setOf(Place.COLLECTION, Place.SKILL, Place.AGENT, Place.AUTOMATIONS, Place.AUTOMATION, Place.WORKFLOW)
 
+/** After these the models or what the person may do can be other ones. */
+private val CHANGE_MODELS = setOf(Place.MODELS, Place.SERVER_SETTINGS)
+
 fun Page.isShown(access: Access) = place in SHOWN && place.opensFor(access)
 
 /** Shows Settings until a server is set, then the chat or another place of the dock. */
@@ -47,9 +50,10 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         var trail by rememberSaveable(stateSaver = Saver<Trail, String>({ it.write() }, Trail::read)) { mutableStateOf(Trail()) }
         val pages = rememberSaveableStateHolder()
         val walk = { next: Trail ->
-            (trail.pages - next.pages.toSet()).forEach { pages.removeState(it.write()) } // a page that was left starts afresh next time
+            val left = trail.pages - next.pages.toSet()
+            left.forEach { pages.removeState(it.write()) } // a page that was left starts afresh next time
+            if (left.any { it.place in CHANGE_MODELS }) vm.refresh() else if (left.isNotEmpty() && next.here.place == Place.CHAT) vm.readChats()
             trail = next
-            if (next.here.place == Place.CHAT) vm.refresh()
         }
         val back = { walk(trail.back() ?: Trail()) }
         BackHandler(enabled = trail.back() != null, back)

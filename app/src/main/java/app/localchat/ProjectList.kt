@@ -7,6 +7,8 @@ import app.localchat.core.Http
 import app.localchat.core.ServerError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -45,8 +47,11 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
     /** Reads the list; a server without projects, or that refuses them to this person, turns them off without an error. */
     suspend fun load() {
         try {
-            projects = Projects.list(session.http)
-            shared = Projects.shared(session.http)
+            coroutineScope {
+                val others = async { Projects.shared(session.http) }
+                projects = Projects.list(session.http)
+                shared = others.await()
+            }
             off = false
         } catch (failure: ServerError) {
             if (!Projects.isOff(failure)) throw failure

@@ -16,6 +16,8 @@ import app.localchat.core.Trail
 import app.localchat.inbox.Alerts
 import app.localchat.inbox.Inbox
 import app.localchat.inbox.NewsService
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Everything the screens show, in parts that each do one job: the [session] (server and this
@@ -71,10 +73,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Reads what the user may do, the models, the chats and the projects from the server again. */
     fun refresh() {
         if (!session.connected) return
-        feedback.report { session.load(); chatList.load() }
+        readChats()
         feedback.report { projects.load() }
-        feedback.report { setups.load(); conversation.useUsual() }
+        feedback.report {
+            coroutineScope {
+                launch { session.load() }
+                launch { setups.load() }
+            }
+            conversation.useUsual() // which needs to know the models too
+        }
     }
+
+    /** Reads the side panel's chats again. */
+    fun readChats() = feedback.report { chatList.load() }
 
     /**
      * Uses another server, or the same one with another key or headers, which may be another person's.
@@ -275,6 +286,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         visible = true
         alerts.back()
         inbox.follow()
+        chatList.follow()
     }
 
     /**
@@ -284,6 +296,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun hidden() {
         visible = false
         inbox.rest()
+        chatList.rest()
         alerts.left(chatList.chats.filter(::working).map(Chat::id).toSet() + setOfNotNull(conversation.current?.id?.takeIf { conversation.busy }) - browser.open)
         dictation.finish()
         projects.flush()

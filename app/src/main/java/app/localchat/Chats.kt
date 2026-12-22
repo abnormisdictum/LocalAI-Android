@@ -10,6 +10,8 @@ import java.io.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -176,13 +178,13 @@ object Chats {
     suspend fun delete(http: Http, id: String) = http.delete(path(id))
 
     /** The whole transcript. The server gives it in pages of [PAGE] lines, oldest first. */
-    suspend fun lines(http: Http, id: String): List<Line> {
+    suspend fun lines(http: Http, id: String): List<Line> = withContext(Dispatchers.Default) {
         val all = mutableListOf<JSONObject>()
         do {
             val page = (http.get(path(id, "/messages?limit=$PAGE&after=${all.lastOrNull()?.optLong("seq") ?: 0}")).getJSONArray("messages")).objects()
             all += page
         } while (page.size == PAGE)
-        return all.filter { it.getString("role") in shownRoles }.map(::line)
+        all.filter { it.getString("role") in shownRoles }.map(::line)
     }
 
     private const val PAGE = 1000

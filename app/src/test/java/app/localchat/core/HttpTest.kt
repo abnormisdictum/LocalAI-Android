@@ -54,9 +54,9 @@ class HttpTest {
     }
 
     @Test fun aRedirectIsAFailureAndIsNotFollowed() {
-        fake.on("/moved") { it.responseHeaders.add("Location", "/v1/models"); it.say("", 302) }
-        fake.on("/v1/models") { error("followed") }
-        assertEquals(302, assertThrows(ServerError::class.java) { runBlocking { fake.http.get("/moved") } }.code)
+        server.on("/moved") { it.responseHeaders.add("Location", "/v1/models"); it.say("", 302) }
+        server.on("/v1/models") { error("followed") }
+        assertEquals(302, assertThrows(ServerError::class.java) { runBlocking { server.http.get("/moved") } }.code)
         assertThrows(IllegalArgumentException::class.java) { Http(ServerConfig("file:///etc", "", "")).url("/v1/models") }
     }
 
