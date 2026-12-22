@@ -50,12 +50,27 @@ data class Line(
     val card: Card? = null,
     val post: AddonPost? = null,
     val mark: String = "",
+    val made: List<Made> = emptyList(),
 )
 
 /** A record that a tool's result points at, as LocalAI names it: its [kind] (such as change_proposal) and [id]. */
 data class Card(val kind: String, val id: String) {
     companion object {
         fun of(json: JSONObject?) = json?.let { Card(it.optString("kind"), it.optString("id")) }?.takeIf { it.kind.isNotEmpty() && it.id.isNotEmpty() }
+    }
+}
+
+/** A file that a tool made or changed at [path] in the person's files, or deleted there ([gone]). */
+data class Made(val path: String, val gone: Boolean = false) {
+    companion object {
+        /** The files on a tool result's card, without those the model only keeps for itself while working. */
+        fun of(card: JSONObject?): List<Made> = when {
+            card == null -> emptyList()
+            card.optString("kind") == "files_change" -> listOf(card.optString("id").substringAfter(':', "")).filter { it.isNotEmpty() && card.optString("file_kind") != WORKING }.map { Made(it) }
+            else -> Json.objects(card.optJSONArray("files")).filter { it.optString("kind") != WORKING }.map { Made(it.optString("path"), it.optString("op") == "deleted") }
+        }
+
+        private const val WORKING = "working"
     }
 }
 
@@ -177,6 +192,7 @@ object Chats {
         ms = json.optLong("dur_ms"),
         turn = json.optInt("turn"),
         card = Card.of(json.optJSONObject("card")),
+        made = Made.of(json.optJSONObject("card")),
         post = AddonPost.of(json.optJSONObject("addon")),
         mark = json.optString("goal_event"),
     )

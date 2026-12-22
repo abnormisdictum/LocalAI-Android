@@ -291,6 +291,43 @@ class ScreensTest {
         assertEquals(emptyList<String>(), nameless)
     }
 
+    @Test fun filesCanBeDeletedBroughtBackAndAskedAbout() {
+        answers["GET /api/chats/files"] = """{"path":"/","entries":[{"path":"/plan.md","name":"plan.md","kind":"file","size":12},{"path":"/Chats","name":"Chats","kind":"dir","managed":"chats"}]}"""
+        answers["DELETE /api/chats/files"] = """{"deleted":true}"""
+        answers["GET /api/chats/files/history"] = """{"entries":[{"rev":7,"kind":"user","at":"2026-12-22T06:00:00Z","ops":[{"kind":"delete","path":"/plan.md"}]}]}"""
+        answers["POST /api/chats/files/undo"] = """{"rev":8}"""
+        answers["GET /api/chats/files/content"] = "# The plan\n\nLeave early"
+        launch()
+        tap(hasText("Library"))
+        tap(hasText("Files"))
+        see(hasText("Managed by LocalAI"))
+        tap(hasContentDescription("More for Chats"))
+        tap(hasText("Move to Trash"))
+        see(hasText("Every chat loses its files", substring = true))
+        tap(hasText("Cancel"))
+        assertFalse(sent.containsKey("DELETE /api/chats/files"))
+        tap(hasContentDescription("More for plan.md"))
+        tap(hasText("Move to Trash"))
+        see(hasText("Moved “plan.md” to the Trash."))
+        tap(hasText("Undo"))
+        rule.waitUntil(WAIT) { sent["POST /api/chats/files/undo"]?.let { JSONObject(it).getInt("rev") } == 7 }
+        tap(hasText("plan.md"))
+        see(hasText("Leave early"))
+        tap(hasContentDescription("Ask about this file"))
+        see(hasSetTextAction() and hasText("About my file “/plan.md”:", substring = true))
+    }
+
+    @Test fun aFileAReplyMadeOpensOverTheChat() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Write it"},{"seq":2,"role":"tool","text":"write: plan","card":{"kind":"files_change","id":"3:/Chats/c1/plan.txt"}},{"seq":3,"role":"assistant","text":"Done."}]}"""
+        answers["GET /api/chats/files/content"] = "Leave early"
+        val app = launch(chat = "c1")
+        tap(hasText("plan.txt"))
+        see(hasText("Leave early"))
+        assertFalse(shown(hasText("Done.")))
+        app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        see(hasText("Done."))
+    }
+
     /** Opens the app on this test's server, on chat [chat] when given. */
     private fun launch(chat: String? = null): ActivityScenario<MainActivity> {
         Settings(ApplicationProvider.getApplicationContext<Context>()).apply {

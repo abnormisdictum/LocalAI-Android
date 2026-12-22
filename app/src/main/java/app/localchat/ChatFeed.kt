@@ -133,5 +133,6 @@ object ChatFeed {
         call = tool.optString("call_id"),
         turn = turn,
         card = Card.of(tool.optJSONObject("card")),
+        made = Made.of(tool.optJSONObject("card")),
     )
 }

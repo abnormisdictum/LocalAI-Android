@@ -16,6 +16,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - 🔔 **Inbox and notifications**: approve, reject and reply from your phone, straight from your own server with no Google service
 - 🤖 **Agents** you can create, tune and talk to
 - 📁 **Projects** that give chats and agents shared files, memory and tool choices
+- 🗂️ **Files**: browse, preview, upload and share what you and your chats keep on the server, with history, undo and a Trash
 - 📚 **Knowledge** collections the assistant can search, from documents and web pages
 - 🧠 **Models**: load, pin, switch off, install and remove (administrators)
 - 🌐 **In-chat browser**: the assistant opens pages, clicks, types and scrolls, while you watch
@@ -83,6 +84,15 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **Asks first.** It asks you before it opens an address on your home network, and before it sends a form, showing what is filled in. Searches need no question, and you can turn the question about forms off until the browser closes.
 - **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list (as a chat of its own when the one you started from has an agent, files or other things a copy would lose), and the browser is fully unloaded once no chat uses it.
 
+### Files
+- Open **Files** in **Library** for everything you and your chats keep on your server: folders, search by name or by the words inside, and the folders others share with you.
+- **Look at a file without another app:** photos with zoom, PDF, sound, video, Markdown, text and code, and the tables, text and slides of Excel, CSV, Word and PowerPoint files. Text and tables are cut when very long.
+- **Save** a file to the phone, **share** it to another app, or **ask about it** in a new chat.
+- Add files or folders, rename, move and unpack archives. When a name is taken, you choose to keep both, replace or skip.
+- **Nothing is lost by accident.** Deleted files go to the Trash, and History shows every change, also those a chat made, each with Undo.
+- Files you sent, and files a reply made, open with a tap in the chat.
+- To show or share a file, the app keeps a copy for as long as that takes, and clears any that is left when it next starts. Sharing a folder with other people is done on LocalAI's web page.
+
 ### Projects
 - Open **Projects** at the top of the side panel: filter by active, archived or broken, make a new one, or open one.
 - A project page shows an overview, its chats, its memory (the index every chat reads and topic files), its tool defaults (always-on tools and an optional limit) and its agents.
@@ -137,7 +147,7 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **A floating dock** for Chat, Library (projects and knowledge), Agents and More (inbox, app settings, and for administrators models and server settings), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room.
+- **A floating dock** for Chat, Library (projects, files and knowledge), Agents and More (inbox, app settings, and for administrators models and server settings), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.
 - **Developer mode** (More > App settings > This phone) shows the technical extras when you want them: every server setting with its real name, tool connections, voice models, reverse-proxy headers, custom thinking tags, and the technical detail behind each message. It is kept on the phone only.

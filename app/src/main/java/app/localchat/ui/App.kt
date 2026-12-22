@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +16,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.localchat.Access
 import app.localchat.AppViewModel
@@ -41,6 +44,7 @@ object Screens {
     const val AGENTS = "agents"
     const val MORE = "more"
     const val INBOX = "inbox"
+    const val FILES = "files"
     const val KNOWLEDGE = "knowledge"
     const val MODELS = "models"
     const val SETTINGS = "settings"
@@ -92,6 +96,7 @@ private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, back:
         Screens.INBOX -> InboxScreen(vm, dock, back)
         Screens.PROJECTS -> ProjectsScreen(vm, go, back)
         Screens.SEARCH -> SearchScreen(vm, back, onOpen = { vm.open(it.chat, it.seq); go(Screens.CHAT) })
+        Screens.FILES -> FilesScreen(config, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
         Screens.AGENTS -> AgentsScreen(config, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
         Screens.KNOWLEDGE -> KnowledgeScreen(config, vm.uploads, back)
         Screens.MODELS -> ModelsScreen(config, back)
@@ -100,6 +105,11 @@ private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, back:
         Screens.CONNECTORS -> ConnectorsScreen(config, back)
         Screens.API_KEYS -> ApiKeysScreen(config, back)
         Screens.LICENSES -> LicensesScreen(back)
-        else -> ChatScreen(vm, go)
+        else -> Box {
+            val file = vm.viewing
+            // The chat stays under the file, so it is where it was when the file is closed.
+            Box(if (file == null) Modifier else Modifier.clearAndSetSemantics {}) { ChatScreen(vm, go) }
+            file?.let { key(it) { FileScreen(config, it, onAsk = { path -> vm.viewing = null; vm.askAbout(path, newChat = false) }, onBack = { vm.viewing = null }) } }
+        }
     }
 }

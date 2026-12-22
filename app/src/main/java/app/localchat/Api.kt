@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -44,13 +44,34 @@ object Api {
     suspend fun postBytes(config: ServerConfig, path: String, json: String, limit: Int = 50 shl 20): ByteArray =
         withContext(Dispatchers.IO) { open(config, "POST", path).apply { send(json) }.withResponse { it.readAtMost(limit) } }
 
-    /** Saves a file from the server to [target], streamed, refused when larger than [limit] bytes. */
-    suspend fun download(config: ServerConfig, path: String, target: File, limit: Long): Unit = withContext(Dispatchers.IO) {
+    /** The first [count] bytes of a file from the server, or all of a shorter one. */
+    suspend fun start(config: ServerConfig, path: String, count: Int): ByteArray = withContext(Dispatchers.IO) {
+        open(config, "GET", path).withResponse { body ->
+            val start = ByteArray(count)
+            var got = 0
+            while (got < count) got += body.read(start, got, count - got).takeIf { it > 0 } ?: break
+            start.copyOf(got)
+        }
+    }
+
+    /** Sends [file] as it is, streamed, to be what is at [path]. */
+    suspend fun putFile(config: ServerConfig, path: String, file: Upload): String = withContext(Dispatchers.IO) {
+        open(config, "PUT", path, readTimeout = 600_000).apply {
+            doOutput = true
+            setChunkedStreamingMode(0)
+            setRequestProperty("Content-Type", "application/octet-stream")
+            outputStream.use { out -> file.open().use { it.copyTo(out) } }
+        }.withResponse { it.bufferedReader().readText() }
+    }
+
+    /** Saves a file from the server to [target], which is opened once the server gives it; streamed, and refused when larger than [limit] bytes. */
+    suspend fun download(config: ServerConfig, path: String, limit: Long, target: () -> OutputStream): Unit = withContext(Dispatchers.IO) {
         open(config, "GET", path, readTimeout = 600_000).withResponse { body ->
-            target.outputStream().use { out ->
+            target().use { out ->
                 val buffer = ByteArray(1 shl 16)
                 var total = 0L
                 generateSequence { body.read(buffer).takeIf { it >= 0 } }.forEach { count ->
+                    ensureActive() // no longer wanted
                     total += count
                     check(total <= limit) { "File too large" }
                     out.write(buffer, 0, count)
@@ -171,8 +192,8 @@ object Api {
     }.toByteArray()
 }
 
-/** A file to send in a form: its [name], its type and how to read it. */
-class Upload(val name: String, val mime: String = "application/octet-stream", val open: () -> InputStream)
+/** A file to send: its [name], its type, its [size] in bytes (0 when unknown) and how to read it. */
+class Upload(val name: String, val mime: String = "application/octet-stream", val size: Long = 0, val open: () -> InputStream)
 
 /** What an event stream gives: [Open] once connected, then each [Event] with its [Event.id] (for resuming after it) and its JSON [Event.data]. */
 sealed interface Sse {

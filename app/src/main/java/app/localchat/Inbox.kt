@@ -8,16 +8,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.EOFException
 
 /**
  * One item of the server's inbox: something that happened while the person was elsewhere. [link] is
@@ -93,32 +87,9 @@ object Mails {
     /** Empties the inbox but for what wasn't read yet. */
     suspend fun deleteRead(config: ServerConfig) = Api.delete(config, BASE, JSONObject().put("all", true).put("read_only", true).toString())
 
-    /**
-     * The inbox, once connected and again each time the server says it changed, for as long as it is
-     * collected. A connection that ends ([onDown] hears why) is made again: soon at first, then less
-     * often, and at once when [online] gets a value. [onEvent] runs before the inbox is read.
-     */
-    fun follow(config: ServerConfig, online: Channel<Unit> = Channel(), onEvent: () -> Unit = {}, onDown: (Exception) -> Unit = {}): Flow<Mail> = flow {
-        var wait = FIRST_WAIT_MS
-        while (true) {
-            try {
-                Api.events(config, "$BASE/events").conflate().collect { // several changes at once are one look
-                    onEvent()
-                    emit(load(config))
-                    wait = FIRST_WAIT_MS
-                }
-                onDown(EOFException("The server ended the stream"))
-            } catch (failure: Exception) {
-                currentCoroutineContext().ensureActive() // no longer wanted
-                onDown(failure)
-            }
-            withTimeoutOrNull(wait) { online.receive() }
-            wait = minOf(wait * 2, LONGEST_WAIT_MS)
-        }
-    }
-
-    private const val FIRST_WAIT_MS = 2_000L
-    private const val LONGEST_WAIT_MS = 5 * 60_000L
+    /** The inbox, for as long as it is collected: see [Live.follow]. */
+    fun follow(config: ServerConfig, online: Channel<Unit> = Channel(), onEvent: () -> Unit = {}, onDown: (Exception) -> Unit = {}): Flow<Mail> =
+        Live.follow(config, "$BASE/events", online, onEvent, onDown) { load(config) }
 
     /** The page [link] names on the server's own web interface; null when it isn't one of its pages. */
     fun webPage(config: ServerConfig, link: String) = link.takeIf { it.startsWith("/app/") && '\\' !in it }?.let { Api.endpoint(config.baseUrl, it).toString() }

@@ -247,7 +247,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         itemsIndexed(rows) { index, row ->
             val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex)
+                MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex, onFile = { vm.viewing = it })
                 row.asks.forEach { ask ->
                     AskCard(
                         ask, page,

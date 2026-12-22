@@ -178,9 +178,9 @@ fun ErrorBanner(text: String, action: String = "Try again", onAction: (() -> Uni
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
 
-/** A calm note (not an error), such as a browser ad blocker that didn't load. */
+/** A calm note (not an error), such as a browser ad blocker that didn't load; [onAction] adds a button, named [action]. */
 @Composable
-fun NoticeBanner(text: String) = Surface(
+fun NoticeBanner(text: String, action: String = "", onAction: (() -> Unit)? = null) = Surface(
     color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     shape = MaterialTheme.shapes.medium,
@@ -188,6 +188,7 @@ fun NoticeBanner(text: String) = Surface(
 ) {
     ListItem(
         leadingContent = { Icon(Icons.Outlined.Info, null) },
+        trailingContent = onAction?.let { { TextButton(onClick = it) { Text(action, color = MaterialTheme.colorScheme.onSecondaryContainer) } } },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
@@ -421,10 +422,10 @@ private val Dots = OutputTransformation {
 
 /** A slider for a setting: shows [value], reports each move to [onChange] and the end of a drag to [onDone]. */
 @Composable
-fun SettingSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0, onDone: () -> Unit = {}, enabled: Boolean = true) {
+fun SettingSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0, onDone: () -> Unit = {}, enabled: Boolean = true, modifier: Modifier = Modifier) {
     val state = remember(range, steps) { SliderState(value, steps, range) }
     SideEffect { state.value = value }
-    Slider(state, onValueChange = onChange, enabled = enabled, onValueChangeFinished = onDone)
+    Slider(state, onValueChange = onChange, modifier = modifier, enabled = enabled, onValueChangeFinished = onDone)
 }
 
 /** Puts text on the clipboard; Android 13 and newer confirm it themselves, older ones get a short note. */
