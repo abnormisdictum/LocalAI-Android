@@ -2,6 +2,8 @@ package app.localchat.ui
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -15,7 +17,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
+import app.localchat.AppViewModel
 import app.localchat.MainActivity
 import app.localchat.ServerConfig
 import app.localchat.Settings
@@ -262,6 +266,29 @@ class ScreensTest {
         rule.waitForIdle()
         val clipboard = ApplicationProvider.getApplicationContext<Context>().getSystemService(android.content.ClipboardManager::class.java)
         assertEquals("people.sort()", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+    }
+
+    @Test fun everyScreenOpensAndEveryButtonHasAName() {
+        answers["GET /v1/models"] = """{"data":[{"id":"llama-3"}]}"""
+        answers["GET /models/available"] = """[{"name":"phi","gallery":{"name":"localai"}}]"""
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"assistant","text":"Hello"}]}"""
+        lateinit var app: ActivityScenario<MainActivity>
+        val model = { act: (AppViewModel) -> Unit -> app.onActivity { act(ViewModelProvider(it)[AppViewModel::class.java]) } }
+        app = launch(chat = "c1")
+        see(hasText("Hello"))
+        val nameless = mutableListOf<String>()
+        val places = Screens::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }
+        assertTrue(places.size > 12)
+        (places + Screens.CHAT).forEach { place ->
+            model { it.goTo = place }
+            rule.waitForIdle()
+            Thread.sleep(200)
+            rule.waitForIdle()
+            nameless += rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes()
+                .filter { node -> listOf(SemanticsProperties.Text, SemanticsProperties.ContentDescription).all { node.config.getOrNull(it).isNullOrEmpty() } && node.config.getOrNull(SemanticsProperties.EditableText) == null }
+                .map { "$place: ${it.config}" }
+        }
+        assertEquals(emptyList<String>(), nameless)
     }
 
     /** Opens the app on this test's server, on chat [chat] when given. */

@@ -40,6 +40,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.localchat.Connector
 import app.localchat.ConnectorSecrets
@@ -67,7 +69,7 @@ fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
                     if (connector.transport == "http") Icons.Outlined.Language else Icons.Outlined.Terminal,
                     connector.url.ifBlank { connector.command },
                     onClick = { editing = connector },
-                    trailing = { Switch(connector.enabled, onCheckedChange = { on -> remote.act { Connectors.save(config, connector.copy(enabled = on)) } }) },
+                    trailing = { Switch(connector.enabled, onCheckedChange = { on -> remote.act { Connectors.save(config, connector.copy(enabled = on)) } }, Modifier.semantics { contentDescription = "Use ${connector.name}" }) },
                 )
             }
         }
@@ -118,8 +120,8 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
                     Field(connector.command, { connector = connector.copy(command = it) }, "Command", Icons.Outlined.Terminal)
                     Field(connector.args.joinToString("\n"), { connector = connector.copy(args = it.lines()) }, "Arguments, one per line", Icons.AutoMirrored.Outlined.ViewList, lines = 3)
                 }
-                PanelRow("On", "Chats and agents can use it.", Icons.Outlined.PowerSettingsNew, trailing = { Switch(connector.enabled, onCheckedChange = { connector = connector.copy(enabled = it) }) })
-                PanelRow("Only for agents", "Plain chats don't get its tools.", Icons.Outlined.SmartToy, trailing = { Switch(connector.agentsOnly, onCheckedChange = { connector = connector.copy(agentsOnly = it) }) })
+                SwitchRow("On", "Chats and agents can use it.", Icons.Outlined.PowerSettingsNew, on = connector.enabled, onSet = { connector = connector.copy(enabled = it) })
+                SwitchRow("Only for agents", "Plain chats don't get its tools.", Icons.Outlined.SmartToy, on = connector.agentsOnly, onSet = { connector = connector.copy(agentsOnly = it) })
             }
             Panel("Sign-in and secrets", Icons.Outlined.Key, "Sent to the server only; never shown again", startOpen = original.id.isEmpty()) {
                 if (connector.transport == "http") {

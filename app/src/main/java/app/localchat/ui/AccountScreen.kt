@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Person
@@ -139,7 +140,7 @@ private fun KeyItem(key: ApiKey, onRevoke: () -> Unit) {
         "paused".takeIf { key.disabled },
     ).filterNotNull().joinToString(" · ")
     Item(key.name, Icons.Outlined.Key, detail, trailing = {
-        IconButton(onClick = { asking = true }) { Icon(Icons.Outlined.Lock, "Revoke ${key.name}") }
+        IconButton(onClick = { asking = true }) { Icon(Icons.Outlined.KeyOff, "Revoke ${key.name}") }
     })
     if (asking) Confirm("Revoke ${key.name}?", "Apps using this key stop working at once.", "Revoke", onConfirm = { asking = false; onRevoke() }, onDismiss = { asking = false })
 }

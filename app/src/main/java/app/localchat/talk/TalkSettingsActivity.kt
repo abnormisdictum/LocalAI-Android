@@ -15,6 +15,14 @@ import androidx.compose.runtime.setValue
 class TalkPrefs(private val store: TalkStore) {
     var settings by mutableStateOf(store.load()); private set
 
+    /** Until when listening is paused; 0 when it isn't. */
+    var pausedUntil by mutableStateOf(store.pausedUntil); private set
+
+    fun unpause() {
+        store.pausedUntil = 0
+        pausedUntil = 0
+    }
+
     fun update(change: (TalkSettings) -> TalkSettings) {
         settings = store.update(change)
     }
@@ -22,6 +30,7 @@ class TalkPrefs(private val store: TalkStore) {
     /** Reads the saved settings again. */
     fun refresh() {
         settings = store.load()
+        pausedUntil = store.pausedUntil
     }
 }
 

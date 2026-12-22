@@ -63,10 +63,11 @@ Talk to your models and hear them answer, like a voice assistant. The Talk assis
 - **Talk threads:** talks are kept in a **Voice** project on Talk's server, one thread per agent and one for the models, and a talk carries on in the last thread while it is recent. They are listed in the side panel under their own folding **Talk threads** heading, apart from your chats, and a talk never continues one of your chats. Open a thread to read it, delete it, or carry on by talking.
 - **Talk prompt:** the instructions, creativity, focus, thinking effort and context size every new talk thread starts with, set once when the thread starts. The instructions start as plain-speech rules (one short paragraph, no Markdown or emoji) that you can edit, add to, or reset. None of it touches your chats' settings.
 - **Ends when you say goodbye:** the default instructions ask the model to end its goodbye with `[[end]]` when you wrap up ("thanks, that's all"). The talk reads the goodbye (never the marker, which stays visible in the thread), stops listening and closes, ready for the wake phrase again.
-- **Wake phrase** (off by default): say "Hey Local", or a phrase of your own, to start talking without touching the phone. A plain warning above the switch explains the trade-offs first: the microphone stays open in the background, it uses more battery, and Android requires a notification, which the app keeps silent, without a dot on the icon, at the bottom of your notifications. Listening for the phrase happens on the phone; nothing is sent until it hears it. It pauses during calls and when another app uses the microphone, and the notification offers **Pause for an hour** and **Turn off**.
+- **Wake phrase** (off by default): say "Hey Local", or a phrase of your own, to start talking without touching the phone. A plain warning above the switch explains the trade-offs first: the microphone stays open in the background, it uses more battery, and Android requires a notification, which the app keeps silent, without a dot on the icon, at the bottom of your notifications. Listening for the phrase happens on the phone; nothing is sent until it hears it. It pauses during calls and when another app uses the microphone, and the notification offers **Pause for an hour** and **Turn off**. A pause ends by itself also when the phone slept or restarted, and **Listen now** ends it early. On a locked phone it stays silent unless you turn on **Answer on the lock screen**; approvals need the phone unlocked either way.
 - **On the phone or on Talk's server:** a normal setting chooses where speech recognition and the voice run. On the phone, the built-in models work offline and nothing leaves the phone until your words go to the thread. On the server, LocalAI's own speech models and voices are used.
 - **Eight phone voices**, or any voice the server offers.
 - **Other apps' voice typing** can use the same speech recognition, on Talk's settings, since Android asks the phone's assistant to provide it.
+- **English on the phone:** the built-in wake phrase, speech recognition and voice understand English only. For other languages, choose your server's speech models.
 - **Advanced talk settings**, a switch of its own apart from the app's Developer mode, picks the server's speech models and voice, swaps any phone model for one from Talk's server (checked by address and, if you give it, SHA-256), tunes the pause before a turn ends and the wake phrase sensitivity, sets thinking tags and proxy headers, and shows error details. Your choices stay when it is turned off.
 
 ### In-chat browser
@@ -103,14 +104,14 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 
 ### Knowledge
 - Collections of your own, and those shared with you.
-- Add documents from the phone, read and remove them, and add web pages the server re-reads on a schedule.
+- Add documents from the phone (they keep uploading when you leave the page, and one that fails doesn't stop the others), read and remove them, and add web pages the server re-reads on a schedule.
 - **Try a search** to see what the assistant would find, with match scores.
 - Empty or delete a collection, and get a warning when the server's search model needs attention.
 
 ### Models (administrators)
 - See every installed model and its state: in memory, kept loaded, or switched off.
 - Load and unload, keep loaded, switch off, delete, or re-read model files.
-- Search the model gallery and install, with progress as it downloads.
+- Search the model gallery and install. Installs run on the server, so you can leave the page; they show with their progress, also when started elsewhere, and can be cancelled.
 
 ### Server settings (administrators)
 - The server's settings, grouped into folding sections with plain names.

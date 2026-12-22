@@ -1,6 +1,7 @@
 package app.localchat.talk
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,7 +26,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -50,8 +52,9 @@ class WakeService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            PAUSE -> become { pause() }
-            else -> if (state == null) become { listen() }
+            PAUSE -> pauseUntil(System.currentTimeMillis() + TalkStore.PAUSE_MS)
+            LISTEN -> pauseUntil(0)
+            else -> if (state == null) become { run() }
         }
         return START_STICKY
     }
@@ -60,6 +63,27 @@ class WakeService : Service() {
         scope.cancel()
         Engines.idle(keep = false)
         super.onDestroy()
+    }
+
+    /** Pauses until [time] (0: listens now). It is kept on the phone, so it ends on time also when Android ends the service, or the phone restarts, meanwhile. */
+    private fun pauseUntil(time: Long) {
+        TalkStore.of(this).pausedUntil = time
+        become { run() }
+    }
+
+    /** Waits out a pause, if there is one, then listens. */
+    private suspend fun run() {
+        val until = TalkStore.of(this).pausedUntil
+        val alarms = getSystemService(AlarmManager::class.java)
+        if (until > 0) {
+            if (!show(notification("Paused until ${clock(until)}", paused = true))) return
+            Engines.idle(keep = false)
+            // A sleeping phone stops the wait below; the alarm wakes it and says to listen.
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, action(LISTEN))
+            delay(until - System.currentTimeMillis())
+        }
+        alarms.cancel(action(LISTEN))
+        listen()
     }
 
     /** Ends what the service did and does [next] instead. */
@@ -93,23 +117,15 @@ class WakeService : Service() {
         }
     }
 
-    /** Opens a talk each time the phrase is heard; it is heard once, however long the talk takes to open. */
+    /** Opens a talk each time the phrase is heard; it is heard once, however long the talk takes to open. A locked phone stays silent unless the person chose otherwise. */
     private suspend fun hearPhrase(wake: WakeWord) {
         var quietUntil = 0L
         microphone().collect { frame ->
             if (wake.heard(frame) && SystemClock.elapsedRealtime() > quietUntil) {
                 quietUntil = SystemClock.elapsedRealtime() + OPENING_MS
-                AssistantService.talk()
+                if (!isLocked(this) || TalkStore.of(this).load().onLockScreen) AssistantService.talk()
             }
         }
-    }
-
-    /** Stops listening for an hour, then starts again by itself. */
-    private suspend fun pause() {
-        val until = LocalTime.now().plusHours(1).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-        show(notification("Paused until $until"))
-        delay(3_600_000)
-        listen()
     }
 
     /** Puts the service in the foreground with [notification]; false (and stopped) when Android won't allow it now. */
@@ -117,7 +133,7 @@ class WakeService : Service() {
         ServiceCompat.startForeground(this, ID, notification, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
     }.onFailure { stopSelf() }.isSuccess
 
-    private fun notification(title: String): Notification {
+    private fun notification(title: String, paused: Boolean = false): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Always listening", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Shown while the app listens for your wake phrase. Silent, and never a dot on the app icon."
@@ -130,9 +146,9 @@ class WakeService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_listening)
             .setContentTitle(title)
-            .setContentText("Heard only on this phone. Nothing is sent until you say the phrase.")
+            .setContentText(if (paused) "The microphone is off. Listening starts again by itself." else "Heard only on this phone. Nothing is sent until you say the phrase.")
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, TalkSettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, "Pause for an hour", action(PAUSE))
+            .addAction(0, if (paused) "Listen now" else "Pause for an hour", action(if (paused) LISTEN else PAUSE))
             .addAction(0, "Turn off", action(OFF))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -151,6 +167,7 @@ class WakeService : Service() {
         private const val CHANNEL = "listening"
         private const val PAUSE = "pause"
         private const val OFF = "off"
+        private const val LISTEN = "listen"
 
         /** How long to wait before trying the microphone again when it couldn't be had. */
         private const val RETRY_MS = 30_000L
@@ -170,6 +187,14 @@ class WakeService : Service() {
             // Android may refuse to start it from the background (after a restart); it then starts the next time the app or a talk opens.
             if (wanted) runCatching { context.startForegroundService(intent) } else context.stopService(intent)
         }
+
+        /** Ends a pause; from the app's own screen. */
+        fun listenNow(context: Context) {
+            runCatching { context.startForegroundService(Intent(context, WakeService::class.java).setAction(LISTEN)) }
+        }
+
+        /** A moment of the phone's clock as people read it, such as 15:40. */
+        fun clock(time: Long): String = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
 
         /** Starts listening again with changed settings (the phrase, its model, the sensitivity). */
         fun restart(context: Context) {

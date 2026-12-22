@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontFamily
@@ -46,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material3.Surface
@@ -104,11 +104,12 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> 
             if (onBack != null) AlertsPanel(vm.alerts)
             if (onBack != null) TalkAssistantPanel()
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
-                PanelRow(
+                SwitchRow(
                     "Developer mode",
                     "Show every server setting, tool connections, proxy headers and error details.",
                     Icons.Outlined.DeveloperMode,
-                    trailing = { Switch(dev, onCheckedChange = vm.session::saveDevMode) },
+                    on = dev,
+                    onSet = vm.session::saveDevMode,
                 )
                 if (dev) {
                     Field(thinkOpen, { thinkOpen = it }, "Thinking start tag, e.g. <think>", Icons.Outlined.Code)
@@ -126,7 +127,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> 
 private fun TalkAssistantPanel() {
     val context = LocalContext.current
     Surface(
-        onClick = { context.startActivity(Intent(context, TalkSettingsActivity::class.java)) },
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
@@ -137,6 +137,7 @@ private fun TalkAssistantPanel() {
             supportingContent = { Text("Its own connection, voice, settings and talks. Not linked to your chats.") },
             trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable { context.startActivity(Intent(context, TalkSettingsActivity::class.java)) },
         ) { Text("Talk assistant", style = MaterialTheme.typography.titleMedium) }
     }
 }

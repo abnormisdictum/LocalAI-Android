@@ -232,7 +232,7 @@ fun Panel(title: String, icon: ImageVector, summary: String = "", startOpen: Boo
     }
 }
 
-/** A row inside a [Panel]: a title with an explanation and a control (a switch, or an arrow when [onClick] opens a page). */
+/** A row inside a [Panel]: a title with an explanation and a control (or an arrow when [onClick] opens a page). */
 @Composable
 fun PanelRow(title: String, detail: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) = ListItem(
     leadingContent = icon?.let { { Icon(it, null) } },
@@ -240,6 +240,16 @@ fun PanelRow(title: String, detail: String, icon: ImageVector? = null, onClick: 
     trailingContent = { if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) else trailing() },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     modifier = Modifier.clip(MaterialTheme.shapes.medium).then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
+) { Text(title) }
+
+/** A row that is a switch as a whole: tapping it anywhere sets it, and a screen reader reads its [title] with it. One that isn't [free] can't be moved. */
+@Composable
+fun SwitchRow(title: String, detail: String, icon: ImageVector? = null, on: Boolean, free: Boolean = true, onSet: (Boolean) -> Unit) = ListItem(
+    leadingContent = icon?.let { { Icon(it, null) } },
+    supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+    trailingContent = { Switch(on, onCheckedChange = null, enabled = free) },
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    modifier = Modifier.toggle(on, free, onSet),
 ) { Text(title) }
 
 /** Makes a whole row a switch that is [on]; one that isn't [free] can't be moved. */
@@ -445,7 +455,7 @@ fun OptionalSlider(title: String, help: String, value: Double?, range: ClosedFlo
                 Text(title + (value?.let { " · %.2f".format(it) } ?: " · default"), style = MaterialTheme.typography.titleSmall)
                 Hint(help)
             }
-            Switch(value != null, onCheckedChange = { onChange(if (it) start else null) })
+            Switch(value != null, onCheckedChange = { onChange(if (it) start else null) }, Modifier.semantics { contentDescription = "Set ${title.lowercase()}" })
         }
         if (value != null) SettingSlider(value.toFloat(), range, onChange = { onChange(it.toDouble()) })
     }

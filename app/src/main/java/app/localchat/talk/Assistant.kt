@@ -1,6 +1,7 @@
 package app.localchat.talk
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.log10
 import kotlin.math.sqrt
+
+/** Whether the phone is locked now: whoever is near it may not be its owner. */
+fun isLocked(context: Context) = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
 /**
  * The app as the phone's assistant. Android starts it once the person picks LocalAI as their
