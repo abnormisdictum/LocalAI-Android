@@ -133,7 +133,7 @@
             android:name=".browser.BrowserActivity"
             android:exported="false"
             android:process=":browser"
-            android:label="Browser" />
+            android:label="@string/browser" />
 
         <!-- The Talk assistant: the sheet that listens and answers, opened by the assistant gesture, the wake phrase,
              the app-icon shortcut or from its own screens; then its settings and a read-only talk thread. None is exported. -->
@@ -147,12 +147,12 @@
         <activity
             android:name=".talk.TalkSettingsActivity"
             android:exported="false"
-            android:label="Talk assistant"
+            android:label="@string/talk_assistant"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".talk.TalkThreadActivity"
             android:exported="false"
-            android:label="Talk thread" />
+            android:label="@string/talk_thread" />
 
         <!-- The app as the phone's digital assistant. Only Android itself may bind these (a system-only permission). -->
         <service

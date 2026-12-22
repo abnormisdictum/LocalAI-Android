@@ -8,4 +8,7 @@
     <string name="widget_picture">Buat gambar</string>
     <string name="widget_new">Baru</string>
     <string name="widget_approve">Setujui</string>
+    <string name="browser">Browser</string>
+    <string name="talk_assistant">Asisten Talk</string>
+    <string name="talk_thread">Utas Talk</string>
 </resources>

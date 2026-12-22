@@ -8,4 +8,7 @@
     <string name="widget_picture">Resim oluştur</string>
     <string name="widget_new">Yeni</string>
     <string name="widget_approve">Onayla</string>
+    <string name="browser">Tarayıcı</string>
+    <string name="talk_assistant">Talk asistanı</string>
+    <string name="talk_thread">Talk konuşması</string>
 </resources>

@@ -3,6 +3,7 @@ package app.localchat.create
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.tr
+import java.util.Locale
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -62,6 +63,6 @@ data class Transcript(val parts: List<Said>) {
 
         private fun seconds(time: List<Int>) = time[0] * 3600 + time[1] * 60 + time[2] + time[3] / 1000.0
 
-        private fun clock(seconds: Double) = Math.round(seconds * 1000).let { "%02d:%02d:%02d,%03d".format(it / 3_600_000, it / 60_000 % 60, it / 1000 % 60, it % 1000) }
+        private fun clock(seconds: Double) = Math.round(seconds * 1000).let { "%02d:%02d:%02d,%03d".format(Locale.ROOT, it / 3_600_000, it / 60_000 % 60, it / 1000 % 60, it % 1000) }
     }
 }

@@ -164,7 +164,7 @@ class ShareModel(app: Application) : AndroidViewModel(app) {
                     done(null)
                 } else {
                     val chat = goal.chat.ifEmpty { Chats.create(http, agentId = goal.agent.ifEmpty { null }).id }
-                    Chats.send(http, chat, wish.message(shared.words, Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)), files)
+                    Chats.send(http, chat, wish.message(shared.words, Locale.getDefault().displayLanguage), files)
                     done(chat)
                 }
             } catch (stopped: CancellationException) {

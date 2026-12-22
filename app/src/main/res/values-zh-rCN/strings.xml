@@ -8,4 +8,7 @@
     <string name="widget_picture">制作图片</string>
     <string name="widget_new">新建</string>
     <string name="widget_approve">批准</string>
+    <string name="browser">浏览器</string>
+    <string name="talk_assistant">Talk 助手</string>
+    <string name="talk_thread">Talk 会话</string>
 </resources>

@@ -8,4 +8,7 @@
     <string name="widget_picture">사진 만들기</string>
     <string name="widget_new">새로 만들기</string>
     <string name="widget_approve">승인</string>
+    <string name="browser">브라우저</string>
+    <string name="talk_assistant">Talk 어시스턴트</string>
+    <string name="talk_thread">Talk 대화</string>
 </resources>

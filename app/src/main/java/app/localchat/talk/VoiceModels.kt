@@ -74,7 +74,7 @@ object VoiceModels {
     private fun digest(file: File): String {
         val sha = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input -> val buffer = ByteArray(1 shl 16); generateSequence { input.read(buffer).takeIf { it >= 0 } }.forEach { sha.update(buffer, 0, it) } }
-        return sha.digest().joinToString("") { "%02x".format(it) }
+        return sha.digest().toHexString()
     }
 
     /** Unpacks the files of a .zip flat into [target]; folders inside it are ignored, so nothing lands outside. */

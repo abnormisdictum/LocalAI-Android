@@ -9,4 +9,7 @@
     <string name="widget_picture">Make a picture</string>
     <string name="widget_new">New</string>
     <string name="widget_approve">Approve</string>
+    <string name="browser">Browser</string>
+    <string name="talk_assistant">Talk assistant</string>
+    <string name="talk_thread">Talk thread</string>
 </resources>

@@ -8,4 +8,7 @@
     <string name="widget_picture">Créer une image</string>
     <string name="widget_new">Nouveau</string>
     <string name="widget_approve">Accepter</string>
+    <string name="browser">Navigateur</string>
+    <string name="talk_assistant">Assistant Talk</string>
+    <string name="talk_thread">Conversation de Talk</string>
 </resources>
