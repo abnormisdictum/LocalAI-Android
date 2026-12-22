@@ -2,7 +2,6 @@ package app.localchat.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +26,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
@@ -42,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
@@ -74,7 +75,7 @@ import java.net.URI
 import java.time.LocalDate
 
 /**
- * Side panel for conversations: a new chat, a search, a filter for agent chats, the way to Projects,
+ * Side panel for conversations: a new chat, a search, a filter for agent and automated chats, the way to Projects,
  * the Talk assistant's threads in a folding list of their own, and past chats grouped by when they last
  * changed. Rows stay quiet: agent and browser chats carry a small mark, and a chat in a project names it.
  * The other places of the app are in the dock, so they are not repeated here.
@@ -88,7 +89,7 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (String) -> Unit, onClo
     ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         val context = LocalContext.current
         val search = rememberTextFieldState()
-        var agentsOnly by rememberSaveable { mutableStateOf(false) }
+        var shown by rememberSaveable { mutableStateOf("") }
         val talks = remember { TalkThreadList(context) }
         val focus = LocalFocusManager.current
         LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
@@ -96,15 +97,19 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (String) -> Unit, onClo
         // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
         val chats = vm.chatList.chats.filter { talks.project == null || it.projectId != talks.project }
         val groups = chats
-            .filter { it.title.contains(search.text, ignoreCase = true) && (!agentsOnly || it.agentId.isNotEmpty()) }
+            .filter { it.title.contains(search.text, ignoreCase = true) && (shown != AGENTS || it.agentId.isNotEmpty()) && (shown != AUTOMATED || it.automated) }
             .groupBy { period(it.updated, today) }
-        DrawerHeader(vm.session.branding) { vm.conversation.newChat(); onClose() }
+        DrawerHeader(vm.session.branding, onSearch = { vm.searchFor = search.text.toString(); onGo(Screens.SEARCH); onClose() }) { vm.conversation.newChat(); onClose() }
         SearchField(search)
-        if (chats.any { it.agentId.isNotEmpty() }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !agentsOnly, onClick = { agentsOnly = false }, label = { Text("All") })
-            FilterChip(selected = agentsOnly, onClick = { agentsOnly = true }, label = { Text("Agents") })
+        if (chats.any { it.agentId.isNotEmpty() || it.automated }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = shown.isEmpty(), onClick = { shown = "" }, label = { Text("All") })
+            if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { shown = AGENTS }, label = { Text("Agents") })
+            if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { shown = AUTOMATED }, label = { Text("Automated") })
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            if (search.text.isNotBlank()) item(key = "search") {
+                Item("Search inside every chat", Icons.Outlined.Search, "Find messages with “${search.text}”", onClick = { vm.searchFor = search.text.toString(); onGo(Screens.SEARCH); onClose() })
+            }
             if (search.text.isEmpty() && !vm.projects.off) item(key = "projects") {
                 ProjectsRow(vm.projects.shown.size) { vm.projects.opened = null; onGo(Screens.PROJECTS); onClose() }
             }
@@ -131,15 +136,20 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (String) -> Unit, onClo
         )
     }
 
-/** The server's logo beside "Chats", and the button that starts a new chat. */
+/** The filters of the side panel's chats, apart from all of them (""). */
+private const val AGENTS = "agents"
+private const val AUTOMATED = "automated"
+
+/** The server's logo beside "Chats", the way to search inside them, and the button that starts a new chat. */
 @Composable
-private fun DrawerHeader(branding: Branding, onNew: () -> Unit) = Row(
+private fun DrawerHeader(branding: Branding, onSearch: () -> Unit, onNew: () -> Unit) = Row(
     Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     BrandLogo(branding, 28.dp)
     Text("Chats", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    IconButton(onClick = onSearch) { Icon(Icons.AutoMirrored.Outlined.ManageSearch, "Search inside every chat") }
     FilledTonalIconButton(onClick = onNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Add, "New chat") }
 }
 

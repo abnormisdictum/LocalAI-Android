@@ -2,7 +2,6 @@ package app.localchat.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Ask
 import app.localchat.Asks
+import app.localchat.Commands
 import app.localchat.Line
 import app.localchat.Quotes
 import app.localchat.Reply
@@ -80,6 +81,12 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     val lines = vm.conversation.lines
     val busy = vm.conversation.busy
     val asks = vm.conversation.asks
+    val goal = vm.conversation.now?.goal
+    var tools by remember { mutableStateOf(false) }
+    // The voice and the microphone belong to the chat on screen.
+    DisposableEffect(vm.conversation.current?.id) { onDispose { vm.readAloud.stop(); vm.dictation.finish() } }
+    val typing = Commands.looksLike(vm.draft.text) && vm.canAttach
+    LaunchedEffect(typing, vm.conversation.current?.id) { if (typing) vm.commands.load() }
     val rows = remember(lines, asks, busy, vm.session.thinkTags) { rows(Replies.group(lines, vm.session.thinkTags, live = busy), asks, busy) }
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -88,42 +95,49 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel)
-                            vm.projects.named(vm.conversation.current?.projectId.orEmpty())?.let { project ->
-                                ProjectLabel(project.name, Modifier.clickable(onClickLabel = "Open project") { vm.projects.opened = project.id; onGo(Screens.PROJECTS) }.padding(start = 12.dp))
+                Column {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel)
+                                vm.projects.named(vm.conversation.current?.projectId.orEmpty())?.let { project ->
+                                    ProjectLabel(project.name, Modifier.clickable(onClickLabel = "Open project") { vm.projects.opened = project.id; onGo(Screens.PROJECTS) }.padding(start = 12.dp))
+                                }
                             }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawer.open() } }) {
-                            Icon(Icons.Filled.Menu, "Chats")
-                        }
-                    },
-                    actions = {
-                        Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
-                        ContextMeter(vm)
-                        BrowserButton(vm)
-                        IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
-                        ChatMenu(vm)
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }) {
+                                Icon(Icons.Filled.Menu, "Chats")
+                            }
+                        },
+                        actions = {
+                            Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
+                            ContextMeter(vm)
+                            BrowserButton(vm)
+                            IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
+                            ChatMenu(vm)
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    )
+                    goal?.let { GoalBar(it, vm.conversation) }
+                }
             },
             bottomBar = {
                 Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
                     BrowserBubble(vm)
+                    WaitingMessages(vm.conversation)
+                    if (typing) Commands.rows(vm.draft.text, vm.commands.names).takeIf { it.isNotEmpty() }?.let { found -> CommandList(found) { vm.draft.write(it.insert) } }
                     Composer(
                         draft = vm.draft,
                         busy = vm.conversation.busy,
-                        canSend = vm.session.config.model.isNotBlank() && !vm.conversation.compacting,
+                        canSend = vm.session.config.model.isNotBlank() && !vm.conversation.compacting && vm.conversation.accepts,
                         reply = vm.conversation.replying,
                         onReply = { vm.conversation.replying = it },
                         canAttach = vm.canAttach,
                         error = vm.feedback.error,
                         notice = vm.feedback.notice,
+                        dictation = vm.dictation,
+                        onTools = { tools = true },
                         onSend = vm::send,
                         onStop = vm::stop,
                         trailing = { if (started) FoldedDock(Screens.CHAT, dockOpen, { dockOpen = it }, onGo) },
@@ -132,8 +146,9 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                 }
             },
         ) { padding ->
-            if (started) Messages(vm, rows, list, padding) else Greeting(vm, Modifier.padding(padding))
+            if (started) Messages(vm, rows, list, padding) else Greeting(vm, Modifier.padding(padding), onTools = { tools = true })
         }
+        if (tools) ToolsSheet(vm) { tools = false }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
     }
 }
@@ -158,8 +173,9 @@ private fun rows(turns: List<Turn>, asks: List<Ask>, busy: Boolean): List<ChatRo
 /** The transcript places a turn covers. */
 private fun seqs(turn: Turn): Set<Long> = when (turn) {
     is Turn.Answered -> turn.lines.map(Line::seq).toSet()
+    is Turn.Asked -> setOf(turn.line.seq)
+    is Turn.Marked -> setOf(turn.line.seq)
     is Turn.Posted -> setOf(turn.line.seq)
-    else -> emptySet()
 }
 
 /** A chip saying how many things wait on the person, when any do; a tap shows the first. */
@@ -182,8 +198,14 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     val busy = vm.conversation.busy
     val page = vm.conversation.current?.let { Asks.webPage(vm.session.config, it.id) }.orEmpty()
     // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
-    LaunchedEffect(shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.last().asks.size, padding.calculateBottomPadding()) {
-        list.scrollToItem(rows.lastIndex, Int.MAX_VALUE)
+    // A chat opened at a found message stays there until the person writes.
+    val found = vm.conversation.found
+    val background = vm.conversation.helpers.isNotEmpty() || vm.conversation.now?.loops.orEmpty().isNotEmpty()
+    LaunchedEffect(shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, padding.calculateBottomPadding()) {
+        if (found == 0L) list.scrollToItem(if (background) rows.size else maxOf(rows.lastIndex, 0), Int.MAX_VALUE)
+    }
+    LaunchedEffect(found, rows.isEmpty()) {
+        if (found > 0) rows.indexOfLast { row -> seqs(row.turn).any { it in 1..found } }.takeIf { it >= 0 }?.let { list.scrollToItem(it) }
     }
     val scope = rememberCoroutineScope()
     LazyColumn(
@@ -205,6 +227,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
                 }
             }
         }
+        if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
     editing?.let { line ->
         AskText(
@@ -227,7 +250,10 @@ private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: 
     val saved = line.seq > 0 && vm.conversation.current?.id !in vm.browser.open
     val onServer = saved && !vm.conversation.busy
     val quoted = (turn as? Turn.Asked)?.let { Quotes.split(it.line.text).first }
+    val answer = (turn as? Turn.Answered)?.text?.trim().orEmpty()
     return MessageActions(
+        readAloud = { vm.readAloud.toggle(answer) }.takeIf { answer.isNotEmpty() },
+        reading = answer.isNotEmpty() && vm.readAloud.reading == answer,
         edit = { onEdit(line) }.takeIf { onServer && turn is Turn.Asked },
         regenerate = { vm.conversation.regenerate(); Unit }.takeIf { onServer && turn is Turn.Answered && index == shown.lastIndex },
         fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
@@ -264,7 +290,7 @@ private fun replyTo(shown: List<Turn>, index: Int): Reply? {
 }
 
 @Composable
-private fun Greeting(vm: AppViewModel, modifier: Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     val agent = vm.conversation.agent?.name
     val browser = vm.conversation.current?.id in vm.browser.open
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -280,6 +306,7 @@ private fun Greeting(vm: AppViewModel, modifier: Modifier) = Box(modifier.fillMa
             color = MaterialTheme.colorScheme.onBackground,
         )
         if (vm.conversation.current == null && !browser && !vm.projects.off && vm.conversation.agent?.fenced != true) StartIn(vm)
+        if (vm.conversation.current == null && agent == null && vm.setups.available) SetupChips(vm, onNew = onTools)
     }
 }
 

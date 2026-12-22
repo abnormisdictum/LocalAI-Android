@@ -12,24 +12,34 @@ import app.localchat.browser.saveClosed
 
 /**
  * Everything the screens show, in parts that each do one job: the [session] (server and this
- * phone's choices), the [chatList], the [projects], the open [conversation] and the [browser] chats. This class only
+ * phone's choices), the [chatList], the [projects], the [setups] new chats start from, the open [conversation] and the [browser] chats. This class only
  * does what spans parts. The phone keeps just the server address, key, model and its own choices;
  * chats live on the server.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val session = Session(Settings(app))
     val feedback = Feedback(viewModelScope) { session.devMode }
+    /** The message being written. */
+    val draft = Draft()
+
     val chatList: ChatList = ChatList(session, viewModelScope) { conversation.current?.id }
     val projects = ProjectList(session, viewModelScope, feedback)
+    val setups = SetupList(session)
     val browser: BrowserChats = BrowserChats(
         session, feedback, viewModelScope, BrowserLink(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
         onTurnEnd = ::browserTurnEnded,
     )
-    val conversation = Conversation(session, chatList, feedback, viewModelScope, local = browser::unsaved, localWork = browser::working)
+    val conversation = Conversation(session, chatList, feedback, viewModelScope, local = browser::unsaved, localWork = browser::working, usual = { setups.default })
 
-    /** The message being written. */
-    val draft = Draft()
+    /** Writes what the person says into the message box. */
+    val dictation = Dictation(app, session, feedback, viewModelScope, draft::dictate)
+
+    /** Reads answers aloud. */
+    val readAloud = ReadAloud(app, session, feedback, viewModelScope)
+
+    /** What "/" commands can name in the open chat. */
+    val commands = CommandBook(session) { conversation.toolsOf }
 
     /** Whether the app is on screen; browser chats are saved to the server when it leaves. */
     private var visible = false
@@ -45,6 +55,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!session.connected) return
         feedback.report { session.load(); chatList.load() }
         feedback.report { projects.load() }
+        feedback.report { setups.load(); conversation.useUsual() }
     }
 
     /**
@@ -59,10 +70,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             conversation.newChat()
             chatList.reset()
             projects.reset()
+            setups.reset()
             if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
         }
         refresh()
     }
+
+    /** What the search screen opens with: the words typed in the side panel's search. */
+    var searchFor = ""
 
     /** Set when something outside the chat screen (the "New chat" shortcut) asked for it; the app then shows the chat screen. */
     var showChat by mutableStateOf(false)
@@ -73,25 +88,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         showChat = true
     }
 
-    fun open(chat: Chat) {
+    /** Opens [chat], at the line [at] when one was searched for. */
+    fun open(chat: Chat, at: Long = 0) {
         chatList.seen(chat.id)
-        conversation.open(chat)
+        conversation.open(chat, at)
     }
 
     /** True while [chat]'s model is answering: on the server, in this phone's browser, or in the open chat. */
     fun working(chat: Chat) = chat.running || browser.working(chat.id) || (chat.id == conversation.current?.id && conversation.busy)
 
-    /** Sends the draft. A browser chat runs on this phone with words only, so it never takes files. */
+    /** Sends the draft, or does what its "/" command asks. A browser chat runs on this phone with words only, so it takes no files and no commands. */
     fun send() {
-        val (text, files) = draft.take()
         val chat = conversation.current
-        if (chat != null && browser.isOpen(chat.id)) {
-            feedback.notice = null
-            browser.send(chat.id, text)
-        } else {
-            val resolver = getApplication<Application>().contentResolver
-            conversation.send(text, files.map { it.upload(resolver) }) { files.forEach(PendingFile::discard) }
+        when {
+            chat != null && browser.isOpen(chat.id) -> {
+                feedback.notice = null
+                browser.send(chat.id, draft.take().first)
+            }
+            ordering || !conversation.accepts -> Unit
+            Commands.looksLike(draft.text) -> order(draft.text.trim())
+            else -> post()
         }
+    }
+
+    /** A "/" line is being read, which may take a look at the server: a second tap on Send waits for it. */
+    private var ordering = false
+
+    private fun order(line: String) {
+        ordering = true
+        conversation.attempt {
+            commands.load()
+            run(Commands.read(line, commands.names), line)
+        }.invokeOnCompletion { ordering = false }
+    }
+
+    /** Does what [line] asks. The line leaves the box, and comes back when the server refuses. */
+    private fun run(order: Order?, line: String) {
+        val lost = { draft.giveBack(line, emptyList()) }
+        when (order) {
+            null -> return post()
+            is Order.Send -> return post(order)
+            is Order.Write -> return draft.write(order.text)
+            is Order.Wrong -> error(order.text)
+            is Order.SetGoal -> conversation.setGoal(order.text, lost)
+            is Order.Repeat -> conversation.startLoop(order.interval, order.prompt, lost)
+            Order.ResumeGoal -> conversation.resumeGoal()
+            Order.ClearGoal -> conversation.clearGoal()
+            Order.StopLoops -> conversation.endLoops()
+            Order.Compact -> conversation.compact()
+            Order.Clear -> conversation.clear()
+        }
+        draft.write("")
+    }
+
+    /** Sends the draft as a message, or as [order] says; when the server doesn't get it, it is back in the box. */
+    private fun post(order: Order.Send? = null) {
+        val resolver = getApplication<Application>().contentResolver
+        val typed = draft.text
+        order?.let { draft.write(it.text) }
+        val (text, files) = draft.take()
+        conversation.send(text, files.map { it.upload(resolver) }, order?.aim ?: Aim()) { delivered ->
+            if (delivered) files.forEach(PendingFile::discard) else draft.giveBack(if (order == null) text else typed, files)
+        }
+    }
+
+    /** The switches of the open chat, for its tools sheet. What its project attaches stays on while nobody else can write the project. */
+    fun toolbox(): Toolbox {
+        val project = projects.named(conversation.current?.projectId.orEmpty()) ?: conversation.project
+        return Toolbox(
+            session.config, conversation.toolsOf, project?.takeUnless(Project::attachedBlocked)?.attached ?: ToolLists(), viewModelScope,
+            describe = { Errors.describe(it, session.devMode) }, onChoose = { if (conversation.current == null) conversation.switches = it },
+        )
+    }
+
+    /** Saves the open chat's model and [rows] of switches as a setup called [name]; a new chat goes on from it. */
+    fun saveSetup(name: String, rows: List<Switch>) = feedback.attempt {
+        val open = conversation.current
+        val switches = if (open == null) conversation.switches else SwitchKind.entries.fold(Switches()) { all, kind -> all.with(kind, rows) }
+        val effort = if (open == null) conversation.setup?.effort.orEmpty() else Chats.settings(session.config, open.id).reasoningEffort
+        val saved = setups.add(Setup("", name, open?.model ?: session.config.model, effort, switches))
+        if (conversation.current == null) conversation.use(saved)
+        feedback.notice = "Saved. “${saved.name}” is offered when you start a new chat."
     }
 
     /** Whether the open chat can take files: everywhere but in a browser chat. */
@@ -145,6 +222,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun hidden() {
         visible = false
+        dictation.finish()
         projects.flush()
         browser.open.forEach { chat -> feedback.report { saveBrowser(chat) } }
     }

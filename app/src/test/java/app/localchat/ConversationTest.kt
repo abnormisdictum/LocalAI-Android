@@ -2,6 +2,7 @@ package app.localchat
 
 import android.content.SharedPreferences
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -111,31 +112,90 @@ class ConversationTest {
         assertEquals(null, session.lastChat)
     }
 
-    private fun conversation() = Conversation(session, list, feedback, scope, local = { emptyList() }, localWork = { false })
+    @Test fun aMessageTheServerRefusesIsHandedBack() = runBlocking {
+        chat("c", transcript = "Hi")
+        val conversation = conversation()
+        onMain { conversation.open(Chat("c", "", "m")) }
+        withTimeout(5_000) { while (conversation.lines.isEmpty()) delay(50) }
+        answers["c"] = 500 to "{}"
+        val delivered = CompletableDeferred<Boolean>()
+        onMain { conversation.send("lost?") { delivered.complete(it) } }
+        assertEquals(false, withTimeout(5_000) { delivered.await() })
+        assertEquals(listOf("Hi"), conversation.lines.map { it.text })
+        assertEquals(false, conversation.busy)
+        assertTrue(conversation.accepts)
+    }
+
+    @Test fun aMessageSentWhileAReplyRunsWaitsUntilTheModelReadsIt() = runBlocking {
+        chat("c", transcript = "Hi", running = true)
+        val conversation = conversation()
+        onMain { conversation.open(Chat("c", "", "m", running = true)) }
+        withTimeout(5_000) { while (conversation.lines.isEmpty()) delay(50) }
+        answers["c"] = 202 to """{"pending_id":"p1"}"""
+        chat("c", transcript = "Hi", running = true, more = ""","pending":[{"id":"p1","text":"and this"}]""")
+        onMain {
+            conversation.send("and this")
+            assertEquals(false, conversation.accepts) // the next one waits until the server has this one
+        }
+        withTimeout(5_000) { while (!conversation.accepts) delay(50) }
+        assertEquals(listOf(Pending("p1", "and this")), conversation.pending)
+        assertEquals(listOf("Hi"), conversation.lines.map { it.text })
+        // The model reads it: it leaves the waiting ones for the transcript.
+        chat("c", transcript = "Hi, both", running = true)
+        push("c", """{"kind":"pending_delivered"}""")
+        withTimeout(5_000) { while (conversation.pending.isNotEmpty()) delay(50) }
+        assertEquals(listOf("Hi, both"), conversation.lines.map { it.text })
+    }
+
+    @Test fun aLongTranscriptIsReadToItsEnd() = runBlocking {
+        val total = 1_200
+        server.createContext("/api/chats/long/messages") { exchange ->
+            val after = Regex("after=(\\d+)").find(exchange.requestURI.query)!!.groupValues[1].toInt()
+            reply(exchange, (after + 1..minOf(after + 1_000, total)).joinToString(",", """{"messages":[""", "]}") { """{"seq":$it,"role":"user","text":"$it"}""" })
+        }
+        assertEquals((1..total).map(Int::toString), Chats.lines(session.config, "long").map { it.text })
+    }
+
+    @Test fun aNewChatStartsFromTheUsualSetupWithTheToolsThatStillExist() = runBlocking {
+        val created = CompletableDeferred<String>()
+        server.createContext("/api/chats") { created.complete(it.requestBody.reader().readText()); reply(it, """{"id":"new","title":"","model":"m"}""") }
+        server.createContext("/api/chats/draft/tools") { reply(it, """{"builtins":[{"group":"web"}]}""") }
+        server.createContext("/api/chats/skills") { reply(it, """{"skills":[]}""") }
+        val conversation = conversation(usual = Setup("s", "Mine", switches = Switches(builtinsOff = listOf("web", "gone"))))
+        onMain { conversation.useUsual(); conversation.send("hello") }
+        val switches = org.json.JSONObject(withTimeout(5_000) { created.await() }).getJSONObject("switches")
+        assertEquals(listOf("web"), Json.strings(switches.getJSONArray("builtins_off")))
+    }
+
+    private fun conversation(usual: Setup? = null) = Conversation(session, list, feedback, scope, local = { emptyList() }, localWork = { false }, usual = { usual })
 
     private suspend fun onMain(block: () -> Unit) = kotlinx.coroutines.withContext(main) { block() }
 
     /** A chat on the fake server: its record, its transcript (one reply) and its live events, held open after them. */
-    private fun chat(id: String, transcript: String, transcriptDelayMs: Long = 0, events: List<String> = emptyList(), running: Boolean = false) {
+    private fun chat(id: String, transcript: String, transcriptDelayMs: Long = 0, events: List<String> = emptyList(), running: Boolean = false, more: String = "") {
         listOf("/api/chats/$id", "/api/chats/$id/messages").forEach { runCatching { server.removeContext(it) } }
         server.createContext("/api/chats/$id") { exchange ->
-            reply(exchange, """{"id":"$id","title":"","model":"m","running":$running}""")
+            reply(exchange, """{"id":"$id","title":"","model":"m","running":$running$more}""")
         }
         server.createContext("/api/chats/$id/messages") { exchange ->
             Thread.sleep(transcriptDelayMs)
-            reply(exchange, """{"messages":[{"seq":1,"role":"assistant","text":"$transcript"}]}""")
+            val (code, answer) = answers[id] ?: (202 to "{}")
+            if (exchange.requestMethod == "POST") reply(exchange, answer, code) else reply(exchange, """{"messages":[{"seq":1,"role":"assistant","text":"$transcript"}]}""")
         }
         if (pushed.putIfAbsent(id, LinkedBlockingQueue(events)) == null) server.createContext("/api/chats/$id/events") { stream(it, pushed.getValue(id)) }
     }
+
+    /** What a chat answers to a message sent to it: the code and the body. */
+    private val answers = ConcurrentHashMap<String, Pair<Int, String>>()
 
     /** Events a chat's open stream sends next. */
     private val pushed = ConcurrentHashMap<String, LinkedBlockingQueue<String>>()
 
     private fun push(id: String, event: String) = pushed.getValue(id).put(event)
 
-    private fun reply(exchange: com.sun.net.httpserver.HttpExchange, body: String) {
+    private fun reply(exchange: com.sun.net.httpserver.HttpExchange, body: String, code: Int = 200) {
         val bytes = body.toByteArray()
-        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.sendResponseHeaders(code, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
     }
 
