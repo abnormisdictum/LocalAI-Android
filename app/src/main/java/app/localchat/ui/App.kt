@@ -55,6 +55,8 @@ import app.localchat.phone.PhoneToolsScreen
 import app.localchat.projects.ProjectScreen
 import app.localchat.projects.ProjectsScreen
 import app.localchat.projects.SharedProjectScreen
+import app.localchat.routing.PrivacyScreen
+import app.localchat.routing.RouterScreen
 import app.localchat.server.AddByLinkScreen
 import app.localchat.server.AddModelScreen
 import app.localchat.server.ClusterScreen
@@ -79,6 +81,9 @@ import app.localchat.settings.SettingsScreen
 import app.localchat.settings.WelcomeScreen
 import app.localchat.skills.SkillPage
 import app.localchat.skills.SkillsScreen
+import app.localchat.training.ShrinkScreen
+import app.localchat.training.TrainScreen
+import app.localchat.training.TrainingScreen
 
 /** Whether developer mode is on: screens show technical settings and details only then. */
 val LocalDevMode = compositionLocalOf { false }
@@ -165,6 +170,11 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.INVITE -> InviteScreen(http, back)
             Place.USAGE -> UsageScreen(http, go, back)
             Place.REQUEST -> RequestScreen(http, here.name, back)
+            Place.PRIVACY -> PrivacyScreen(http, back)
+            Place.ROUTER -> RouterScreen(http, back)
+            Place.TRAIN -> TrainScreen(http, go, back)
+            Place.TRAINING -> TrainingScreen(http, here.name, back)
+            Place.SHRINK -> ShrinkScreen(http, back)
             Place.SETTINGS -> SettingsScreen(vm, back, go)
             Place.SERVERS -> ServersScreen(vm, go, back)
             Place.SERVER -> ServerScreen(vm, here, back)
