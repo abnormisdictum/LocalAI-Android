@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.ZoneId
 
 /** A server call that answers an [Ask]. */
 data class Call(val method: String, val path: String, val json: String = "{}")
@@ -160,19 +161,26 @@ object Asks {
         )
     }
 
+    /** The automations that models proposed and that still wait for the person. */
+    suspend fun automations(config: ServerConfig): List<Ask> = list(config, "/api/chats/triggers/proposals", "triggers").map { trigger(it, "pending", 0, "trigger_proposal:" + it.getString("id")) }
+
     /** An automation the model proposed. */
     private suspend fun trigger(config: ServerConfig, id: String, seq: Long, key: String): Ask {
         val json = JSONObject(Api.get(config, Api.path("/api/chats/triggers/proposals", id)))
-        val path = Api.path("/api/chats/triggers/proposals", id)
-        val state = json.optString("state")
+        return trigger(json.optJSONObject("trigger") ?: JSONObject().put("id", id), json.optString("state"), seq, key)
+    }
+
+    /** Its times are on this phone's clock when the model named none. */
+    private fun trigger(json: JSONObject, state: String, seq: Long, key: String): Ask {
+        val path = Api.path("/api/chats/triggers/proposals", json.getString("id"))
         return Ask(
             id = key,
             title = "New automation",
-            text = automation(json.optJSONObject("trigger")),
+            text = automation(json),
             seq = seq,
             open = state == "pending",
             outcome = OUTCOMES[state] ?: state,
-            yes = Call("POST", "$path/confirm"),
+            yes = Call("POST", "$path/confirm", JSONObject().put("time_zone", ZoneId.systemDefault().id).toString()),
             no = Call("DELETE", path),
         )
     }
@@ -197,7 +205,7 @@ object Asks {
 
     /** An automation in a line: its name, what it does and when. */
     private fun automation(trigger: JSONObject?) = trigger?.let {
-        listOf(it.optString("name"), it.optString("prompt").take(300), it.optString("schedule")).filter(String::isNotBlank).joinToString("\n")
+        listOf(it.optString("name"), it.optString("prompt").take(300), it.optString("summary").ifBlank { it.optString("schedule") }).filter(String::isNotBlank).joinToString("\n")
     }.orEmpty()
 
     /** An add-on change that its connection holds until the person confirms it (the tool's result says so). */

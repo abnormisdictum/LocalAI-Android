@@ -328,6 +328,59 @@ class ScreensTest {
         see(hasText("Done."))
     }
 
+    @Test fun automationsAreTurnedOffRunAndEditedWithoutLosingAnything() {
+        answers["GET /api/chats/automations"] = """{"automations":[$PLAN]}"""
+        answers["GET /api/chats/triggers/t1"] = PLAN
+        answers["PUT /api/chats/triggers/t1"] = PLAN
+        answers["POST /api/chats/triggers/t1/disable"] = PLAN
+        answers["POST /api/chats/triggers/t1/run"] = "{}"
+        answers["GET /api/chats/triggers/t1/runs"] = """{"runs":[{"id":"r1","status":"failed","reason":"The model is gone","due":"2026-12-22T07:00:00Z"}]}"""
+        launch()
+        tap(hasText("Agents"))
+        tap(hasText("Automations"))
+        see(hasText("Every day at 08:00 · Helper"))
+        rule.onNode(hasContentDescription("Morning plan")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/triggers/t1/disable") }
+        tap(hasText("Morning plan"))
+        see(hasText("The model is gone", substring = true))
+        tap(hasContentDescription("Run now"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/triggers/t1/run") }
+        tap(hasContentDescription("Edit Morning plan"))
+        see(hasSetTextAction() and hasText("Plan my day"))
+        rule.onNode(hasSetTextAction() and hasText("Plan my day")).performTextReplacement("Plan my week")
+        tap(hasContentDescription("Save"))
+        rule.waitUntil(WAIT) { sent.containsKey("PUT /api/chats/triggers/t1") }
+        val saved = JSONObject(sent.getValue("PUT /api/chats/triggers/t1"))
+        assertEquals("Plan my week|daily 08:00|a1|c7", listOf("prompt", "schedule", "agent_id", "source_chat_id").joinToString("|", transform = saved::getString))
+        assertFalse(saved.has("acts"))
+    }
+
+    @Test fun aNewAutomationIsAskedOneQuestionAtATime() {
+        answers["GET /api/chats/automations"] = """{"automations":[]}"""
+        answers["POST /api/chats/triggers"] = """{"id":"t2","secret":"s3cret-of-the-call"}"""
+        val app = launch()
+        tap(hasText("Agents"))
+        tap(hasText("Automations"))
+        see(hasText("Automations work while you don't", substring = true))
+        tap(hasContentDescription("New automation"))
+        tap(hasText("A web call arrives"))
+        tap(hasText("Next"))
+        see(hasText("Say what it should do."))
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Answer the request")
+        app.recreate()
+        see(hasText("Answer the request"))
+        tap(hasText("Next"))
+        see(hasText("Your inbox"))
+        tap(hasText("Next"))
+        see(hasText("Without an agent it can only read and answer."))
+        answers["GET /api/chats/automations"] = """{"automations":[{"id":"t2","name":"Answer the request","kind":"event","source":"webhook","hook_path":"/api/hooks/t2","enabled":true,"summary":"When a call arrives"}]}"""
+        tap(hasText("Turn it on"))
+        see(hasText("s3cret-of-the-call"))
+        see(hasText("/api/hooks/t2", substring = true))
+        val made = JSONObject(sent.getValue("POST /api/chats/triggers"))
+        assertEquals("event webhook llama-3 true", listOf("kind", "source", "model", "enabled").joinToString(" ") { made.get(it).toString() })
+    }
+
     /** Opens the app on this test's server, on chat [chat] when given. */
     private fun launch(chat: String? = null): ActivityScenario<MainActivity> {
         Settings(ApplicationProvider.getApplicationContext<Context>()).apply {
@@ -359,6 +412,7 @@ class ScreensTest {
 
     private companion object {
         const val WAIT = 10_000L
+        const val PLAN = """{"id":"t1","name":"Morning plan","prompt":"Plan my day","kind":"schedule","schedule":"daily 08:00","enabled":true,"agent_id":"a1","source_chat_id":"c7","acts":["act.files"],"summary":"Every day at 08:00"}"""
         const val HELPER = """{"id":"a1","name":"Helper","model":"llama-3","instructions":"Old words","addons":["cal","mail"],"skills":["s1"],"network":"open","connections":{"mail":["x"]}}"""
     }
 }

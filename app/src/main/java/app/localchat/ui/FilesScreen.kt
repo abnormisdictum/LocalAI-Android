@@ -250,7 +250,7 @@ private fun EntryMenu(config: ServerConfig, entry: Entry, listing: Remote<Listin
             asking = ""
             move(Files.inside(Files.parent(entry.path), name), "Renamed to “$name”.")
         }
-        "move" -> PickFolder(config, entry, onDismiss = { asking = "" }) { to ->
+        "move" -> MoveTo(config, entry, onDismiss = { asking = "" }) { to ->
             asking = ""
             move(Files.inside(to, entry.name), "Moved to ${Files.name(to)}.")
         }
@@ -281,25 +281,34 @@ private fun AskName(title: String, before: String, here: Listing, action: String
 
 /** Asks for the folder [entry] should go to, walking from the one it is in. */
 @Composable
-private fun PickFolder(config: ServerConfig, entry: Entry, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun MoveTo(config: ServerConfig, entry: Entry, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val from = Files.parent(entry.path)
-    var at by rememberSaveable { mutableStateOf(from) }
+    PickFolder(
+        config, from, title = { "Move ${entry.name} to ${Files.name(it)}" }, action = "Move here", onDismiss = onDismiss, without = entry.path,
+        problem = { at, here -> if (at == from) "" else if (here.has(entry.name)) "“${entry.name}” is already in this folder." else null }, onPick = onPick,
+    )
+}
+
+/** Asks for a folder, walking from [start]; [without] isn't offered. One with a [problem] can't be picked, which its words (if any) explain. */
+@Composable
+fun PickFolder(config: ServerConfig, start: String, title: (String) -> String, action: String, onDismiss: () -> Unit, without: String = "", problem: (String, Listing) -> String? = { _, _ -> null }, onPick: (String) -> Unit) {
+    var at by rememberSaveable { mutableStateOf(start) }
     val listing = key(at) { rememberRemote { Files.list(config, at) } }
-    val taken = listing.data?.has(entry.name) == true && at != from
+    val wrong = listing.data?.let { problem(at, it) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Move ${entry.name} to ${Files.name(at)}") },
+        title = { Text(title(at)) },
         text = {
             Column {
                 Status(listing)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     if (at != Files.HOME) item { Item("Up to ${Files.name(Files.parent(at))}", Icons.Outlined.ArrowUpward, onClick = { at = Files.parent(at) }) }
-                    items(listing.data?.let { it.own + it.managed }.orEmpty().filter { it.folder && it.path != entry.path }, key = { it.path }) { folder -> Item(folder.name, icon(folder), onClick = { at = folder.path }) }
+                    items(listing.data?.let { it.own + it.managed }.orEmpty().filter { it.folder && it.path != without }, key = { it.path }) { folder -> Item(folder.name, icon(folder), onClick = { at = folder.path }) }
                 }
-                if (taken) Hint("“${entry.name}” is already in this folder.")
+                if (!wrong.isNullOrEmpty()) Hint(wrong)
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(at) }, enabled = at != from && listing.data != null && !taken) { Text("Move here") } },
+        confirmButton = { TextButton(onClick = { onPick(at) }, enabled = listing.data != null && wrong == null) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

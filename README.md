@@ -112,6 +112,12 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - Edit everything in tidy, folding groups: about, model, tools and knowledge, abilities, and memory.
 - When you delete an agent, choose whether to keep or delete what it remembered.
 
+### Automations
+- In **Agents**, see what your server does by itself: what runs when, how the last run went, and a switch for each. **Runs** lists the latest runs of all of them; tap one to read its chat or its steps.
+- Make one by answering four questions: when it should happen (at a time, when a file arrives, or when a web call does), what to do, where the answer goes, and what it may do on its own. It only reads and answers unless you allow more.
+- Or ask for one in a chat, in your own words, and confirm what the model proposes.
+- Run one now, edit it, or delete it. Automations with several steps show each step and can be stopped; their steps are built on LocalAI's web page.
+
 ### Knowledge
 - Collections of your own, and those shared with you.
 - Add documents from the phone (they keep uploading when you leave the page, and one that fails doesn't stop the others), read and remove them, and add web pages the server re-reads on a schedule.
@@ -192,7 +198,7 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, GeckoView for the browser and sherpa-onnx for the Talk assistant. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
 - `Api` is the only network code: every request goes to the configured server, and every name in a path is encoded.
-- Each server feature has its own file (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`, `Account`, `Branding`), and `Completions` makes one-off model requests (chat titles, browser turns).
+- Each server feature has its own file (`Chats`, `Agents`, `Automations`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`, `Account`, `Branding`), and `Completions` makes one-off model requests (chat titles, browser turns).
 - What the screens show is split by job: `Session` (the server and this phone's choices), `ChatList` (the side panel), `Conversation` (the open chat and its live stream), `Inbox` (news and approvals) and `browser/BrowserChats` (chats using the browser). `AppViewModel` only does what spans them, and `Feedback` shows every failure in plain words.
 - `ui/` holds one file per screen plus shared pieces in `Section.kt`.
 - `NewsService` keeps the connection for notifications, `Alerts` decides what to show and shows it, and `AlertReceiver` does what their buttons say.
