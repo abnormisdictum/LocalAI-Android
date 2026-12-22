@@ -49,6 +49,8 @@ data class TalkSettings(
     val speed: Float = 1f,
     val alwaysListen: Boolean = false,
     val wakePhrase: String = "Hey Local",
+    /** Whether the wake phrase also opens a talk on a locked phone. */
+    val onLockScreen: Boolean = false,
     val talkOver: Boolean = true,
     val ignoreBackground: Boolean = true,
     val onlyMyVoice: Boolean = false,
@@ -83,7 +85,7 @@ data class TalkSettings(
         .putOpt("instructions", instructions).putOpt("temperature", temperature).putOpt("topP", topP)
         .put("reasoningEffort", reasoningEffort).put("contextSize", contextSize)
         .put("onPhone", onPhone).put("readAloud", readAloud).put("thinkingSound", thinkingSound).put("phoneVoice", phoneVoice).put("serverVoice", serverVoice).put("speed", speed.toDouble())
-        .put("alwaysListen", alwaysListen).put("wakePhrase", wakePhrase)
+        .put("alwaysListen", alwaysListen).put("wakePhrase", wakePhrase).put("onLockScreen", onLockScreen)
         .put("talkOver", talkOver).put("ignoreBackground", ignoreBackground).put("onlyMyVoice", onlyMyVoice).put("tapToInterrupt", tapToInterrupt)
         .put("continueMinutes", continueMinutes)
         .put("advanced", advanced).put("serverStt", serverStt).put("serverTts", serverTts).put("sources", JSONObject(sources.mapKeys { it.key.folder }))
@@ -128,6 +130,7 @@ data class TalkSettings(
                 speed = json.optDouble("speed", d.speed.toDouble()).toFloat().coerceIn(SPEEDS),
                 alwaysListen = json.optBoolean("alwaysListen", d.alwaysListen),
                 wakePhrase = json.optString("wakePhrase", d.wakePhrase),
+                onLockScreen = json.optBoolean("onLockScreen", d.onLockScreen),
                 talkOver = json.optBoolean("talkOver", d.talkOver),
                 ignoreBackground = json.optBoolean("ignoreBackground", d.ignoreBackground),
                 onlyMyVoice = json.optBoolean("onlyMyVoice", d.onlyMyVoice),

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,7 +63,7 @@ fun rememberAlertSwitch(alerts: Alerts): AlertSwitch {
 @Composable
 fun AlertsPanel(alerts: Alerts) = Panel("Notifications", Icons.Outlined.Notifications, "News, approvals and replies, from your own server.") {
     val switch = rememberAlertSwitch(alerts)
-    PanelRow("Notify me on this phone", "Also while the app is closed.", trailing = { Switch(alerts.on, onCheckedChange = switch.set) })
+    SwitchRow("Notify me on this phone", "Also while the app is closed.", on = alerts.on, onSet = switch.set)
     Hint(ALERTS_COST)
     if (switch.refused) BlockedByAndroid()
     if (alerts.on) {

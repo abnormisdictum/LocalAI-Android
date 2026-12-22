@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +75,7 @@ private fun SettingRow(setting: Setting, value: Any, dev: Boolean, onChange: (An
     val wrong = setting.value is Number && number(value.toString()) == null
     val help = listOf(SettingsCatalog.help(key), key.takeIf { dev }.orEmpty()).filter(String::isNotBlank).joinToString("\n")
     if (value is Boolean) {
-        PanelRow(SettingsCatalog.name(key), help, trailing = { Switch(value, onCheckedChange = onChange) })
+        SwitchRow(SettingsCatalog.name(key), help, on = value, onSet = onChange)
     } else {
         OutlinedTextField(
             value.toString(),

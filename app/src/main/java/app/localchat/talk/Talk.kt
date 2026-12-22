@@ -37,6 +37,9 @@ import kotlinx.coroutines.withContext
 /** How long to wait for someone to start speaking. */
 const val WAIT_MS = 8_000L
 
+/** Said instead of what waits for an answer while the phone is locked: only its owner may give one. */
+private const val UNLOCK = "Something waits for your answer. Unlock the phone to see it."
+
 /** How long after one soft tick the next comes, while a reply is waited for. */
 private const val TICK_MS = 3_000L
 
@@ -284,6 +287,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
      * and is a message.
      */
     private fun settling(heard: String): (suspend () -> Unit)? {
+        if (isLocked(context)) return null
         val ask = asks.firstOrNull { it.open && !it.web && (it.reply != null || it.voice) } ?: return null
         ask.reply?.let { call -> return { Asks.answer(connection, call, heard); asks = asks - ask } }
         val call = Asks.saysYes(heard)?.let { if (it) ask.yes else ask.no } ?: return null
@@ -297,7 +301,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     fun decide(ask: Ask, words: String) = ask.reply?.let { call -> settle(ask) { Asks.answer(connection, call, words) } }
 
     private fun settle(ask: Ask, call: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
-        runCatching { call() }
+        runCatching { check(!isLocked(context)) { UNLOCK }; call() }
             .onSuccess { asks = asks - ask }
             .onFailure { problem = Errors.describe(it, settings.advanced) }
     }
@@ -343,9 +347,14 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         }
     }
 
-    /** Reads out what the thread waits on the person for, and keeps it to answer by voice or tap. */
+    /** Reads out what the thread waits on the person for, and keeps it to answer by voice or tap. On a locked phone it only says that something waits. */
     private suspend fun waiting(chat: Chat, voice: Voice?) {
         asks = runCatching { Asks.of(connection, chat.id, Chats.lines(connection, chat.id)).filter(Ask::open) }.getOrDefault(emptyList())
+        if (asks.isNotEmpty() && isLocked(context)) {
+            asks = emptyList()
+            note = UNLOCK
+            voice?.let { say(it, UNLOCK) }
+        }
         voice?.let { asks.forEach { ask -> say(voice, ask.spoken) } }
     }
 
@@ -393,7 +402,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
      * with none picked, the server's first model answers.
      */
     private suspend fun threadFor(target: Target): Pair<Chat, Boolean> {
-        val known = talked[key(target)] ?: threads.recent(target)
+        val known = talked[key(target)] ?: threads.recent(target).takeUnless { isLocked(context) }
         val model = target.model.ifBlank { known?.model?.ifBlank { null } ?: Models.installed(connection).firstOrNull() ?: error("Talk's server has no models yet") }
         val current = known ?: threads.create(target, model)
         val switched = if (!target.isAgent && current.model != model) {

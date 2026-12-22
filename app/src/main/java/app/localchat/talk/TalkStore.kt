@@ -8,8 +8,8 @@ import org.json.JSONObject
 
 /**
  * The Talk assistant's own storage on this phone, a file apart from the app's settings: its
- * [TalkSettings], the thread each target last talked in, the Voice project's id, and whether the
- * side panel's Talk threads list is open. Thread and project ids are kept per server.
+ * [TalkSettings], the thread each target last talked in, the Voice project's id, whether the
+ * side panel's Talk threads list is open, and until when listening for the wake phrase is paused. Thread and project ids are kept per server.
  */
 class TalkStore(private val prefs: SharedPreferences) {
     fun load() = TalkSettings.fromJson(prefs.getString(KEY_SETTINGS, "").orEmpty())
@@ -29,6 +29,11 @@ class TalkStore(private val prefs: SharedPreferences) {
 
     fun saveProject(server: String, id: String) = put(KEY_PROJECTS, server, id)
 
+    /** When listening for the wake phrase starts again after a pause, in the phone's clock time; 0 when it isn't paused. Never more than [PAUSE_MS] away, also when the clock was set back. */
+    var pausedUntil: Long
+        get() = prefs.getLong(KEY_PAUSED, 0).takeIf { it - System.currentTimeMillis() in 1..PAUSE_MS } ?: 0
+        set(time) = prefs.edit { putLong(KEY_PAUSED, time) }
+
     var threadsOpen: Boolean
         get() = prefs.getBoolean(KEY_THREADS_OPEN, true)
         set(open) = prefs.edit { putBoolean(KEY_THREADS_OPEN, open) }
@@ -47,6 +52,10 @@ class TalkStore(private val prefs: SharedPreferences) {
         private const val KEY_THREADS = "threads"
         private const val KEY_PROJECTS = "projects"
         private const val KEY_THREADS_OPEN = "threads_open"
+        private const val KEY_PAUSED = "paused_until"
+
+        /** How long "Pause for an hour" lasts. */
+        const val PAUSE_MS = 3_600_000L
 
         /** Talk's store; the first time, filled with a copy of the app's connection. */
         fun of(context: Context): TalkStore = TalkStore(context.getSharedPreferences("talk", Context.MODE_PRIVATE)).apply {

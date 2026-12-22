@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
@@ -117,7 +115,7 @@ fun BrowserAskCard(chat: String, browser: BrowserChats) {
         }
         if (form != null) {
             val on = browser.asksForForms(chat)
-            Row(Modifier.toggleable(on, role = Role.Switch) { browser.askForForms(chat, it) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.toggle(on) { browser.askForForms(chat, it) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Ask before sending forms", style = MaterialTheme.typography.bodyMedium)
                     Hint("Searches are sent without asking. Turning this off lasts until the browser closes.")

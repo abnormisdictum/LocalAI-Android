@@ -45,11 +45,14 @@ class TalkThreadList(context: Context) {
     /** Talk's Voice project: its chats are talk threads, which the app's chat list leaves out. */
     var project by mutableStateOf(store.project(TalkStore.server(store.load()))); private set
 
-    /** Reads the threads again; a failed read keeps what was shown, and a talk never makes the side panel show an error. */
+    /** Whether the last read failed: what shows is what was there before. */
+    var failed by mutableStateOf(false); private set
+
+    /** Reads the threads again; a failed read keeps what was shown and says so quietly in its own list, never as an error of the app's chats. */
     suspend fun load() {
         val settings = store.load()
         if (settings.connection.baseUrl.isBlank()) return
-        runCatching { TalkThreads(store, settings).list() }.onSuccess { threads = it }
+        runCatching { TalkThreads(store, settings).list() }.onSuccess { threads = it }.also { failed = it.isFailure }
         project = store.project(TalkStore.server(settings))
     }
 
@@ -70,7 +73,7 @@ class TalkThreadList(context: Context) {
 
 /** The Talk threads heading, and while open its threads; nothing at all before the first talk. */
 fun LazyListScope.talkThreads(list: TalkThreadList, onOpen: (Chat) -> Unit) {
-    if (list.threads.isEmpty()) return
+    if (list.threads.isEmpty() && !(list.failed && list.project != null)) return
     item(key = "talk threads") {
         Row(
             Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (list.open) "Fold" else "Unfold", onClick = list::toggle).padding(horizontal = 12.dp),
@@ -84,6 +87,14 @@ fun LazyListScope.talkThreads(list: TalkThreadList, onOpen: (Chat) -> Unit) {
         }
     }
     if (list.open) {
+        if (list.failed) item(key = "talk failed") {
+            Text(
+                "Talk's server can't be reached now.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 40.dp, end = 12.dp, bottom = 6.dp),
+            )
+        }
         val shown = if (list.showAll) list.threads else list.threads.take(TalkThreadList.FIRST)
         items(shown, key = { "talk " + it.id }) { thread -> ThreadRow(thread) { onOpen(thread) } }
         if (shown.size < list.threads.size) item(key = "talk all") {

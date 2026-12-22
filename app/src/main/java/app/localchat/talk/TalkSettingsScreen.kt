@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -61,7 +63,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -98,6 +99,7 @@ import app.localchat.ui.Panel
 import app.localchat.ui.PanelRow
 import app.localchat.ui.SecretField
 import app.localchat.ui.Section
+import app.localchat.ui.SwitchRow
 import app.localchat.ui.SettingSlider
 import app.localchat.ui.TextEditor
 import kotlinx.coroutines.CancellationException
@@ -143,7 +145,7 @@ private fun AssistantPanel(prefs: TalkPrefs) {
         WakeService.sync(context)
     }
     val askListening = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[Manifest.permission.RECORD_AUDIO] == true) prefs.update { it.copy(alwaysListen = true) }.also { WakeService.sync(context) }
+        if (granted[Manifest.permission.RECORD_AUDIO] == true) prefs.update { it.copy(alwaysListen = true) }.also { prefs.unpause(); WakeService.sync(context) }
     }
     Panel("Phone assistant", Icons.Outlined.PhoneAndroid, "Start a talk without opening the app.") {
         PanelRow(
@@ -154,16 +156,28 @@ private fun AssistantPanel(prefs: TalkPrefs) {
         )
         HorizontalDivider()
         Downsides()
-        PanelRow(
+        SwitchRow(
             "Always listen for the wake phrase",
             if (isDefault) "Start talking with your voice alone." else "Make LocalAI your phone's assistant first.",
             Icons.Outlined.GraphicEq,
-            trailing = {
-                Switch(talk.alwaysListen && isDefault, enabled = isDefault, onCheckedChange = { on ->
+            on = talk.alwaysListen && isDefault,
+            free = isDefault,
+            onSet = { on ->
                     if (on) askListening.launch(listeningPermissions())
                     else prefs.update { it.copy(alwaysListen = false) }.also { WakeService.sync(context) }
-                })
-            },
+                },
+        )
+        if (talk.alwaysListen && isDefault && prefs.pausedUntil > 0) PanelRow("Paused until ${WakeService.clock(prefs.pausedUntil)}", "It then listens again by itself.", Icons.Outlined.Pause, trailing = {
+            TextButton(onClick = { prefs.unpause(); WakeService.listenNow(context) }) { Text("Listen now") }
+        })
+        SwitchRow(
+            "Answer on the lock screen",
+            if (talk.onLockScreen) "Anyone near the phone who says the phrase can talk to your server. Each such talk starts a new thread, and approvals still need the phone unlocked."
+            else "The phone must be unlocked before the wake phrase starts a talk.",
+            Icons.Outlined.Lock,
+            on = talk.onLockScreen,
+            free = talk.alwaysListen && isDefault,
+            onSet = { on -> prefs.update { it.copy(onLockScreen = on) } },
         )
         WakePhraseField(context, talk.wakePhrase) { phrase -> prefs.update { it.copy(wakePhrase = phrase) } }
         FilledTonalButton(onClick = { context.startActivity(TalkActivity.intent(context)) }) {
@@ -273,20 +287,23 @@ private fun SpeechPanel(prefs: TalkPrefs) {
     Panel("Speech", Icons.Outlined.RecordVoiceOver, "How you're heard and answered.") {
         Choice(listOf(true to "On this phone", false to "On the talk server"), talk.onPhone) { phone -> prefs.update { it.copy(onPhone = phone) } }
         Hint(
-            if (talk.onPhone) "Your voice is turned into text, and replies into speech, right here. Only the words go to the server."
+            if (talk.onPhone) "Your voice is turned into text, and replies into speech, right here. Only the words go to the server. The phone understands and speaks English only; for other languages, choose the talk server."
             else "The server's speech models do it: often more accurate, but your recorded voice is sent to it.",
         )
-        PanelRow(
+        SwitchRow(
             "Read replies aloud",
             if (talk.readAloud) "Each part of a reply is read aloud as soon as it is written." else "Replies show as text only.",
             Icons.AutoMirrored.Outlined.VolumeUp,
-            trailing = { Switch(talk.readAloud, onCheckedChange = { on -> prefs.update { it.copy(readAloud = on) } }) },
+            on = talk.readAloud,
+            onSet = { on -> prefs.update { it.copy(readAloud = on) } },
         )
-        PanelRow(
+        SwitchRow(
             "Sound while thinking",
             "A soft, low tick every few seconds, so you know it is working without looking. It stops when the reply is read.",
             Icons.Outlined.MusicNote,
-            trailing = { Switch(talk.thinkingSound, enabled = talk.readAloud, onCheckedChange = { on -> prefs.update { it.copy(thinkingSound = on) } }) },
+            on = talk.thinkingSound,
+            free = talk.readAloud,
+            onSet = { on -> prefs.update { it.copy(thinkingSound = on) } },
         )
         if (talk.onPhone) {
             Pick("Voice", Icons.Outlined.RecordVoiceOver, TalkSettings.phoneVoices.withIndex().map { (index, name) -> index to name }, talk.phoneVoice) { voice -> prefs.update { it.copy(phoneVoice = voice) } }
@@ -318,29 +335,27 @@ private fun InterruptPanel(prefs: TalkPrefs) {
     var enrolling by remember { mutableStateOf(false) }
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> enrolling = granted }
     Panel("Interrupting", Icons.Outlined.PanTool, "How you stop a reply that's being read.") {
-        PanelRow("Talk over the reply", "Speaking stops it, and what you say is heard.", Icons.Outlined.GraphicEq, trailing = {
-            Switch(talk.talkOver, onCheckedChange = { on -> prefs.update { it.copy(talkOver = on) } })
-        })
-        PanelRow(
+        SwitchRow("Talk over the reply", "Speaking stops it, and what you say is heard.", Icons.Outlined.GraphicEq, on = talk.talkOver, onSet = { on -> prefs.update { it.copy(talkOver = on) } })
+        SwitchRow(
             "Ignore voices in the background",
             "Only a voice clearly louder than the room's own noise counts. In a quiet room you can still talk from across it.",
             Icons.Outlined.Home,
-            trailing = { Switch(talk.ignoreBackground, enabled = talk.talkOver, onCheckedChange = { on -> prefs.update { it.copy(ignoreBackground = on) } }) },
+            on = talk.ignoreBackground,
+            free = talk.talkOver,
+            onSet = { on -> prefs.update { it.copy(ignoreBackground = on) } },
         )
-        PanelRow(
+        SwitchRow(
             "Only my voice",
             "Other people talking can't stop a reply. A short voice print is made once and kept on this phone only.",
             Icons.Outlined.RecordVoiceOver,
-            trailing = {
-                Switch(talk.onlyMyVoice && VoicePrint.exists(context), enabled = talk.talkOver, onCheckedChange = { on ->
+            on = talk.onlyMyVoice && VoicePrint.exists(context),
+            free = talk.talkOver,
+            onSet = { on ->
                     if (on) askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
                     else prefs.update { it.copy(onlyMyVoice = false) }.also { VoicePrint.forget(context) }
-                })
-            },
+                },
         )
-        PanelRow("Tap to interrupt", "Tap anywhere on the talk window to stop a reply. Handy in loud places.", Icons.Outlined.TouchApp, trailing = {
-            Switch(talk.tapToInterrupt, onCheckedChange = { on -> prefs.update { it.copy(tapToInterrupt = on) } })
-        })
+        SwitchRow("Tap to interrupt", "Tap anywhere on the talk window to stop a reply. Handy in loud places.", Icons.Outlined.TouchApp, on = talk.tapToInterrupt, onSet = { on -> prefs.update { it.copy(tapToInterrupt = on) } })
     }
     if (enrolling) VoicePrintSetup(onDone = { made ->
         enrolling = false
@@ -434,11 +449,12 @@ private fun AdvancedPanel(prefs: TalkPrefs) {
     val context = LocalContext.current
     val talk = prefs.settings
     Panel("Advanced", Icons.Outlined.Code, "Kept on this phone only.") {
-        PanelRow(
+        SwitchRow(
             "Advanced talk settings",
             "Speech models, phone models, pause length, wake sensitivity, thinking tags, proxy headers and error details.",
             Icons.Outlined.DeveloperMode,
-            trailing = { Switch(talk.advanced, onCheckedChange = { on -> prefs.update { it.copy(advanced = on) } }) },
+            on = talk.advanced,
+            onSet = { on -> prefs.update { it.copy(advanced = on) } },
         )
         Hint("Separate from the app's Developer mode. Your choices stay when you turn it off.")
         if (!talk.advanced) return@Panel
@@ -459,9 +475,7 @@ private fun AdvancedPanel(prefs: TalkPrefs) {
             Text("Wake phrase sensitivity · ${listOf("Strict", "Normal", "Eager")[(talk.sensitivity * 2.99f).toInt()]}", style = MaterialTheme.typography.titleSmall)
             SettingSlider(talk.sensitivity, 0f..1f, onChange = { value -> prefs.update { it.copy(sensitivity = value) } }, onDone = { WakeService.restart(context) })
             Hint("Eager hears the phrase more easily, and also by mistake more often.")
-            PanelRow("Keep the conversation going", "Listen again after each reply until you stop talking.", null, trailing = {
-                Switch(talk.keepGoing, onCheckedChange = { on -> prefs.update { it.copy(keepGoing = on) } })
-            })
+            SwitchRow("Keep the conversation going", "Listen again after each reply until you stop talking.", null, on = talk.keepGoing, onSet = { on -> prefs.update { it.copy(keepGoing = on) } })
         }
         FormGroup("Thinking") {
             Field(talk.thinkOpen, { tag -> prefs.update { it.copy(thinkOpen = tag) } }, "Thinking start tag, e.g. <think>", Icons.Outlined.Code)

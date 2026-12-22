@@ -39,7 +39,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -198,11 +197,12 @@ private data class AgentChoices(
 
 /** One ability with what it allows; sensitive ones are marked. */
 @Composable
-private fun GrantRow(grant: Grant, on: Boolean, onChange: (Boolean) -> Unit) = PanelRow(
+private fun GrantRow(grant: Grant, on: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
     grant.title.ifBlank { grant.name },
     listOf(grant.description, "Lets it change or reach more; turn on with care.".takeIf { grant.sensitive }.orEmpty()).filter(String::isNotBlank).joinToString("\n"),
     if (grant.sensitive) Icons.Outlined.WarningAmber else null,
-    trailing = { Switch(on, onCheckedChange = onChange) },
+    on = on,
+    onSet = onChange,
 )
 
 /** A list of radio choices, each with a line of explanation. */
