@@ -15,7 +15,7 @@ object Words {
     /** The languages the app speaks, by their codes, each in its own words. */
     val LANGUAGES = listOf(
         "en" to "English", "de" to "Deutsch", "es" to "Español", "fr" to "Français", "it" to "Italiano", "pt-BR" to "Português (Brasil)",
-        "tr" to "Türkçe", "id" to "Bahasa Indonesia", "ko" to "한국어", "zh-CN" to "中文（简体）", "bn" to "বাংলা",
+        "sv" to "Svenska", "tr" to "Türkçe", "id" to "Bahasa Indonesia", "ko" to "한국어", "zh-CN" to "中文（简体）", "bn" to "বাংলা",
     )
     private const val ENGLISH = "en"
     private const val PREFS = "words"

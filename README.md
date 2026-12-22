@@ -77,7 +77,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - **Widgets:** ask, talk or make a picture, the result of an automation, and how your server is doing. A project, an agent or a chat can have its own icon on the home screen.
 - **Several servers,** each with an address at home and one for when you are away. The app talks only to the one in use.
 - **App lock** with fingerprint, face or phone PIN, and hiding the app in recent apps.
-- **Languages:** English, German, Spanish, French, Italian, Portuguese (Brazil), Turkish, Indonesian, Korean, Chinese (simplified) and Bangla.
+- **Languages:** English, German, Spanish, French, Italian, Portuguese (Brazil), Swedish, Turkish, Indonesian, Korean, Chinese (simplified) and Bangla.
 
 ### Talk assistant
 Talk to your models and hear them answer, like a voice assistant. The Talk assistant is its own part of the app: it has its own section in Settings (**Settings › Talk assistant**), its own server connection, its own prompt and its own threads, and it never reads or changes your chats.
