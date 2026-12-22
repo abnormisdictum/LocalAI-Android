@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +39,11 @@ import app.localchat.Ask
 /**
  * Something LocalAI waits on the person for, in one card style whatever it is: what it is, then
  * its answers. One that only LocalAI's web page may answer offers to open that page ([webPage]). An
- * answered one shrinks to one line.
+ * answered one shrinks to one line. Shown outside its chat, [onChat] leads there.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onReply: (String) -> Unit) {
+fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onReply: (String) -> Unit, onChat: (() -> Unit)? = null) {
     if (!ask.open) return Answered(ask)
     val open = LocalUriHandler.current
     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -76,11 +77,13 @@ fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onRe
                     )
                     Button(onClick = send, enabled = words.isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text("Send answer") }
                 }
+                ask.yes == null && ask.no == null -> Text("Someone else has to answer this one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     OutlinedButton(onClick = onNo) { Text(ask.noLabel) }
                     Button(onClick = onYes) { Text(ask.yesLabel) }
                 }
             }
+            onChat?.let { TextButton(onClick = it, Modifier.align(Alignment.End)) { Text("Open chat") } }
         }
     }
 }

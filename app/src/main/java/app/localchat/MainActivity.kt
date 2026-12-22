@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
         setContent { App(vm) }
         if (savedInstanceState == null) openFrom(intent)
         WakeService.sync(applicationContext) // starts always-listening if Android refused it earlier (after a restart)
+        NewsService.sync(applicationContext) // likewise the connection for notifications
     }
 
     override fun onStart() {
@@ -36,13 +37,19 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
-    /** The "New chat" shortcut was used. */
-    private fun openFrom(intent: Intent) {
-        if (intent.action == NEW_CHAT) vm.startChat()
+    /** The "New chat" shortcut or a notification was used. */
+    private fun openFrom(intent: Intent) = when (intent.action) {
+        NEW_CHAT -> vm.startChat()
+        OPEN -> vm.openNews(intent.getStringExtra(CHAT))
+        else -> Unit
     }
 
     companion object {
         /** Action of the app icon's "New chat" shortcut (res/xml/shortcuts.xml). */
         const val NEW_CHAT = "app.localchat.action.NEW_CHAT"
+
+        /** Action of a tapped notification: opens the chat named in [CHAT], or the inbox. */
+        const val OPEN = "app.localchat.action.OPEN"
+        const val CHAT = "chat"
     }
 }

@@ -20,7 +20,12 @@ class AssistantWiringTest {
     private fun xml(path: String): Element =
         DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(File("src/main/$path")).documentElement
 
-    private val services = xml("AndroidManifest.xml").getElementsByTagName("service").let { list -> (0 until list.length).map { list.item(it) as Element } }
+    private fun declared(kind: String) = xml("AndroidManifest.xml").getElementsByTagName(kind).let { list -> (0 until list.length).map { list.item(it) as Element } }
+
+    private val services = declared("service")
+
+    /** The app's own; those of libraries are named in full. */
+    private val receivers = declared("receiver").filter { it.getAttributeNS(android, "name").startsWith(".") }
 
     private fun service(name: String) = services.single { it.getAttributeNS(android, "name") == name }
 
@@ -39,7 +44,7 @@ class AssistantWiringTest {
 
     @Test
     fun everyClassTheManifestNamesExists() {
-        services.forEach { exists("app.localchat" + it.getAttributeNS(android, "name")) }
+        (services + receivers).forEach { exists("app.localchat" + it.getAttributeNS(android, "name")) }
     }
 
     @Test
@@ -48,5 +53,13 @@ class AssistantWiringTest {
         listOf("sessionService", "recognitionService", "settingsActivity").forEach { exists(description.getAttributeNS(android, it)) }
         assertEquals("true", description.getAttributeNS(android, "supportsAssist"))
         exists(xml("res/xml/recognizer.xml").getAttributeNS(android, "settingsActivity"))
+    }
+
+    @Test
+    fun theNotificationConnectionIsClosedToOtherAppsAndSaysWhatItIsFor() {
+        val news = service(".NewsService")
+        assertEquals("specialUse", news.getAttributeNS(android, "foregroundServiceType"))
+        assertEquals("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", (news.getElementsByTagName("property").item(0) as Element).getAttributeNS(android, "name"))
+        (listOf(news) + receivers).forEach { assertEquals("false", it.getAttributeNS(android, "exported")) }
     }
 }

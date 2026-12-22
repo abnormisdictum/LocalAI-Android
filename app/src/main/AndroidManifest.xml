@@ -9,7 +9,14 @@
     <!-- Always listening for the wake phrase (only when turned on): a microphone service with a silent notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Asked for when notifications are turned on, or always listening. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Notifications (only when turned on): one connection to your server kept open, which reconnects when the network is
+         back, stays awake while it reads an event, and goes on after the phone restarts. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Added by the browser engine for calls and audio routing, which the in-chat browser never needs. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
@@ -112,6 +119,28 @@
             android:name=".talk.WakeService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- The connection for notifications (only when they are on), what starts it again, and the notifications' buttons.
+             None is open to other apps. -->
+        <service
+            android:name=".NewsService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a connection to the person's own LocalAI server open, so its notifications arrive at once without a push service." />
+        </service>
+        <receiver
+            android:name=".NewsService$Starter"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".AlertReceiver"
+            android:exported="false" />
 
         <!-- Lets the camera app write a photo you take for a message into the app's outbox; never exported. -->
         <provider

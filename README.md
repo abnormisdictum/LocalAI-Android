@@ -13,6 +13,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - 💬 **Chat** with any model on your server, with live replies that survive a dropped connection, clean formatting and foldable thinking
 - 🎙️ **Talk assistant**: speak and hear the answer as your phone's assistant, with the wake phrase, speech recognition and voice running on the phone, kept apart from your chats with its own settings, connection and threads
 - 📎 **Photos, files and voice notes** in any message
+- 🔔 **Inbox and notifications**: approve, reject and reply from your phone, straight from your own server with no Google service
 - 🤖 **Agents** you can create, tune and talk to
 - 📁 **Projects** that give chats and agents shared files, memory and tool choices
 - 📚 **Knowledge** collections the assistant can search, from documents and web pages
@@ -86,6 +87,14 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - Start a chat in a project from its page or from the chip on a new chat. Move a chat, or let it read from up to eight other projects, in its chat settings.
 - Archive, restore or delete a project. A delete waits 8 seconds so you can undo it. The Talk assistant's Voice project is listed too; Talk keeps working if you rename, archive or delete it.
 
+### Inbox and notifications
+- **Inbox** (under More) lists what happened on your server, by day, with filters. What needs you comes first: automations that ask before a step, and changes your models proposed, each with its answers.
+- Tap an item to open its chat, or its page on LocalAI's web interface when the app has no page for it. Mark items read, delete them, or clear everything you have read.
+- **Phone notifications** (off by default; More > App settings > Notifications): news, approvals, and replies that finish after you leave the app. Approve, reject, reply or mark read from the notification. Approving, rejecting and replying ask you to unlock the phone.
+- They arrive at once, because the app keeps one connection to your server open. Android shows a permanent, silent notification for it, with **Turn off**, and it uses some battery. Nothing polls, and no push service or Google service takes part.
+- You choose what the lock screen shows: only that something is there, the title, or everything.
+- If they come late while the phone sleeps, set the app to "Not optimised" in Android's battery list; the settings lead there.
+
 ### Agents
 - Browse your agents, start a new one from scratch or from one of the server's templates, and chat with any of them.
 - Edit everything in tidy, folding groups: about, model, tools and knowledge, abilities, and memory.
@@ -126,11 +135,11 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **A floating dock** for Chat, Agents, Knowledge, Models and Settings. In a running chat it folds into a round button beside the message box, so the messages keep the room.
+- **A floating dock** for Chat, Library (projects and knowledge), Agents and More (inbox, app settings, and for administrators models and server settings), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.
-- **Developer mode** (Settings > This phone) shows the technical extras when you want them: every server setting with its real name, tool connections, voice models, reverse-proxy headers, custom thinking tags, and the technical detail behind each message. It is kept on the phone only.
-- **About** (Settings > About) shows the app's version, its license, the source code address and the open-source licenses of everything it is built with, all inside the app.
+- **Developer mode** (More > App settings > This phone) shows the technical extras when you want them: every server setting with its real name, tool connections, voice models, reverse-proxy headers, custom thinking tags, and the technical detail behind each message. It is kept on the phone only.
+- **About** (More > App settings > About) shows the app's version, its license, the source code address and the open-source licenses of everything it is built with, all inside the app.
 
 ---
 
@@ -142,7 +151,7 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
    - **Server address:** where LocalAI listens, for example `http://192.168.1.10:8080`.
    - **API key:** only if your LocalAI uses keys or user accounts. You can create one in LocalAI's web interface.
 4. Tap **Connect** and pick a model from the title bar.
-5. Optional: to talk to it with the assistant gesture or a wake phrase, open Settings > Voice assistant and tap **Make LocalAI your phone's assistant**.
+5. Optional: to talk to it with the assistant gesture or a wake phrase, open More > App settings > Talk assistant and tap **Make LocalAI your phone's assistant**.
 
 **Behind a login proxy?** Turn on Developer mode, then add the headers your proxy expects, one `Name: value` per line, such as `CF-Access-Client-Id: …`. They are sent with every request.
 
@@ -156,8 +165,9 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 - **One server, nothing else.** Every request goes to the address you entered. Redirects are never followed, and only `http` and `https` addresses are accepted.
 - **Nothing is fetched at runtime.** There are no web fonts, remote images, CDNs, analytics or Google Play Services. Everything the app shows is built into it, and links and images in replies are shown as text, never opened.
-- **Minimal permissions.** The app needs network access, and the microphone for dictation, voice notes and the Talk assistant (asked the first time you use one). The wake phrase also needs a microphone background service and its notification, used only while that switch is on. Photos, the camera and files go through Android's own pickers and camera app, which need no permission. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Other apps can open only the main screen and the on-phone speech recognition (which requires them to hold the microphone permission themselves); only Android itself can start the assistant.
+- **Minimal permissions.** The app needs network access, and the microphone for dictation, voice notes and the Talk assistant (asked the first time you use one). The wake phrase also needs a microphone background service and its notification, used only while that switch is on. Notifications, when you turn them on, need Android's permission, a background service for the one connection to your server, and starting again after the phone restarts. Photos, the camera and files go through Android's own pickers and camera app, which need no permission. The browser engine adds two that Android grants without asking (checking whether the phone is online, and keeping the screen awake for video). Other apps can open only the main screen and the on-phone speech recognition (which requires them to hold the microphone permission themselves); only Android itself can start the assistant.
 - **Your voice stays on the phone by default.** The wake phrase, voice detection, speech recognition and the voice run on the phone with models built into the app. Only the words you said go to your server, as a chat message. Choosing "on your server" sends the recording to your LocalAI server instead, and nowhere else. Dictation and reading aloud in chats follow the same choice, and use the app's own server, never the Talk assistant's if that is another one.
+- **Notifications come from your server only.** The phone remembers which items it has shown, never their words. The buttons can be used only by Android and the app itself.
 - **No backups of your data.** The app's data is excluded from cloud backup and from device-to-device transfer.
 - **Files:** the app only reads files you pick yourself, to send in a chat or add to a knowledge collection. Photos taken and voice notes recorded for a message wait in the app's private cache and are deleted once sent. The Talk assistant keeps no recordings.
 - **HTTPS** trusts only the system's certificate authorities. Plain `http` is allowed because LocalAI usually runs on a home network. Use HTTPS if your network isn't trusted.
@@ -171,8 +181,9 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, GeckoView for the browser and sherpa-onnx for the Talk assistant. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
 - `Api` is the only network code: every request goes to the configured server, and every name in a path is encoded.
 - Each server feature has its own file (`Chats`, `Agents`, `Knowledge`, `Connectors`, `Models`, `ServerSettings`, `Account`, `Branding`), and `Completions` makes one-off model requests (chat titles, browser turns).
-- What the screens show is split by job: `Session` (the server and this phone's choices), `ChatList` (the side panel), `Conversation` (the open chat and its live stream) and `browser/BrowserChats` (chats using the browser). `AppViewModel` only does what spans them, and `Feedback` shows every failure in plain words.
+- What the screens show is split by job: `Session` (the server and this phone's choices), `ChatList` (the side panel), `Conversation` (the open chat and its live stream), `Inbox` (news and approvals) and `browser/BrowserChats` (chats using the browser). `AppViewModel` only does what spans them, and `Feedback` shows every failure in plain words.
 - `ui/` holds one file per screen plus shared pieces in `Section.kt`.
+- `NewsService` keeps the connection for notifications, `Alerts` decides what to show and shows it, and `AlertReceiver` does what their buttons say.
 - `browser/` holds the in-chat browser, which runs in its own process.
 - `talk/` holds the Talk assistant, apart from the app's chats: its own settings and storage (`TalkSettings`, `TalkStore`), threads (`TalkThreads`, `TalkThreadList`), the listening pipeline (`Ears`, `WakePhrase`, `Speech`, `Talk`), what a talk is doing (`Doing`), its screens (`TalkActivity`, `TalkSettingsActivity`, `TalkThreadActivity`), the phone's assistant (`Assistant`) and the wake phrase service (`WakeService`). It shares only the plain server code (`Api`, `Chats`, `Models`, `Agents`) and the shared screen pieces.
 - `Notices` lists every third-party project for the in-app licenses page; keep it in step with [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (a test checks they match).

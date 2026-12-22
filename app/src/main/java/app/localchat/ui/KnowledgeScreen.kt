@@ -81,7 +81,7 @@ private data class Opened(val name: String, val title: String, val canEdit: Bool
 
 /** The knowledge base: your collections and those shared with you, with search warnings from the server. */
 @Composable
-fun KnowledgeScreen(config: ServerConfig, dock: @Composable () -> Unit) {
+fun KnowledgeScreen(config: ServerConfig, onBack: () -> Unit) {
     val remote = rememberRemote { Knowledge.library(config) }
     var open by remember { mutableStateOf<Opened?>(null) }
     var naming by remember { mutableStateOf(false) }
@@ -91,7 +91,7 @@ fun KnowledgeScreen(config: ServerConfig, dock: @Composable () -> Unit) {
         return
     }
     val library = remote.data ?: Library(emptyList())
-    Section("Knowledge", remote = remote, dock = dock, button = {
+    Section("Knowledge", onBack = onBack, remote = remote, button = {
         ExtendedFloatingActionButton(onClick = { naming = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New collection") })
     }) {
         if (remote.data != null && library.collections.isEmpty() && library.shared.isEmpty()) {

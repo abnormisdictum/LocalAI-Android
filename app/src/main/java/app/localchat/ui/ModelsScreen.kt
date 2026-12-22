@@ -65,11 +65,11 @@ import app.localchat.ServerConfig
 
 /** Installed models, and the gallery to install more from. */
 @Composable
-fun ModelsScreen(config: ServerConfig, dock: @Composable () -> Unit) {
+fun ModelsScreen(config: ServerConfig, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val installed = rememberRemote { Models.detailed(config) }
     LaunchedEffect(tab) { if (tab == 0 && installed.data != null) installed.reload() }
-    Section("Models", dock = dock, actions = {
+    Section("Models", onBack = onBack, actions = {
         IconButton(onClick = { installed.act { Models.reloadAll(config) } }) { Icon(Icons.Outlined.Refresh, "Read model files again") }
     }) {
         PrimaryTabRow(selectedTabIndex = tab) {

@@ -60,7 +60,7 @@ private val filters = listOf("All" to null, "Active" to Project.ACTIVE, "Archive
  * leaves at once and an Undo bar stays while its delete waits.
  */
 @Composable
-fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit) {
+fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
     val list = vm.projects
     val talk = talkProject(LocalContext.current, vm.session.config)
     val remote = rememberRemote { list.load() }
@@ -75,7 +75,7 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit) {
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     val all = list.shown
     val shown = all.filter { (status == null || it.status == status) && (it.name + " " + it.description).contains(query.trim(), ignoreCase = true) }
-    Section("Projects", onBack = { go(Screens.CHAT) }, remote = remote, button = {
+    Section("Projects", onBack = onBack, remote = remote, button = {
         if (!list.off) ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New project") })
     }) {
         Box(Modifier.fillMaxSize()) {
