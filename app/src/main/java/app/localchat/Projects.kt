@@ -243,8 +243,7 @@ object Projects {
         val tools = runCatching { JSONObject(Api.get(config, "/api/chats/draft/tools")) }.getOrNull()
         return listOfNotNull(
             runCatching {
-                ToolKind.SKILLS to Json.objects(JSONObject(Api.get(config, "/api/chats/skills")).optJSONArray("skills"))
-                    .filter { it.optString("shadowed").isEmpty() && !it.optBoolean("invalid") }
+                ToolKind.SKILLS to Skills.working(JSONObject(Api.get(config, "/api/chats/skills")))
                     .map { ToolChoice(it.getString("name"), it.getString("name"), !it.optBoolean("locked")) }
             }.getOrNull(),
             tools?.let { json -> ToolKind.ADDONS to Json.objects(json.optJSONArray("addons")).map { ToolChoice(it.getString("id"), it.optString("title").ifBlank { it.getString("id") }) } },

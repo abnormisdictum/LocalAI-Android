@@ -118,8 +118,7 @@ object Tools {
 
     /** The skills of [chat] (null: a new one) that would run when called by name. */
     suspend fun skills(config: ServerConfig, chat: String?): List<Switch> =
-        Json.objects(JSONObject(Api.get(config, "$BASE/skills" + chat?.let { "?chat=" + Api.encode(it) }.orEmpty())).optJSONArray("skills"))
-            .filter { it.optString("shadowed").isEmpty() && it.optString("invalid").isEmpty() }
+        Skills.working(JSONObject(Api.get(config, "$BASE/skills" + chat?.let { "?chat=" + Api.encode(it) }.orEmpty())))
             .map { Switch(SwitchKind.SKILL, it.optString("id").ifEmpty { it.getString("name") }, it.getString("name"), it.optString("description"), on = it.optBoolean("enabled", true), locked = it.optBoolean("locked")) }
 
     /** Saves the switches of [kind] in chat [id] as [rows] stand. */

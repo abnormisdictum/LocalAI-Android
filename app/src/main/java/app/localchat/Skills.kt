@@ -78,6 +78,14 @@ object Skills {
     fun read(json: JSONObject, project: String = "") = Json.objects(json.optJSONArray("skills")).map { skill(it, project) }
         .sortedWith(compareBy<Skill> { it.source }.thenBy(Skill::name))
 
+    /** The skills in an answer that run when called by name: not those that can't be read, or that another of the same name replaces. */
+    fun working(json: JSONObject) = Json.objects(json.optJSONArray("skills")).filter { !broken(it) && !replaced(it) }
+
+    /** The server says why it can't read a skill, in words. */
+    private fun broken(json: JSONObject) = json.optString("invalid").isNotEmpty()
+
+    private fun replaced(json: JSONObject) = json.optString("shadowed").isNotEmpty() || json.optString("shadowed_by").isNotEmpty()
+
     /** [skill] with its text, to read or change. */
     suspend fun open(config: ServerConfig, skill: Skill) = JSONObject(Api.get(config, path(skill))).let {
         SkillDraft(skill.name, it.optString("description"), it.optString("body"), skill.source, skill.owner.substringAfter("project=", ""), isNew = false)
@@ -115,12 +123,12 @@ object Skills {
             editable = json.optBoolean("editable"),
             removable = json.optBoolean("editable") || json.optBoolean("removable"),
             state = when {
-                json.optString("invalid").isNotEmpty() -> "Can't be read: " + json.optString("invalid")
-                json.optString("shadowed").isNotEmpty() || json.optString("shadowed_by").isNotEmpty() -> "Not used: another skill of this name comes first"
+                broken(json) -> "Can't be read: " + json.optString("invalid")
+                replaced(json) -> "Not used: another skill of this name comes first"
                 json.optBoolean("new") -> "New"
                 else -> ""
             },
-            broken = json.optString("invalid").isNotEmpty(),
+            broken = broken(json),
         )
     }
 }

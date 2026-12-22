@@ -51,6 +51,9 @@ class SkillsTest {
         assertEquals("each has a key of its own", skills.size, skills.map { it.key }.toSet().size)
     }
 
+    @Test fun onlyWorkingSkillsAreOffered() = assertEquals(listOf("good"), Skills.working(JSONObject("""{"skills":[
+        {"name":"good"},{"name":"bad","invalid":"no description"},{"name":"old","shadowed":"personal"},{"name":"older","shadowed_by":"mail"}]}""")).map { it.getString("name") })
+
     @Test fun aWorkflowAndItsTriggerAreOneAutomation() {
         val work = Projects.work(JSONObject("""{"triggers":[{"id":"t1","name":"Plan","enabled":true,"agent_name":"Helper"},{"id":"t2","name":"Idea","proposed":true}],
             "workflows":[{"id":"w1","name":"Plan flow","trigger_id":"t1","enabled":true},{"id":"w2","name":"By hand","enabled":false}]}"""), listOf(JSONObject("""{"id":"l1","chat_id":"c1","prompt":"Check"}""")))
