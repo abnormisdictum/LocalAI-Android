@@ -383,6 +383,50 @@ class ScreensTest {
         see(hasSetTextAction() and hasText("About my file “/plan.md”:", substring = true))
     }
 
+    @Test fun aStepIsAddedToAnAutomation() {
+        answers["GET /api/chats/automations"] = """{"automations":[$PLAN]}"""
+        answers["POST /api/chats/workflows"] = "{}"
+        launch()
+        tap(hasText("Agents"))
+        tap(hasText("Automations"))
+        tap(hasText("Morning plan"))
+        tap(hasText("Add a step"))
+        see(hasText("1 · Ask an agent"))
+        tap(hasText("Tell my inbox"))
+        see(hasText("2 · Tell my inbox"))
+        tap(hasContentDescription("Save"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/workflows") }
+        val saved = JSONObject(sent.getValue("POST /api/chats/workflows"))
+        assertEquals("t1 3 3", "${saved.getString("trigger_id")} ${saved.getJSONArray("steps").length()} ${saved.getJSONArray("links").length()}")
+    }
+
+    @Test fun severalFilesGoToTheTrashTogether() {
+        answers["GET /api/chats/files"] = """{"path":"/","entries":[{"path":"/a.md","name":"a.md","kind":"file"},{"path":"/b.md","name":"b.md","kind":"file"},{"path":"/Chats","name":"Chats","kind":"dir","managed":"chats"}]}"""
+        answers["DELETE /api/chats/files"] = """{"deleted":true}"""
+        launch()
+        tap(hasText("Library"))
+        tap(hasText("Files"))
+        see(hasText("a.md"))
+        rule.onNode(hasText("a.md")).performSemanticsAction(SemanticsActions.OnLongClick)
+        tap(hasText("b.md"))
+        see(hasText("2 chosen"))
+        tap(hasText("Chats"))
+        see(hasText("2 chosen"))
+        tap(hasContentDescription("Move them to the Trash"))
+        rule.waitUntil(WAIT) { sent.containsKey("DELETE /api/chats/files") }
+        assertFalse(shown(hasText("2 chosen")))
+    }
+
+    @Test fun aFailedReplyGoesOnFromWhereItStopped() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Write it"},{"seq":2,"role":"failure","text":"The model went away"}]}"""
+        answers["POST /api/chats/c1/resume"] = """{"started":false}"""
+        launch(chat = "c1")
+        see(hasText("The model went away"))
+        tap(hasText("Go on"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/c1/resume") }
+        see(hasText("Go on"))
+    }
+
     @Test fun aFileAReplyMadeOpensOverTheChat() {
         answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Write it"},{"seq":2,"role":"tool","text":"write: plan","card":{"kind":"files_change","id":"3:/Chats/c1/plan.txt"}},{"seq":3,"role":"assistant","text":"Done."}]}"""
         answers["GET /api/chats/files/content"] = "Leave early"

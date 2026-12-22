@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.DropdownMenu
@@ -47,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,12 @@ import app.localchat.AppViewModel
 import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.branding
+import app.localchat.core.start
+import app.localchat.core.text
+import app.localchat.files.Takeout
+import app.localchat.files.TakeoutStatus
+import app.localchat.files.rememberTakeout
 import app.localchat.projects.chats
 import app.localchat.talk.TalkThreadActivity
 import app.localchat.talk.TalkThreadList
@@ -79,6 +88,7 @@ import app.localchat.ui.Dot
 import app.localchat.ui.Item
 import java.net.URI
 import java.time.LocalDate
+import kotlin.concurrent.thread
 
 /**
  * Side panel for conversations: a new chat, a search, a filter for agent and automated chats, the way to Projects,
@@ -98,6 +108,7 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose
         var filter by rememberSaveable { mutableStateOf("") }
         val talks = remember { TalkThreadList(context) }
         val focus = LocalFocusManager.current
+        val takeout = rememberTakeout(vm.session.http)
         LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
         val today = LocalDate.now()
         // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
@@ -109,6 +120,7 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose
             .groupBy { period(it.updated, today) }
         DrawerHeader(vm.session.branding, onSearch = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() }) { vm.conversation.newChat(); onClose() }
         SearchField(search)
+        TakeoutStatus(takeout)
         if (chats.any { it.agentId.isNotEmpty() || it.automated }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = shown.isEmpty(), onClick = { filter = "" }, label = { Text("All") })
             if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { filter = AGENTS }, label = { Text("Agents") })
@@ -127,7 +139,7 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose
                 item(key = "header $title") { GroupHeader(title) }
                 items(chats, key = { it.id }) { chat ->
                     ChatRow(
-                        chat, vm, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.local.browsing,
+                        chat, vm, takeout, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.local.browsing,
                         working = vm.working(chat), unread = chat.id in vm.chatList.unread,
                         onOpen = { vm.open(chat); onClose() },
                     )
@@ -202,7 +214,7 @@ private fun GroupHeader(title: String) = Text(
 /** One past chat: tap to open it, hold for rename, duplicate and delete. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: Chat, vm: AppViewModel, project: String, selected: Boolean, browsing: Boolean, working: Boolean, unread: Boolean, onOpen: () -> Unit) {
+private fun ChatRow(chat: Chat, vm: AppViewModel, takeout: Takeout, project: String, selected: Boolean, browsing: Boolean, working: Boolean, unread: Boolean, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     val title = chat.title.ifBlank { "New chat" }
@@ -229,6 +241,7 @@ private fun ChatRow(chat: Chat, vm: AppViewModel, project: String, selected: Boo
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; dialog = "rename" })
             DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; vm.duplicate(chat) })
+            DropdownMenuItem(text = { Text("Save to this phone") }, leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) }, onClick = { menu = false; takeout.save(Chats.parcel(chat)) })
             DropdownMenuItem(
                 text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
