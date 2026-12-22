@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.ui.Dot
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.NoticeBanner
@@ -90,7 +91,7 @@ fun Composer(
     var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
     val record = {
         recorder = runCatching { VoiceRecorder(context) }.getOrNull()
-        if (recorder == null) Toast.makeText(context, "The microphone couldn't start", Toast.LENGTH_SHORT).show()
+        if (recorder == null) Toast.makeText(context, tr("The microphone couldn't start"), Toast.LENGTH_SHORT).show()
     }
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (allowed) { if (dictating) dictation.start() else record() } }
     val listen = { words: Boolean ->
@@ -124,7 +125,7 @@ fun Composer(
                     TextField(
                         value = draft.text,
                         onValueChange = draft::type,
-                        placeholder = { Text(if (canAttach) "Message, or / for commands" else "Ask anything", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text(if (canAttach) tr("Message, or / for commands") else tr("Ask anything"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         maxLines = 6,
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
@@ -136,14 +137,14 @@ fun Composer(
                     )
                     if (dictation.phase != Dictation.Phase.OFF) DictationBar(dictation) else Row(verticalAlignment = Alignment.CenterVertically) {
                         if (canAttach) {
-                            IconButton(onClick = { attaching = true }) { Icon(Icons.Outlined.Add, "Add photos, files or a voice note") }
-                            IconButton(onClick = onTools) { Icon(Icons.Outlined.Tune, "What this chat can use") }
+                            IconButton(onClick = { attaching = true }) { Icon(Icons.Outlined.Add, tr("Add photos, files or a voice note")) }
+                            IconButton(onClick = onTools) { Icon(Icons.Outlined.Tune, tr("What this chat can use")) }
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { listen(true) }) { Icon(Icons.Outlined.Mic, "Dictate") }
-                        if (busy) FilledTonalIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, "Stop") }
-                        if (!busy && draft.isEmpty && onLive != null) FilledTonalIconButton(onClick = onLive, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, "Talk in this chat") }
-                        else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = onSend, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
+                        IconButton(onClick = { listen(true) }) { Icon(Icons.Outlined.Mic, tr("Dictate")) }
+                        if (busy) FilledTonalIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, tr("Stop")) }
+                        if (!busy && draft.isEmpty && onLive != null) FilledTonalIconButton(onClick = onLive, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, tr("Talk in this chat")) }
+                        else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = onSend, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, tr("Send")) }
                     }
                 }
             }
@@ -152,8 +153,8 @@ fun Composer(
     }
     if (attaching) AttachMenu(onAdd = draft::add, onVoice = { listen(false) }, onDismiss = { attaching = false })
     editing?.let { index ->
-        TextEditor("Pasted text", draft.pastes[index], onDone = { draft.editPaste(index, it); editing = null }, onDismiss = { editing = null }, monospace = true) {
-            IconButton(onClick = { draft.editPaste(index, ""); editing = null }) { Icon(Icons.Outlined.Delete, "Remove from the message") }
+        TextEditor(tr("Pasted text"), draft.pastes[index], onDone = { draft.editPaste(index, it); editing = null }, onDismiss = { editing = null }, monospace = true) {
+            IconButton(onClick = { draft.editPaste(index, ""); editing = null }) { Icon(Icons.Outlined.Delete, tr("Remove from the message")) }
         }
     }
 }
@@ -162,11 +163,11 @@ fun Composer(
 @Composable
 private fun DictationBar(dictation: Dictation) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     val listening = dictation.phase == Dictation.Phase.LISTENING
-    IconButton(onClick = dictation::cancel) { Icon(Icons.Outlined.Close, "Stop dictating") }
+    IconButton(onClick = dictation::cancel) { Icon(Icons.Outlined.Close, tr("Stop dictating")) }
     Dot(MaterialTheme.colorScheme.error, pulsing = listening)
-    Text(if (listening) "Listening" else "Writing", style = MaterialTheme.typography.labelLarge)
+    Text(if (listening) tr("Listening") else tr("Writing"), style = MaterialTheme.typography.labelLarge)
     Waveform(dictation, Modifier.weight(1f)) { if (listening) dictation.level else 0f }
-    FilledIconButton(onClick = dictation::finish, enabled = listening) { Icon(Icons.Outlined.Check, "Done") }
+    FilledIconButton(onClick = dictation::finish, enabled = listening) { Icon(Icons.Outlined.Check, tr("Done")) }
 }
 
 /** The last [WAVE_BARS] tenths of a second of sound as bars, from the [level] of each; it starts afresh with another [source]. */
@@ -201,9 +202,9 @@ private fun RecordingBar(recorder: VoiceRecorder, onDiscard: () -> Unit, onDone:
                 seconds = recorder.seconds
             }
         }
-        IconButton(onClick = onDiscard) { Icon(Icons.Outlined.Delete, "Discard the voice note") }
-        Dot(MaterialTheme.colorScheme.error, pulsing = true, label = "Recording")
+        IconButton(onClick = onDiscard) { Icon(Icons.Outlined.Delete, tr("Discard the voice note")) }
+        Dot(MaterialTheme.colorScheme.error, pulsing = true, label = tr("Recording"))
         Text(duration(seconds), style = MaterialTheme.typography.labelLarge)
         Waveform(recorder, Modifier.weight(1f), recorder::level)
-        FilledIconButton(onClick = onDone) { Icon(Icons.Outlined.Check, "Add the voice note") }
+        FilledIconButton(onClick = onDone) { Icon(Icons.Outlined.Check, tr("Add the voice note")) }
     }

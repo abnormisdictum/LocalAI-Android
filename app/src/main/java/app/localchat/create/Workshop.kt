@@ -15,6 +15,7 @@ import app.localchat.core.Http
 import app.localchat.core.LastingService
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.inbox.Alerts
 import java.io.File
 import java.util.UUID
@@ -53,7 +54,7 @@ object Workshop {
 }
 
 /** Waits for the server to make what was ordered, one connection each, and tells when it is ready. */
-class WorkshopService : LastingService(4, R.drawable.ic_notification, Triple("making", "Being made", "Stays while your server makes a picture, video or sound for you. Silent.")) {
+class WorkshopService : LastingService(4, R.drawable.ic_notification, Triple("making", tr("Being made"), tr("Stays while your server makes a picture, video or sound for you. Silent."))) {
     private val jobs = mutableMapOf<String, Job>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -91,8 +92,8 @@ class WorkshopService : LastingService(4, R.drawable.ic_notification, Triple("ma
 
     private fun say(going: List<Making>) = show(
         notification(
-            if (going.size == 1) "Making “${going.single().order.title()}”" else "Making ${going.size} things",
-            "Your server is at work. You can leave the app.",
+            if (going.size == 1) tr("Making “{}”", going.single().order.title()) else tr("Making {} things", going.size),
+            tr("Your server is at work. You can leave the app."),
             Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN).putExtra(MainActivity.PAGE, Page(Place.CREATE).write()),
         ),
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,

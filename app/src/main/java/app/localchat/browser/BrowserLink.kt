@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import app.localchat.core.tr
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -39,7 +40,7 @@ class BrowserLink(private val context: Context) {
         // The browser process died (it restarts on its own); unfinished steps fail instead of hanging.
         override fun onServiceDisconnected(name: ComponentName?) {
             service = CompletableDeferred()
-            waiting.values.forEach { it.complete(JSONObject().put("error", "The browser stopped unexpectedly.")) }
+            waiting.values.forEach { it.complete(JSONObject().put("error", tr("The browser stopped unexpectedly."))) }
             waiting.clear()
         }
     }

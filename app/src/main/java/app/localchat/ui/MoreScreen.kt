@@ -37,6 +37,7 @@ import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.create.icon
 import app.localchat.files.Entry
 import app.localchat.inbox.Mail
@@ -46,46 +47,46 @@ import kotlinx.coroutines.flow.filter
 
 /** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable
-fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places("Library", dock) {
-    Entry(Place.PROJECTS, "Projects", "Files, memory and tool choices that chats share.", Icons.Outlined.Layers, onOpen)
-    Entry(Place.FILES, "Files", "Everything you and your chats keep on your server.", Icons.Outlined.Folder, onOpen)
-    Entry(Place.KNOWLEDGE, "Knowledge", "Documents and web pages your chats can search.", Icons.AutoMirrored.Outlined.MenuBook, onOpen)
-    Entry(Place.SKILLS, "Skills", "Instructions your chats and agents open when they fit.", Icons.Outlined.AutoStories, onOpen)
+fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places(tr("Library"), dock) {
+    Entry(Place.PROJECTS, tr("Projects"), tr("Files, memory and tool choices that chats share."), Icons.Outlined.Layers, onOpen)
+    Entry(Place.FILES, tr("Files"), tr("Everything you and your chats keep on your server."), Icons.Outlined.Folder, onOpen)
+    Entry(Place.KNOWLEDGE, tr("Knowledge"), tr("Documents and web pages your chats can search."), Icons.AutoMirrored.Outlined.MenuBook, onOpen)
+    Entry(Place.SKILLS, tr("Skills"), tr("Instructions your chats and agents open when they fit."), Icons.Outlined.AutoStories, onOpen)
 }
 
 /** Every place that isn't in the dock itself: what is for the person, this phone's settings, and the server's for administrators. */
 @Composable
-fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places("More", dock) {
+fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places(tr("More"), dock) {
     val access = LocalAccess.current
     val pinned = rememberRemote { if (access.can("addons")) optional(emptyList()) { Addons.pins(http).toSet().let { pins -> if (pins.isEmpty()) emptyList() else Addons.list(http).filter { it.id in pins } } } else emptyList() }
-    ListHeader("For you")
-    Entry(Place.INBOX, "Inbox", summary(mail), Icons.Outlined.Inbox, onOpen, mail.count)
-    Entry(Place.CONNECTIONS, "Connections", "Accounts, chat apps and tool servers.", Icons.Outlined.Hub, onOpen)
-    Entry(Place.ADDONS, "Add-ons", "More pages and tools for your chats.", Icons.Outlined.Extension, onOpen)
+    ListHeader(tr("For you"))
+    Entry(Place.INBOX, tr("Inbox"), summary(mail), Icons.Outlined.Inbox, onOpen, mail.count)
+    Entry(Place.CONNECTIONS, tr("Connections"), tr("Accounts, chat apps and tool servers."), Icons.Outlined.Hub, onOpen)
+    Entry(Place.ADDONS, tr("Add-ons"), tr("More pages and tools for your chats."), Icons.Outlined.Extension, onOpen)
     pinned.data.orEmpty().forEach { Item(it.title, Icons.Outlined.PushPin, it.shown, onClick = { onOpen(Page(Place.ADDON, it.id)) }) }
-    Entry(Place.TRAIN, "Train a model", "Teach one with your own examples.", Icons.Outlined.School, onOpen)
-    ListHeader("This phone and you")
-    Entry(Place.SETTINGS, "App settings", "Connection, notifications, Talk and your account.", Icons.Outlined.Settings, onOpen)
-    if (!access.admin) Entry(Place.USAGE, "Usage", "How much you used.", Icons.Outlined.QueryStats, onOpen)
+    Entry(Place.TRAIN, tr("Train a model"), tr("Teach one with your own examples."), Icons.Outlined.School, onOpen)
+    ListHeader(tr("This phone and you"))
+    Entry(Place.SETTINGS, tr("App settings"), tr("Connection, notifications, Talk and your account."), Icons.Outlined.Settings, onOpen)
+    if (!access.admin) Entry(Place.USAGE, tr("Usage"), tr("How much you used."), Icons.Outlined.QueryStats, onOpen)
     if (access.admin) {
-        ListHeader("Your server")
-        Entry(Place.OVERVIEW, "Your server", "Whether anything needs you, and how full it is.", Icons.Outlined.MonitorHeart, onOpen)
-        Entry(Place.UPDATES, "Updates", "New versions, engines and storage.", Icons.Outlined.SystemUpdateAlt, onOpen)
-        Entry(Place.MODELS, "Models", "Load, install and remove models.", Icons.Outlined.Memory, onOpen)
-        Entry(Place.ROUTER, "Model router", "Picks a model for each message.", Icons.Outlined.AltRoute, onOpen)
-        Entry(Place.PRIVACY, "Privacy filter", "Hides private words before a model sees them.", Icons.Outlined.VisibilityOff, onOpen)
-        if (access.signedIn) Entry(Place.PEOPLE, "People", "Accounts, invitations and what each may use.", Icons.Outlined.Group, onOpen)
-        Entry(Place.USAGE, "Usage and activity", "Tokens, requests and logs.", Icons.Outlined.QueryStats, onOpen)
-        Entry(Place.CLUSTER, "Cluster", "Machines that work together, and paired devices.", Icons.Outlined.Lan, onOpen)
-        Entry(Place.SERVER_SETTINGS, "Server settings", "Memory, updates, web access and more, for everyone.", Icons.Outlined.Tune, onOpen)
+        ListHeader(tr("Your server"))
+        Entry(Place.OVERVIEW, tr("Your server"), tr("Whether anything needs you, and how full it is."), Icons.Outlined.MonitorHeart, onOpen)
+        Entry(Place.UPDATES, tr("Updates"), tr("New versions, engines and storage."), Icons.Outlined.SystemUpdateAlt, onOpen)
+        Entry(Place.MODELS, tr("Models"), tr("Load, install and remove models."), Icons.Outlined.Memory, onOpen)
+        Entry(Place.ROUTER, tr("Model router"), tr("Picks a model for each message."), Icons.Outlined.AltRoute, onOpen)
+        Entry(Place.PRIVACY, tr("Privacy filter"), tr("Hides private words before a model sees them."), Icons.Outlined.VisibilityOff, onOpen)
+        if (access.signedIn) Entry(Place.PEOPLE, tr("People"), tr("Accounts, invitations and what each may use."), Icons.Outlined.Group, onOpen)
+        Entry(Place.USAGE, tr("Usage and activity"), tr("Tokens, requests and logs."), Icons.Outlined.QueryStats, onOpen)
+        Entry(Place.CLUSTER, tr("Cluster"), tr("Machines that work together, and paired devices."), Icons.Outlined.Lan, onOpen)
+        Entry(Place.SERVER_SETTINGS, tr("Server settings"), tr("Memory, updates, web access and more, for everyone."), Icons.Outlined.Tune, onOpen)
     }
 }
 
 private fun summary(mail: Mail) = when {
-    mail.waiting == 1 -> "1 thing needs you"
-    mail.waiting > 1 -> "${mail.waiting} things need you"
-    mail.count > 0 -> "${mail.count} new"
-    else -> "Nothing new"
+    mail.waiting == 1 -> tr("1 thing needs you")
+    mail.waiting > 1 -> tr("{} things need you", mail.waiting)
+    mail.count > 0 -> tr("{} new", mail.count)
+    else -> tr("Nothing new")
 }
 
 @Composable

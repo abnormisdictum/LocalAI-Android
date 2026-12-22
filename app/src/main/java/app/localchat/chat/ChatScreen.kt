@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.inbox.Ask
 import app.localchat.projects.ProjectPicker
@@ -119,20 +120,20 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                             Column {
                                 ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel)
                                 vm.projects.named(vm.conversation.current?.projectId.orEmpty())?.let { project ->
-                                    ProjectLabel(project.name, Modifier.clickable(onClickLabel = "Open project") { onGo(Page(Place.PROJECT, project.id)) }.padding(start = 12.dp))
+                                    ProjectLabel(project.name, Modifier.clickable(onClickLabel = tr("Open project")) { onGo(Page(Place.PROJECT, project.id)) }.padding(start = 12.dp))
                                 }
                             }
                         },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawer.open() } }) {
-                                Icon(Icons.Filled.Menu, "Chats")
+                                Icon(Icons.Filled.Menu, tr("Chats"))
                             }
                         },
                         actions = {
                             Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
                             ContextMeter(vm)
                             BrowserButton(vm)
-                            IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, "New chat") }
+                            IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
                             ChatMenu(vm)
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -204,7 +205,7 @@ private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
     if (open == 0) return
     AssistChip(
         onClick = { onShow(rows.indexOfFirst { row -> row.asks.any(Ask::open) }) },
-        label = { Text("$open waiting") },
+        label = { Text(tr("{} waiting", open)) },
         leadingIcon = { Icon(Icons.Outlined.HourglassTop, null, Modifier.size(AssistChipDefaults.IconSize)) },
     )
 }
@@ -266,11 +267,11 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
     if (!following && list.canScrollForward) Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding() + 12.dp), contentAlignment = Alignment.BottomCenter) {
-        ElevatedAssistChip(onClick = { following = true }, label = { Text("Newest") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(AssistChipDefaults.IconSize)) })
+        ElevatedAssistChip(onClick = { following = true }, label = { Text(tr("Newest")) }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(AssistChipDefaults.IconSize)) })
     }
     lines.firstOrNull { it.seq == editing }?.let { line ->
         AskText(
-            "Edit message", "Message", Icons.Outlined.Edit, initial = Quotes.split(line.text).second, action = "Send", lines = 4,
+            tr("Edit message"), tr("Message"), Icons.Outlined.Edit, initial = Quotes.split(line.text).second, action = tr("Send"), lines = 4,
             onDismiss = { editing = null }, onDone = { editing = null; vm.conversation.edit(line, it) },
         )
     }
@@ -341,7 +342,7 @@ private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit) 
             else -> BrandLogo(vm.session.branding, 64.dp)
         }
         Text(
-            if (browser) "What should I do on the web?" else agent?.let { "What should $it do?" } ?: "How can I help you today?",
+            if (browser) tr("What should I do on the web?") else agent?.let { tr("What should {} do?", it) } ?: tr("How can I help you today?"),
             style = MaterialTheme.typography.headlineMedium,
             fontFamily = FontFamily.Serif,
             color = MaterialTheme.colorScheme.onBackground,
@@ -365,17 +366,17 @@ private fun StartIn(vm: AppViewModel) = Column(
     val project = vm.conversation.project
     AssistChip(
         onClick = { picking = true },
-        label = { Text(project?.name ?: "No project") },
+        label = { Text(project?.name ?: tr("No project")) },
         leadingIcon = { Icon(Icons.Outlined.Folder, null, Modifier.size(AssistChipDefaults.IconSize)) },
         trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(AssistChipDefaults.IconSize)) },
     )
     if (project != null) Text(
-        "This chat starts in ${project.name}: its files, memory and tool choices apply.",
+        tr("This chat starts in {}: its files, memory and tool choices apply.", project.name),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
-    if (picking) ProjectPicker("Start in", vm.projects.usable, project?.id ?: "", "No project", onDismiss = { picking = false }) {
+    if (picking) ProjectPicker(tr("Start in"), vm.projects.usable, project?.id ?: "", tr("No project"), onDismiss = { picking = false }) {
         picking = false
         vm.conversation.project = it
     }

@@ -33,6 +33,7 @@ import app.localchat.core.Http
 import app.localchat.core.all
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.Hint
@@ -56,16 +57,16 @@ fun ServerSettingsScreen(http: Http, onBack: () -> Unit) {
     val remote = rememberRemote { ServerSettings.load(http) }
     var changed by rememberSaveable { mutableStateOf(emptyMap<String, Any>()) }
     val groups = SettingsCatalog.arrange(remote.data.orEmpty(), all = dev)
-    Section("Server settings", onBack, remote, edited = changed.isNotEmpty(), button = {
+    Section(tr("Server settings"), onBack, remote, edited = changed.isNotEmpty(), button = {
         if (changed.isNotEmpty()) {
-            ActionButton("Save changes", Icons.Outlined.Save) { remote.act { ServerSettings.save(http, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } }
+            ActionButton(tr("Save changes"), Icons.Outlined.Save) { remote.act { ServerSettings.save(http, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } }
         }
     }) {
-        if (remote.data != null && groups.isEmpty()) EmptyState(Icons.Outlined.Tune, "There is nothing to change here. Turn on Developer mode in Settings to see every setting.")
+        if (remote.data != null && groups.isEmpty()) EmptyState(Icons.Outlined.Tune, tr("There is nothing to change here. Turn on Developer mode in Settings to see every setting."))
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!dev && groups.isNotEmpty()) item { Hint("These are the settings most people need. Turn on Developer mode in Settings to see all of them.") }
+            if (!dev && groups.isNotEmpty()) item { Hint(tr("These are the settings most people need. Turn on Developer mode in Settings to see all of them.")) }
             itemsIndexed(groups, key = { _, (group, _) -> group.title }) { index, (group, settings) ->
-                val count = settings.size.let { if (it == 1) "1 setting" else "$it settings" }
+                val count = settings.size.let { if (it == 1) tr("1 setting") else tr("{} settings", it) }
                 Panel(group.title, groupIcons[SettingsCatalog.groups.indexOf(group)], count, startOpen = !dev || index == 0) {
                     settings.forEach { setting ->
                         SettingRow(setting, changed[setting.key] ?: setting.value, dev) { changed = changed + (setting.key to it) }
@@ -90,7 +91,7 @@ private fun SettingRow(setting: Setting, value: Any, dev: Boolean, onChange: (An
             { onChange(it) },
             label = { Text(SettingsCatalog.name(key)) },
             isError = wrong,
-            supportingText = (if (wrong) "Enter a number." else help).takeIf { it.isNotBlank() }?.let { { Text(it) } },
+            supportingText = (if (wrong) tr("Enter a number.") else help).takeIf { it.isNotBlank() }?.let { { Text(it) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = if (setting.value is Number) KeyboardType.Decimal else KeyboardType.Text),
             modifier = Modifier.fillMaxWidth(),
@@ -103,5 +104,5 @@ private fun number(text: String): Number? = text.trim().let { it.toLongOrNull() 
 /** Turns edited text back into numbers where the server had a number; nothing is saved while one of them isn't a number. */
 private fun typed(original: List<Setting>, changed: Map<String, Any>): List<Setting> = original.mapNotNull { setting ->
     val edit = changed[setting.key] ?: return@mapNotNull null
-    Setting(setting.key, if (setting.value is Number) checkNotNull(number(edit.toString())) { "“${SettingsCatalog.name(setting.key)}” needs a number. Nothing was saved yet." } else edit)
+    Setting(setting.key, if (setting.value is Number) checkNotNull(number(edit.toString())) { tr("“{}” needs a number. Nothing was saved yet.", SettingsCatalog.name(setting.key)) } else edit)
 }

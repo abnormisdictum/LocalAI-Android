@@ -1,6 +1,7 @@
 package app.localchat.talk
 
 import android.content.Context
+import app.localchat.core.tr
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import java.io.DataInputStream
@@ -47,10 +48,10 @@ object VoicePrint {
     }
 
     /** What the person reads to make their print: everyday sentences with a good spread of sounds. */
-    val SENTENCES = listOf(
-        "The quick bus to the forest leaves at nine on Saturday.",
-        "Please remind me to call my sister tomorrow evening.",
-        "What will the weather be like over the weekend?",
+    val SENTENCES get() = listOf(
+        tr("The quick bus to the forest leaves at nine on Saturday."),
+        tr("Please remind me to call my sister tomorrow evening."),
+        tr("What will the weather be like over the weekend?"),
     )
 
     /**
@@ -66,7 +67,7 @@ object VoicePrint {
                         onSentence(index)
                         while (mic.tryReceive().isSuccess) continue
                         detector.reset()
-                        maker.print(hear(mic, detector, 10_000) ?: error("Nothing was heard. Try again a little closer to the phone."))
+                        maker.print(hear(mic, detector, 10_000) ?: error(tr("Nothing was heard. Try again a little closer to the phone.")))
                     }
                     withContext(Dispatchers.IO) { save(context, prints) }
                 }

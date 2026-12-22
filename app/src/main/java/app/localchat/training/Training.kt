@@ -5,6 +5,7 @@ import app.localchat.core.Signal
 import app.localchat.core.Upload
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
@@ -25,14 +26,14 @@ data class Work(val id: String, val name: String, val status: String, val messag
     val going get() = !done && !failed && status != "stopped"
     val shown
         get() = when {
-            use == "exporting" || use == "importing" -> "Being made ready to use"
-            use == "failed" -> "Couldn't be made ready: $useMessage"
-            model.isNotEmpty() -> "In use as $model"
-            failed -> "Failed: $message"
-            done -> "Ready"
-            status == "stopped" -> "Stopped"
-            status == "queued" -> "Waiting its turn"
-            else -> message.ifEmpty { "Running" }
+            use == "exporting" || use == "importing" -> tr("Being made ready to use")
+            use == "failed" -> tr("Couldn't be made ready: {}", useMessage)
+            model.isNotEmpty() -> tr("In use as {}", model)
+            failed -> tr("Failed: {}", message)
+            done -> tr("Ready")
+            status == "stopped" -> tr("Stopped")
+            status == "queued" -> tr("Waiting its turn")
+            else -> message.ifEmpty { tr("Running") }
         }
 }
 

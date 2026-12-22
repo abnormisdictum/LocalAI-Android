@@ -28,6 +28,7 @@ import app.localchat.chat.duration
 import app.localchat.core.Errors
 import app.localchat.core.Http
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.talk.Mic
 import app.localchat.talk.Pcm
 import app.localchat.talk.RATE
@@ -80,21 +81,21 @@ fun VoicesScreen(http: Http, onBack: () -> Unit) {
         }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) record() }
-    Section("Your voices", onBack, voices) {
+    Section(tr("Your voices"), onBack, voices) {
         Stack {
-            Tray("Add your voice") {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Hint("Record 10 to 30 seconds: read this aloud, in a quiet room. Change it to the language you speak in.")
-                OutlinedTextField(words, { words = it }, label = { Text("What you read") }, minLines = 3, modifier = Modifier.fillMaxWidth(), enabled = recording == null)
-                trouble?.let { ErrorBanner(it, "Dismiss") { trouble = null } }
+            Tray(tr("Add your voice")) {
+                OutlinedTextField(name, { name = it }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Hint(tr("Record 10 to 30 seconds: read this aloud, in a quiet room. Change it to the language you speak in."))
+                OutlinedTextField(words, { words = it }, label = { Text(tr("What you read")) }, minLines = 3, modifier = Modifier.fillMaxWidth(), enabled = recording == null)
+                trouble?.let { ErrorBanner(it, tr("Dismiss")) { trouble = null } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (recording != null) "Recording · ${duration(seconds)}" else if (seconds > 0) "Recorded · ${duration(seconds)}" else "Nothing recorded yet", Modifier.weight(1f))
-                    if (recording != null) Button(onClick = { recording?.cancel() }) { Text("Stop") }
-                    else OutlinedButton(onClick = { if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record() else ask.launch(Manifest.permission.RECORD_AUDIO) }) { Text(if (seconds > 0) "Record again" else "Record") }
+                    Text(if (recording != null) tr("Recording · {}", duration(seconds)) else if (seconds > 0) tr("Recorded · {}", duration(seconds)) else tr("Nothing recorded yet"), Modifier.weight(1f))
+                    if (recording != null) Button(onClick = { recording?.cancel() }) { Text(tr("Stop")) }
+                    else OutlinedButton(onClick = { if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record() else ask.launch(Manifest.permission.RECORD_AUDIO) }) { Text(if (seconds > 0) tr("Record again") else tr("Record")) }
                 }
-                if (recording == null && seconds in 1 until SHORTEST) Hint("That is too short: read on for at least $SHORTEST seconds.")
-                SwitchRow("This is my voice, or I may use it", "", on = agreed) { agreed = it }
-                MainButton("Add voice", Icons.Outlined.Add, enabled = agreed && name.isNotBlank() && words.isNotBlank() && recording == null && seconds >= SHORTEST && !voices.busy) {
+                if (recording == null && seconds in 1 until SHORTEST) Hint(tr("That is too short: read on for at least {} seconds.", SHORTEST))
+                SwitchRow(tr("This is my voice, or I may use it"), "", on = agreed) { agreed = it }
+                MainButton(tr("Add voice"), Icons.Outlined.Add, enabled = agreed && name.isNotBlank() && words.isNotBlank() && recording == null && seconds >= SHORTEST && !voices.busy) {
                     voices.act {
                         Speakers.add(http, name.trim(), Locale.getDefault().language, words.trim(), Wav.encode(Pcm(heard, RATE)))
                         name = ""
@@ -102,7 +103,7 @@ fun VoicesScreen(http: Http, onBack: () -> Unit) {
                         agreed = false
                     }
                 }
-                Hint("The recording is kept on your server. Only a model that can copy voices speaks with it.")
+                Hint(tr("The recording is kept on your server. Only a model that can copy voices speaks with it."))
             }
             voices.data.orEmpty().forEach { voice ->
                 Item(voice.name, Icons.Outlined.RecordVoiceOver) { if (voice.deletable) DeleteButton(voice.name) { voices.act { Speakers.delete(http, voice.id) } } }
@@ -113,4 +114,4 @@ fun VoicesScreen(http: Http, onBack: () -> Unit) {
 
 private const val SHORTEST = 10
 private const val LONGEST = 30
-private const val READ = "Good morning. Today I read a few sentences aloud, calmly and clearly, the way I usually speak. It takes about fifteen seconds, and then this voice can read any text to me."
+private val READ get() = tr("Good morning. Today I read a few sentences aloud, calmly and clearly, the way I usually speak. It takes about fifteen seconds, and then this voice can read any text to me.")

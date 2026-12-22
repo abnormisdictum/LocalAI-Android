@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleStartEffect
+import app.localchat.core.tr
 import kotlinx.coroutines.launch
 
 /**
@@ -122,14 +123,14 @@ private fun Door(lock: AppLock) {
     val keyguard = LocalContext.current.getSystemService(KeyguardManager::class.java)
     val check = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) lock.open() }
     @Suppress("DEPRECATION") // the one way that works from Android 8 on, with fingerprint, face and PIN alike
-    val ask = { keyguard.createConfirmDeviceCredentialIntent("LocalAI is locked", "Unlock it as you unlock your phone.")?.let(check::launch) ?: lock.open() } // the phone has no lock any more
+    val ask = { keyguard.createConfirmDeviceCredentialIntent(tr("LocalAI is locked"), tr("Unlock it as you unlock your phone."))?.let(check::launch) ?: lock.open() } // the phone has no lock any more
     var asked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!asked) { asked = true; ask() } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
             Icon(Icons.Outlined.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("LocalAI is locked", style = MaterialTheme.typography.titleLarge)
-            Button(onClick = { ask() }) { Text("Unlock") }
+            Text(tr("LocalAI is locked"), style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { ask() }) { Text(tr("Unlock")) }
         }
     }
 }

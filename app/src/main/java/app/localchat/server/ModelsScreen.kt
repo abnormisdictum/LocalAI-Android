@@ -44,6 +44,7 @@ import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.FilterField
@@ -104,14 +105,14 @@ fun ModelsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
     val remote = rememberRemote { Models.detailed(http).also { jobs.read() } }
     var filter by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(jobs.finished) { if (jobs.finished > 0) remote.reload() }
-    Section("Models", onBack, remote, actions = {
-        IconButton(onClick = { remote.act { Models.reloadAll(http) } }) { Icon(Icons.Outlined.Refresh, "Read model files again") }
-    }, button = { ActionButton("Add a model", Icons.Outlined.Add) { onOpen(Page(Place.ADD_MODEL)) } }) {
+    Section(tr("Models"), onBack, remote, actions = {
+        IconButton(onClick = { remote.act { Models.reloadAll(http) } }) { Icon(Icons.Outlined.Refresh, tr("Read model files again")) }
+    }, button = { ActionButton(tr("Add a model"), Icons.Outlined.Add) { onOpen(Page(Place.ADD_MODEL)) } }) {
         val models = remote.data.orEmpty()
-        if (remote.data != null && models.isEmpty() && jobs.all.isEmpty()) EmptyState(Icons.Outlined.Memory, "No models installed yet.")
+        if (remote.data != null && models.isEmpty() && jobs.all.isEmpty()) EmptyState(Icons.Outlined.Memory, tr("No models installed yet."))
         LazyColumn(contentPadding = ListPadding) {
-            jobs(jobs.all, "Models") { work -> remote.act { work(http) } }
-            if (models.size > 5) item { FilterField(filter, { filter = it }, "Find a model") }
+            jobs(jobs.all, tr("Models")) { work -> remote.act { work(http) } }
+            if (models.size > 5) item { FilterField(filter, { filter = it }, tr("Find a model")) }
             items(models.filter { it.id.contains(filter, ignoreCase = true) }, key = InstalledModel::id) { model ->
                 Item(model.id, if (model.disabled) Icons.Outlined.Block else Icons.Outlined.Memory, state(model), onClick = { onOpen(Page(Place.MODEL, model.id)) })
             }
@@ -121,9 +122,9 @@ fun ModelsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
 
 /** A model's state in words: in memory, kept loaded, switched off, and what it can do. */
 private fun state(model: InstalledModel) = listOfNotNull(
-    "Off".takeIf { model.disabled },
-    "In memory".takeIf { model.loaded },
-    "Kept loaded".takeIf { model.pinned },
+    tr("Off").takeIf { model.disabled },
+    tr("In memory").takeIf { model.loaded },
+    tr("Kept loaded").takeIf { model.pinned },
     model.capabilities.take(3).joinToString(", ").takeIf(String::isNotBlank),
     model.backend.takeIf(String::isNotBlank),
 ).joinToString(" · ")
@@ -131,7 +132,7 @@ private fun state(model: InstalledModel) = listOfNotNull(
 /** What the server is installing or removing, at the top of a list whose own entries come under [next]. */
 private fun LazyListScope.jobs(jobs: List<ModelJob>, next: String, act: (suspend (Http) -> Unit) -> Unit) {
     if (jobs.isEmpty()) return
-    item(key = "jobs") { ListHeader("On its way") }
+    item(key = "jobs") { ListHeader(tr("On its way")) }
     items(jobs, key = { "job " + it.id }) { JobItem(it, act) }
     item(key = "rest") { ListHeader(next) }
 }
@@ -141,26 +142,28 @@ private fun LazyListScope.jobs(jobs: List<ModelJob>, next: String, act: (suspend
 private fun JobItem(job: ModelJob, act: (suspend (Http) -> Unit) -> Unit) = Column {
     val failed = job.error.isNotEmpty()
     val state = when {
-        failed -> (if (job.removing) "Couldn't remove it: " else "Couldn't install it: ") + job.error
-        job.queued -> "Waiting to start"
-        job.removing -> "Removing"
-        job.total > 0 -> "Downloading · ${job.progress}% · ${amount(job.bytes)} of ${amount(job.total)}"
-        else -> "Installing · ${job.progress}%"
+        failed -> if (job.removing) tr("Couldn't remove it: {}", job.error) else tr("Couldn't install it: {}", job.error)
+        job.queued -> tr("Waiting to start")
+        job.removing -> tr("Removing")
+        job.total > 0 -> tr("Downloading · {}% · {} of {}", job.progress, amount(job.bytes), amount(job.total))
+        else -> tr("Installing · {}%", job.progress)
     }
     Item(job.name, if (failed) Icons.Outlined.ErrorOutline else Icons.Outlined.Download, state, trailing = {
         Row {
-            if (failed && !job.removing) IconButton(onClick = { act { Models.retry(it, job) } }) { Icon(Icons.Outlined.Refresh, "Try ${job.name} again") }
-            if (!failed && job.cancellable && job.total > 0) IconButton(onClick = { act { Models.pause(it, job) } }) { Icon(Icons.Outlined.Pause, "Pause ${job.name}: installing it again goes on from there") }
-            if (failed || job.cancellable) IconButton(onClick = { act { Models.end(it, job) } }) { Icon(Icons.Outlined.Close, if (failed) "Dismiss ${job.name}" else "Cancel ${job.name}") }
+            if (failed && !job.removing) IconButton(onClick = { act { Models.retry(it, job) } }) { Icon(Icons.Outlined.Refresh, tr("Try {} again", job.name)) }
+            if (!failed && job.cancellable && job.total > 0) IconButton(onClick = { act { Models.pause(it, job) } }) { Icon(Icons.Outlined.Pause, tr("Pause {}: installing it again goes on from there", job.name)) }
+            if (failed || job.cancellable) IconButton(onClick = { act { Models.end(it, job) } }) { Icon(Icons.Outlined.Close, if (failed) tr("Dismiss {}", job.name) else tr("Cancel {}", job.name)) }
         }
     })
     if (!failed && !job.queued) LinearProgressIndicator(progress = { job.progress / 100f }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
 }
 
 /** Kinds of models, by the tags the gallery gives them. */
-private enum class Kind(val label: String, vararg val tags: String) {
+private enum class Kind(private val words: String, vararg val tags: String) {
     FITS("Fits my server"), CHAT("Chat", "llm", "chat"), PICTURES("Pictures", "text-to-image", "image-generation", "stablediffusion", "flux"),
-    SPEECH("Speech", "tts", "stt", "asr", "text-to-speech", "speech-to-text", "audio"), VISION("Vision", "vision", "multimodal", "vlm"),
+    SPEECH("Speech", "tts", "stt", "asr", "text-to-speech", "speech-to-text", "audio"), VISION("Vision", "vision", "multimodal", "vlm");
+
+    val label get() = tr(words)
 }
 
 /** Models to add: what suits the server, the gallery, and what the server finds elsewhere. */
@@ -174,24 +177,24 @@ fun AddModelScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(jobs.finished) { if (jobs.finished > 0) remote.reload() }
     val install = { id: String -> remote.act { Models.install(http, id); jobs.read() }; Unit }
     val free = { id: String -> !remote.busy && !jobs.has(id) }
-    Section("Add a model", onBack, remote) {
+    Section(tr("Add a model"), onBack, remote) {
         val (gallery, best) = remote.data ?: (emptyList<GalleryModel>() to null)
         val fitting = kind == Kind.FITS && words.isBlank() && best != null && best.picks.isNotEmpty()
         val shown = gallery.filter { model ->
             if (words.isNotBlank()) model.name.contains(words.trim(), ignoreCase = true) else kind == Kind.FITS || model.tags.any { it.lowercase() in kind.tags }
         }
         LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterField(words, { words = it }, "Search the gallery, Hugging Face, Ollama") }
+            item { FilterField(words, { words = it }, tr("Search the gallery, Hugging Face, Ollama")) }
             if (words.isBlank()) item { OneOf(Kind.entries.map { it to it.label }, kind, { kind = it }) }
-            jobs(jobs.all, "Models") { work -> remote.act { work(http); jobs.read() } }
+            jobs(jobs.all, tr("Models")) { work -> remote.act { work(http); jobs.read() } }
             if (fitting) {
-                item { ListHeader(if (best.memory > 0) "Recommended for ${amount(best.memory)}" else "Recommended") }
+                item { ListHeader(if (best.memory > 0) tr("Recommended for {}", amount(best.memory)) else tr("Recommended")) }
                 items(best.picks, key = Pick::id) { PickItem(it, free(it.id)) { install(it.id) } }
             }
             if (words.isBlank()) item { OtherWays(onOpen) }
             else item(key = "elsewhere") {
                 if (asked == words.trim()) key(asked) { Elsewhere(http, asked, onOpen) }
-                else TextButton(onClick = { asked = words.trim() }) { Text("Also search Hugging Face and Ollama") }
+                else TextButton(onClick = { asked = words.trim() }) { Text(tr("Also search Hugging Face and Ollama")) }
             }
             if (!fitting) items(shown, key = GalleryModel::id) { GalleryCard(it, free(it.id)) { install(it.id) } }
         }
@@ -200,17 +203,17 @@ fun AddModelScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
 
 @Composable
 private fun PickItem(pick: Pick, free: Boolean, onInstall: () -> Unit) {
-    val fits = when (pick.fit) { "fits" -> "fits"; "tight" -> "just fits"; "does_not_fit" -> "too big"; else -> "" }
-    Item(pick.name, Icons.Outlined.Memory, listOf(amount(pick.bytes), "needs ${amount(pick.memory)}".takeIf { pick.memory > 0 }.orEmpty(), fits).filter(String::isNotEmpty).joinToString(" · ")) {
-        if (pick.installed) Text("Installed", color = MaterialTheme.colorScheme.primary) else TextButton(onClick = onInstall, enabled = free) { Text("Install") }
+    val fits = when (pick.fit) { "fits" -> tr("fits"); "tight" -> tr("just fits"); "does_not_fit" -> tr("too big"); else -> "" }
+    Item(pick.name, Icons.Outlined.Memory, listOf(amount(pick.bytes), tr("needs {}", amount(pick.memory)).takeIf { pick.memory > 0 }.orEmpty(), fits).filter(String::isNotEmpty).joinToString(" · ")) {
+        if (pick.installed) Text(tr("Installed"), color = MaterialTheme.colorScheme.primary) else TextButton(onClick = onInstall, enabled = free) { Text(tr("Install")) }
     }
 }
 
 @Composable
 private fun OtherWays(onOpen: (Page) -> Unit) = Column {
-    ListHeader("Other ways")
-    Item("Paste a link", Icons.Outlined.Link, "Hugging Face, Ollama, OCI or a file address", onClick = { onOpen(Page(Place.ADD_BY_LINK)) })
-    Item("Use models of another server", Icons.Outlined.Dns, "LocalAI, OpenAI-like or cloud", onClick = { onOpen(Page(Place.FAR_SERVERS)) })
+    ListHeader(tr("Other ways"))
+    Item(tr("Paste a link"), Icons.Outlined.Link, tr("Hugging Face, Ollama, OCI or a file address"), onClick = { onOpen(Page(Place.ADD_BY_LINK)) })
+    Item(tr("Use models of another server"), Icons.Outlined.Dns, tr("LocalAI, OpenAI-like or cloud"), onClick = { onOpen(Page(Place.FAR_SERVERS)) })
 }
 
 /** What the server found for [words] outside its gallery. */
@@ -220,14 +223,14 @@ private fun Elsewhere(http: Http, words: String, onOpen: (Page) -> Unit) {
     Column {
         Status(remote)
         val (found, trouble) = remote.data ?: return@Column
-        ListHeader("Found elsewhere")
-        if (found.isEmpty()) Hint("Nothing was found there.")
+        ListHeader(tr("Found elsewhere"))
+        if (found.isEmpty()) Hint(tr("Nothing was found there."))
         found.forEach {
-            val about = listOf(it.from, if (it.bytes > 0) amount(it.bytes) else "", if (it.downloads > 0) "${short(it.downloads)} downloads" else "", if (it.installed) "installed" else "")
+            val about = listOf(it.from, if (it.bytes > 0) amount(it.bytes) else "", if (it.downloads > 0) tr("{} downloads", short(it.downloads)) else "", if (it.installed) "installed" else "")
             Item(it.title, Icons.Outlined.TravelExplore, about.filter(String::isNotEmpty).joinToString(" · "), onClick = { onOpen(Page(Place.ADD_BY_LINK, it.link)) })
         }
         if (trouble.isNotEmpty()) Hint(trouble)
-        ListHeader("In the gallery")
+        ListHeader(tr("In the gallery"))
     }
 }
 
@@ -240,6 +243,6 @@ private fun GalleryCard(model: GalleryModel, free: Boolean, onInstall: () -> Uni
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(model.size, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (model.installed) Text("Installed", color = MaterialTheme.colorScheme.primary) else SideButton("Install", Icons.Outlined.Download, enabled = free, onClick = onInstall)
+        if (model.installed) Text(tr("Installed"), color = MaterialTheme.colorScheme.primary) else SideButton(tr("Install"), Icons.Outlined.Download, enabled = free, onClick = onInstall)
     }
 }

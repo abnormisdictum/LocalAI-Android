@@ -10,6 +10,7 @@ import app.localchat.core.Http
 import app.localchat.core.ServerError
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.time.ZoneId
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -38,8 +39,8 @@ data class Ask(
     val outcome: String = "",
     val yes: Call? = null,
     val no: Call? = null,
-    val yesLabel: String = "Allow",
-    val noLabel: String = "Not now",
+    val yesLabel: String = tr("Allow"),
+    val noLabel: String = tr("Not now"),
     val reply: Call? = null,
     val web: Boolean = false,
     val voice: Boolean = true,
@@ -48,9 +49,9 @@ data class Ask(
     /** How it is said aloud: what it is, and how to answer. */
     val spoken
         get() = "$title. $text " + when {
-            web -> "This one needs your OK on LocalAI's web page."
-            reply != null -> "Say your answer."
-            else -> "Say yes or no."
+            web -> tr("This one needs your OK on LocalAI's web page.")
+            reply != null -> tr("Say your answer.")
+            else -> tr("Say yes or no.")
         }
 }
 
@@ -128,12 +129,12 @@ private fun approval(json: JSONObject): Ask {
     val path = Http.path("/api/chats/approvals", id)
     return Ask(
         id = "approval:$id",
-        title = json.text("workflow_name").ifBlank { "An automation" } + ": " + step,
+        title = json.text("workflow_name").ifBlank { tr("An automation") } + ": " + step,
         text = (listOf(json.text("message")) + inputs).filter(String::isNotBlank).joinToString("\n"),
         yes = Call("POST", "$path/approve").takeIf { mine },
         no = Call("POST", "$path/reject").takeIf { mine },
-        yesLabel = "Approve",
-        noLabel = "Reject",
+        yesLabel = tr("Approve"),
+        noLabel = tr("Reject"),
     )
 }
 
@@ -160,8 +161,8 @@ private fun change(json: JSONObject, id: String, seq: Long = 0): Ask {
     val path = Http.path(CHANGES, id)
     return Ask(
         id = "change_proposal:$id",
-        title = CHANGE_NAMES[kind] ?: "Make a change",
-        text = listOfNotNull(words, target?.let { "Into: $it" }).joinToString("\n"),
+        title = CHANGE_NAMES[kind] ?: tr("Make a change"),
+        text = listOfNotNull(words, target?.let { tr("Into: {}", it) }).joinToString("\n"),
         seq = seq,
         open = status == "pending",
         outcome = OUTCOMES[status] ?: status,
@@ -185,7 +186,7 @@ private fun trigger(json: JSONObject, state: String, seq: Long): Ask {
     val path = Http.path(PROPOSALS, id)
     return Ask(
         id = "trigger_proposal:$id",
-        title = "New automation",
+        title = tr("New automation"),
         text = automation(json),
         seq = seq,
         open = state == "pending",
@@ -203,7 +204,7 @@ private suspend fun Http.triggerChange(id: String, seq: Long): Ask {
     val removes = json.text("op") == "delete"
     return Ask(
         id = "trigger_change:$id",
-        title = if (removes) "Remove an automation" else "Change an automation",
+        title = if (removes) tr("Remove an automation") else tr("Change an automation"),
         text = automation(json.optJSONObject("after") ?: json.optJSONObject("before")),
         seq = seq,
         open = state == "pending",
@@ -227,7 +228,7 @@ private suspend fun Http.heldWrite(line: Line, key: String): Ask? {
     val state = get(Http.path("/api/addons/proposals", id)).text("state")
     return Ask(
         id = key,
-        title = "Change by " + call.name.split("__").getOrElse(1) { "an add-on" },
+        title = tr("Change by {}", call.name.split("__").getOrElse(1) { tr("an add-on") }),
         text = call.input,
         seq = line.seq,
         open = state == "pending",
@@ -239,11 +240,11 @@ private suspend fun Http.heldWrite(line: Line, key: String): Ask? {
 /** An add-on's message with choices; only a person's browser may choose. */
 private fun choices(post: AddonPost, seq: Long, key: String) = Ask(
     id = key,
-    title = post.from.ifBlank { "An add-on" } + " asks you to choose",
-    text = "Options: " + post.actions.joinToString(", "),
+    title = tr("{} asks you to choose", post.from.ifBlank { tr("An add-on") }),
+    text = tr("Options: {}", post.actions.joinToString(", ")),
     seq = seq,
     open = post.open && post.chosen.isEmpty(),
-    outcome = post.chosen.takeIf(String::isNotEmpty)?.let { "Chose $it" } ?: "Closed",
+    outcome = post.chosen.takeIf(String::isNotEmpty)?.let { tr("Chose {}", it) } ?: tr("Closed"),
     web = true,
 )
 
@@ -254,12 +255,12 @@ private fun command(id: String, chat: JSONObject): Ask? {
     val path = Chats.path(id, "/host-exec/consent")
     return Ask(
         id = "command:$card",
-        title = "Run a command on the server",
-        text = consent.text("command") + if (consent.optBoolean("job")) "\nAllowing it also allows what the model types into it later." else "",
+        title = tr("Run a command on the server"),
+        text = consent.text("command") + if (consent.optBoolean("job")) tr("\nAllowing it also allows what the model types into it later.") else "",
         yes = Call("POST", path, JSONObject().put("id", card).put("decision", "once").toString()),
         no = Call("POST", path, JSONObject().put("id", card).put("decision", "deny").toString()),
-        yesLabel = "Run once",
-        noLabel = "Refuse",
+        yesLabel = tr("Run once"),
+        noLabel = tr("Refuse"),
         voice = false, // it runs with no isolation: an administrator taps it
     )
 }
@@ -273,12 +274,12 @@ private suspend fun Http.hosts(id: String): List<Ask> {
             val host = card.text("host") + ":" + card.optInt("port")
             Ask(
                 id = "host:" + card.text("id"),
-                title = "Reach $host",
-                text = "A command in this chat wants to connect to $host.",
+                title = tr("Reach {}", host),
+                text = tr("A command in this chat wants to connect to {}.", host),
                 yes = Call("POST", path, JSONObject().put("id", card.text("id")).put("decision", "once").toString()),
                 no = Call("POST", path, JSONObject().put("id", card.text("id")).put("decision", "deny").toString()),
-                yesLabel = "Allow once",
-                noLabel = "Deny",
+                yesLabel = tr("Allow once"),
+                noLabel = tr("Deny"),
                 voice = !card.optBoolean("private"), // a host inside your network is an administrator's to allow
             )
         }
@@ -287,42 +288,42 @@ private suspend fun Http.hosts(id: String): List<Ask> {
 /** What the chat's sub-agents (jobs of saved agents) ask: questions answered here, changes on the web page. */
 private fun subAgents(id: String, agents: JSONObject): List<Ask> =
     agents.objects("sub_agents").flatMap { agent ->
-        val name = agent.text("title").ifBlank { "An agent" }
+        val name = agent.text("title").ifBlank { tr("An agent") }
         val answer = Chats.path(id, "/agents/" + Http.encode(agent.text("id")) + "/answer")
         agent.optJSONObject("handover")?.objects("requests").orEmpty().filter { it.text("status") == "open" }.map { request ->
             val code = request.text("code")
             val question = request.text("kind") == "question"
             Ask(
                 id = "agent:" + agent.text("id") + ":" + code,
-                title = if (question) "$name asks" else "$name wants to change something",
-                text = request.text("text") + request.text("connection").takeIf(String::isNotBlank)?.let { "\nOn: $it" }.orEmpty(),
+                title = if (question) tr("{} asks", name) else tr("{} wants to change something", name),
+                text = request.text("text") + request.text("connection").takeIf(String::isNotBlank)?.let { tr("\nOn: {}", it) }.orEmpty(),
                 reply = Call("POST", answer, JSONObject().put("request", code).toString()).takeIf { question },
                 web = !question,
             )
         }
     }
 
-private val CHANGE_NAMES = mapOf(
-    "knowledge" to "Add to knowledge",
-    "memory" to "Save to memory",
-    "profile" to "Change the agent's profile",
-    "skill" to "Save a skill",
-    "page" to "Save a page",
-    "dashboard" to "Change the dashboard",
-    "voice_profile" to "Change a voice profile",
-    "plugin" to "Run a plugin action",
-    "delivery" to "Change where answers are sent",
+private val CHANGE_NAMES get() = mapOf(
+    "knowledge" to tr("Add to knowledge"),
+    "memory" to tr("Save to memory"),
+    "profile" to tr("Change the agent's profile"),
+    "skill" to tr("Save a skill"),
+    "page" to tr("Save a page"),
+    "dashboard" to tr("Change the dashboard"),
+    "voice_profile" to tr("Change a voice profile"),
+    "plugin" to tr("Run a plugin action"),
+    "delivery" to tr("Change where answers are sent"),
 )
 
-private val OUTCOMES = mapOf(
-    "applied" to "Allowed",
-    "accepted" to "Allowed",
-    "confirmed" to "Allowed",
-    "dismissed" to "Declined",
-    "declined" to "Declined",
-    "cancelled" to "Declined",
-    "expired" to "Expired",
-    "reverted" to "Undone",
-    "undone" to "Undone",
-    "stale" to "Out of date",
+private val OUTCOMES get() = mapOf(
+    "applied" to tr("Allowed"),
+    "accepted" to tr("Allowed"),
+    "confirmed" to tr("Allowed"),
+    "dismissed" to tr("Declined"),
+    "declined" to tr("Declined"),
+    "cancelled" to tr("Declined"),
+    "expired" to tr("Expired"),
+    "reverted" to tr("Undone"),
+    "undone" to tr("Undone"),
+    "stale" to tr("Out of date"),
 )

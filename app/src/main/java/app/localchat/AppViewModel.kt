@@ -39,6 +39,7 @@ import app.localchat.core.Place
 import app.localchat.core.Route
 import app.localchat.core.ServerConfig
 import app.localchat.core.Trail
+import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.Uploads
 import app.localchat.inbox.Alerts
@@ -159,7 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Writes the start of a question about the file at [path], for the open chat or a new one. */
     fun askAbout(path: String, newChat: Boolean) {
         if (newChat) startChat() else goTo = Trail.HOME
-        draft.dictate("About my file “$path”:")
+        draft.dictate(tr("About my file “{}”:", path))
     }
 
     /** Starts a chat with [file] attached (a path in the person's files, or an address on this phone) and [words] in the box. */
@@ -177,7 +178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Starts a chat that asks for an automation, which the model then proposes; the person finishes the words. */
     fun askForAutomation() {
         startChat()
-        draft.write("Set up an automation for me: ")
+        draft.write(tr("Set up an automation for me:") + " ")
     }
 
     /** Starts a chat about the server itself, with LocalAI's own tools to look after it. */
@@ -305,7 +306,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val effort = if (open == null) conversation.setup?.effort.orEmpty() else Chats.settings(session.http, open.id).reasoningEffort
         val saved = setups.add(Setup("", name, open?.model ?: session.config.model, effort, switches))
         if (conversation.current == null) conversation.use(saved)
-        feedback.notice = "Saved. “${saved.name}” is offered when you start a new chat."
+        feedback.notice = tr("Saved. “{}” is offered when you start a new chat.", saved.name)
     }
 
     /** Makes sure the open chat is on the server, to talk in, then does [then] with its id. */
@@ -340,7 +341,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startBrowser() = conversation.attempt {
         val problems = local.start(conversation.ensureChat(), conversation.lines)
         if (problems.isNotEmpty()) {
-            feedback.notice = listOfNotNull("Ad blocking is partly off in this browser: some blockers couldn't load.", problems.joinToString("\n").takeIf { session.devMode }).joinToString("\n")
+            feedback.notice = listOfNotNull(tr("Ad blocking is partly off in this browser: some blockers couldn't load."), problems.joinToString("\n").takeIf { session.devMode }).joinToString("\n")
         }
     }
 
@@ -401,7 +402,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         conversation.replaced(chat, saved)
         chatList.replaced(chat, saved.id)
         chatList.load()
-        if (chatList.chats.any { it.id == chat }) feedback.notice = "What was said with this phone's help is its own chat now, “${saved.title}”. The one you started from is unchanged."
+        if (chatList.chats.any { it.id == chat }) feedback.notice = tr("What was said with this phone's help is its own chat now, “{}”. The one you started from is unchanged.", saved.title)
     }
 
     override fun onCleared() {

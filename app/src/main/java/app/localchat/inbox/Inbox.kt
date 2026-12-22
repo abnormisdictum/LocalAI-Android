@@ -8,6 +8,7 @@ import app.localchat.Session
 import app.localchat.core.Http
 import app.localchat.core.ServerConfig
 import app.localchat.core.ServerError
+import app.localchat.core.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,7 +94,7 @@ class Inbox(private val session: Session, private val scope: CoroutineScope, pri
         try {
             session.http.call()
         } catch (answered: ServerError) {
-            throw if (answered.code == 409) IllegalStateException("This was already answered, or it timed out.", answered) else answered
+            throw if (answered.code == 409) IllegalStateException(tr("This was already answered, or it timed out."), answered) else answered
         }
         load()
     }

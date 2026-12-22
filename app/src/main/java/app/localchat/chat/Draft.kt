@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.core.Upload
+import app.localchat.core.tr
 import java.io.File
 
 /** A paste longer than this many characters becomes its own chip instead of filling the message box. */
@@ -17,7 +18,7 @@ const val PASTE_CHIP = 250
  * [temporary] copy (a camera photo, a voice note) is deleted once it is sent or removed.
  */
 data class PendingFile(val uri: Uri, val name: String, val mime: String, val size: Long, val seconds: Int = 0, val temporary: File? = null) {
-    fun upload(resolver: ContentResolver) = Upload(name, mime, size) { resolver.openInputStream(uri) ?: error("$name can no longer be read") }
+    fun upload(resolver: ContentResolver) = Upload(name, mime, size) { resolver.openInputStream(uri) ?: error(tr("{} can no longer be read", name)) }
 
     fun discard() {
         temporary?.delete()

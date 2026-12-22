@@ -104,6 +104,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.localchat.core.start
+import app.localchat.core.tr
 import app.localchat.create.icon
 import app.localchat.files.what
 import kotlinx.coroutines.flow.filter
@@ -130,7 +131,7 @@ fun Section(
     var leaving by remember { mutableStateOf(false) }
     val back = onBack?.let { { if (edited) leaving = true else it() } }
     BackHandler(enabled = back != null) { back?.invoke() }
-    if (leaving) Confirm("Discard your changes?", "You changed something here and haven't saved it.", "Discard", onConfirm = { leaving = false; onBack?.invoke() }, onDismiss = { leaving = false }, keep = "Keep editing")
+    if (leaving) Confirm(tr("Discard your changes?"), tr("You changed something here and haven't saved it."), tr("Discard"), onConfirm = { leaving = false; onBack?.invoke() }, onDismiss = { leaving = false }, keep = tr("Keep editing"))
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = button,
@@ -138,7 +139,7 @@ fun Section(
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } } },
+                navigationIcon = { back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } } },
                 actions = actions,
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -173,7 +174,7 @@ fun Status(remote: Remote<*>) {
 
 /** An error, in the theme's error colours with its icon; [onAction] adds a button, named [action]. */
 @Composable
-fun ErrorBanner(text: String, action: String = "Try again", onAction: (() -> Unit)? = null) = Surface(
+fun ErrorBanner(text: String, action: String = tr("Try again"), onAction: (() -> Unit)? = null) = Surface(
     color = MaterialTheme.colorScheme.errorContainer,
     contentColor = MaterialTheme.colorScheme.onErrorContainer,
     shape = MaterialTheme.shapes.medium,
@@ -219,7 +220,7 @@ fun Item(
     modifier = Modifier
         .padding(vertical = 3.dp)
         .clip(MaterialTheme.shapes.large)
-        .then(onClick?.let { Modifier.combinedClickable(onLongClickLabel = "Choose several".takeIf { onHold != null }, onLongClick = onHold, onClick = it) } ?: Modifier)
+        .then(onClick?.let { Modifier.combinedClickable(onLongClickLabel = tr("Choose several").takeIf { onHold != null }, onLongClick = onHold, onClick = it) } ?: Modifier)
         .then(if (picked) Modifier.semantics { selected = true } else Modifier),
 ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
@@ -236,7 +237,7 @@ fun Panel(title: String, icon: ImageVector, summary: String = "", startOpen: Boo
         ListItem(
             leadingContent = { Badge(icon) },
             supportingContent = summary.takeIf { it.isNotBlank() }?.let { { Text(it) } },
-            trailingContent = { Icon(Icons.Filled.ExpandMore, if (open) "Fold" else "Unfold", Modifier.rotate(turn)) },
+            trailingContent = { Icon(Icons.Filled.ExpandMore, if (open) tr("Fold") else tr("Unfold"), Modifier.rotate(turn)) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.clickable { open = !open },
         ) { Text(title, style = MaterialTheme.typography.titleMedium) }
@@ -287,13 +288,13 @@ fun EmptyState(icon: ImageVector, text: String) = Box(Modifier.fillMaxSize().pad
 @Composable
 fun DeleteButton(what: String, onConfirm: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    IconButton(onClick = { asking = true }) { Icon(Icons.Outlined.Delete, "Delete $what") }
-    if (asking) Confirm("Delete $what?", "This removes it from the server.", "Delete", onConfirm = { asking = false; onConfirm() }, onDismiss = { asking = false })
+    IconButton(onClick = { asking = true }) { Icon(Icons.Outlined.Delete, tr("Delete {}", what)) }
+    if (asking) Confirm(tr("Delete {}?", what), tr("This removes it from the server."), tr("Delete"), onConfirm = { asking = false; onConfirm() }, onDismiss = { asking = false })
 }
 
 /** Asks before a change that can't be undone; [keep] names the way out. */
 @Composable
-fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, keep: String = "Cancel") = AlertDialog(
+fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, keep: String = tr("Cancel")) = AlertDialog(
     onDismissRequest = onDismiss,
     icon = { Icon(Icons.Outlined.ErrorOutline, null) },
     title = { Text(title) },
@@ -326,7 +327,7 @@ fun ListHeader(text: String) = Text(
 @Composable
 fun AskText(
     title: String, label: String, icon: ImageVector, onDone: (String) -> Unit, onDismiss: () -> Unit,
-    initial: String = "", action: String = "Create", lines: Int = 1, suggest: (suspend () -> String)? = null,
+    initial: String = "", action: String = tr("Create"), lines: Int = 1, suggest: (suspend () -> String)? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
     var thinking by remember { mutableStateOf(false) }
@@ -344,13 +345,13 @@ fun AskText(
                         else IconButton(onClick = {
                             thinking = true
                             scope.launch { runCatching { ask() }.getOrNull()?.takeIf(String::isNotEmpty)?.let { text = it }; thinking = false }
-                        }) { Icon(Icons.Outlined.AutoAwesome, "Suggest a name") }
+                        }) { Icon(Icons.Outlined.AutoAwesome, tr("Suggest a name")) }
                     }
                 },
             )
         },
         confirmButton = { TextButton(onClick = { onDone(text.trim()) }, enabled = text.isNotBlank()) { Text(action) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -359,8 +360,8 @@ fun AskText(
 fun MultiPick(label: String, icon: ImageVector, options: Map<String, String>, selected: List<String>, onChange: (List<String>) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
-        val gone = selected.filter { it !in options }.associateWith { "$it (not on the server now)" }
-        if (options.isEmpty()) Text("None on the server yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val gone = selected.filter { it !in options }.associateWith { tr("{} (not on the server now)", it) }
+        if (options.isEmpty()) Text(tr("None on the server yet."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (options + gone).forEach { (value, text) ->
                 val picked = value in selected
@@ -416,7 +417,7 @@ fun SecretField(state: TextFieldState, label: String, icon: ImageVector, singleL
         leadingIcon = { Icon(icon, null) },
         trailingIcon = {
             IconButton(onClick = { shown = !shown }) {
-                Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (shown) "Hide" else "Show")
+                Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (shown) tr("Hide") else tr("Show"))
             }
         },
         lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = 3),
@@ -446,8 +447,8 @@ fun rememberCopy(): (String) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     return { text ->
-        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Text", text))) }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(tr("Text"), text))) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, tr("Copied"), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -464,10 +465,10 @@ fun OptionalSlider(title: String, help: String, value: Double?, range: ClosedFlo
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title + (value?.let { " · %.2f".format(it) } ?: " · default"), style = MaterialTheme.typography.titleSmall)
+                Text(title + (value?.let { " · %.2f".format(it) } ?: (" · " + tr("default"))), style = MaterialTheme.typography.titleSmall)
                 Hint(help)
             }
-            Switch(value != null, onCheckedChange = { onChange(if (it) start else null) }, Modifier.semantics { contentDescription = "Set ${title.lowercase()}" })
+            Switch(value != null, onCheckedChange = { onChange(if (it) start else null) }, Modifier.semantics { contentDescription = tr("Set {}", title.lowercase()) })
         }
         if (value != null) SettingSlider(value.toFloat(), range, onChange = { onChange(it.toDouble()) })
     }
@@ -484,9 +485,9 @@ fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit) = Outlined
 /** How long a thinking model thinks before it answers: the model's default, off, low, medium or high. */
 @Composable
 fun EffortChoice(effort: String, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text("Thinking effort", style = MaterialTheme.typography.titleSmall)
-    Hint("How long a thinking model thinks before it answers.")
-    val choices = listOf("" to "Default", "none" to "Off", "low" to "Low", "medium" to "Medium", "high" to "High")
+    Text(tr("Thinking effort"), style = MaterialTheme.typography.titleSmall)
+    Hint(tr("How long a thinking model thinks before it answers."))
+    val choices = listOf("" to tr("Default"), "none" to tr("Off"), "low" to tr("Low"), "medium" to tr("Medium"), "high" to tr("High"))
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         choices.forEachIndexed { index, (value, label) ->
             SegmentedButton(effort == value, onClick = { onPick(value) }, shape = SegmentedButtonDefaults.itemShape(index, choices.size)) {

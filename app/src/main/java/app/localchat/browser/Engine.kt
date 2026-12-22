@@ -2,6 +2,7 @@ package app.localchat.browser
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateMapOf
+import app.localchat.core.tr
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -38,7 +39,7 @@ object Engine {
 
     /** The chat's tab, opened (and the engine started) on first use. */
     suspend fun tab(context: Context, chat: String): Tab = tabs[chat] ?: run {
-        check(tabs.size < MAX_TABS) { "The browser is already open in $MAX_TABS chats. Close one of them first." }
+        check(tabs.size < MAX_TABS) { tr("The browser is already open in {} chats. Close one of them first.", MAX_TABS) }
         val engine = start(context)
         Tab(context, engine, chat, helper!!).also { tabs[chat] = it }
     }

@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
+import app.localchat.core.tr
 import app.localchat.ui.AskText
 import app.localchat.ui.Confirm
 
@@ -54,27 +55,27 @@ fun SetupChips(vm: AppViewModel, onNew: () -> Unit) {
                     onClick = { if (on) menu = true else conversation.use(setup) },
                     label = { Text(setup.name) },
                     leadingIcon = if (on) { { Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
-                    trailingIcon = if (on) { { Icon(Icons.Outlined.MoreVert, "Setup options", Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                    trailingIcon = if (on) { { Icon(Icons.Outlined.MoreVert, tr("Setup options"), Modifier.size(FilterChipDefaults.IconSize)) } } else null,
                 )
                 if (on) DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     val usual = vm.setups.defaultId == setup.id
-                    DropdownMenuItem({ Text("Start without it") }, { menu = false; conversation.use(Setup.NONE) }, leadingIcon = { Icon(Icons.Outlined.Bookmark, null) })
+                    DropdownMenuItem({ Text(tr("Start without it")) }, { menu = false; conversation.use(Setup.NONE) }, leadingIcon = { Icon(Icons.Outlined.Bookmark, null) })
                     DropdownMenuItem(
-                        { Text(if (usual) "Stop using it for every new chat" else "Use it for every new chat") },
+                        { Text(if (usual) tr("Stop using it for every new chat") else tr("Use it for every new chat")) },
                         { menu = false; vm.feedback.attempt { vm.setups.makeDefault(setup.takeUnless { usual }) } },
                         leadingIcon = { Icon(if (usual) Icons.Outlined.Star else Icons.Outlined.StarOutline, null) },
                     )
-                    DropdownMenuItem({ Text("Rename") }, { menu = false; dialog = "rename" }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) })
-                    DropdownMenuItem({ Text("Delete") }, { menu = false; dialog = "delete" }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
+                    DropdownMenuItem({ Text(tr("Rename")) }, { menu = false; dialog = "rename" }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) })
+                    DropdownMenuItem({ Text(tr("Delete")) }, { menu = false; dialog = "delete" }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
                 }
             }
         }
-        AssistChip(onClick = onNew, label = { Text("Setup") }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(AssistChipDefaults.IconSize)) })
+        AssistChip(onClick = onNew, label = { Text(tr("Setup")) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(AssistChipDefaults.IconSize)) })
     }
     val close = { dialog = "" }
     if (picked != null) when (dialog) {
-        "rename" -> AskText("Rename setup", "Name", Icons.Outlined.DriveFileRenameOutline, initial = picked.name, action = "Rename", onDismiss = close, onDone = { close(); vm.feedback.attempt { vm.setups.rename(picked, it) } })
-        "delete" -> Confirm("Delete “${picked.name}”?", "Chats that started from it stay as they are.", "Delete", onDismiss = close, onConfirm = {
+        "rename" -> AskText(tr("Rename setup"), tr("Name"), Icons.Outlined.DriveFileRenameOutline, initial = picked.name, action = tr("Rename"), onDismiss = close, onDone = { close(); vm.feedback.attempt { vm.setups.rename(picked, it) } })
+        "delete" -> Confirm(tr("Delete “{}”?", picked.name), tr("Chats that started from it stay as they are."), tr("Delete"), onDismiss = close, onConfirm = {
             close()
             vm.feedback.attempt { vm.setups.delete(picked); conversation.use(Setup.NONE) }
         })

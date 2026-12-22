@@ -49,6 +49,7 @@ import app.localchat.core.Place
 import app.localchat.core.access
 import app.localchat.core.all
 import app.localchat.core.branding
+import app.localchat.core.tr
 import app.localchat.core.whole
 import app.localchat.inbox.AlertsPanel
 import app.localchat.projects.chats
@@ -71,11 +72,11 @@ import app.localchat.ui.rememberCopy
 @Composable
 fun WelcomeScreen(vm: AppViewModel) {
     val fields = rememberServerFields(vm.session.config)
-    Section("Welcome", button = { if (fields.address.isNotBlank()) ActionButton("Connect", Icons.Outlined.Link) { vm.connect(fields.config) } }) {
+    Section(tr("Welcome"), button = { if (fields.address.isNotBlank()) ActionButton(tr("Connect"), Icons.Outlined.Link) { vm.connect(fields.config) } }) {
         Stack {
             ServerBrand(vm.session.branding, connected = false)
-            Text("Enter the address of your LocalAI server to start. The app talks only to this server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Tray("Server connection") { ServerForm(fields, whole = false) }
+            Text(tr("Enter the address of your LocalAI server to start. The app talks only to this server."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Tray(tr("Server connection")) { ServerForm(fields, whole = false) }
             DeveloperMode(vm)
         }
     }
@@ -88,22 +89,22 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Page) -> Unit)
     var thinkOpen by rememberSaveable { mutableStateOf(vm.session.thinkTags.open) }
     var thinkClose by rememberSaveable { mutableStateOf(vm.session.thinkTags.close) }
     val edited = thinkOpen != vm.session.thinkTags.open || thinkClose != vm.session.thinkTags.close
-    Section("Settings", onBack, edited = edited, button = { if (edited) ActionButton("Save", Icons.Outlined.Check) { vm.session.saveThinkTags(thinkOpen, thinkClose) } }) {
+    Section(tr("Settings"), onBack, edited = edited, button = { if (edited) ActionButton(tr("Save"), Icons.Outlined.Check) { vm.session.saveThinkTags(thinkOpen, thinkClose) } }) {
         Stack {
             ServerBrand(vm.session.branding, connected = true)
             Tray {
-                PanelRow("Servers", vm.session.config.label + ". The app talks only to the server in use.", Icons.Outlined.Dns, onClick = { onOpen(Page(Place.SERVERS)) })
-                PanelRow("This phone", "App lock, recent apps", Icons.Outlined.PhoneAndroid, onClick = { onOpen(Page(Place.PHONE)) })
-                PanelRow("Phone as a tool", "Alarms, calendar, contacts and location for chats", Icons.Outlined.Build, onClick = { onOpen(Page(Place.PHONE_TOOLS)) })
+                PanelRow(tr("Servers"), vm.session.config.label + tr(". The app talks only to the server in use."), Icons.Outlined.Dns, onClick = { onOpen(Page(Place.SERVERS)) })
+                PanelRow(tr("This phone"), tr("App lock, recent apps"), Icons.Outlined.PhoneAndroid, onClick = { onOpen(Page(Place.PHONE)) })
+                PanelRow(tr("Phone as a tool"), tr("Alarms, calendar, contacts and location for chats"), Icons.Outlined.Build, onClick = { onOpen(Page(Place.PHONE_TOOLS)) })
             }
             if (vm.session.access.signedIn) AccountPanel(vm.session.http, onKeys = { onOpen(Page(Place.API_KEYS)) })
             AlertsPanel(vm.alerts)
             TalkAssistantPanel()
             DeveloperMode(vm)
-            if (dev) Panel("Thinking tags", Icons.Outlined.Code) {
-                Field(thinkOpen, { thinkOpen = it }, "Thinking start tag, e.g. <think>", Icons.Outlined.Code)
-                Field(thinkClose, { thinkClose = it }, "Thinking end tag, e.g. </think>", Icons.Outlined.Code)
-                Hint("How replies mark the model's thinking, which the app folds away. Leave empty to detect " + Thinking.known.joinToString { it.open } + " automatically. Never sent to the server.")
+            if (dev) Panel(tr("Thinking tags"), Icons.Outlined.Code) {
+                Field(thinkOpen, { thinkOpen = it }, tr("Thinking start tag, e.g. <think>"), Icons.Outlined.Code)
+                Field(thinkClose, { thinkClose = it }, tr("Thinking end tag, e.g. </think>"), Icons.Outlined.Code)
+                Hint(tr("How replies mark the model's thinking, which the app folds away. Leave empty to detect {} automatically. Never sent to the server.", Thinking.known.joinToString { it.open }))
             }
             AboutPanel(onLicenses = { onOpen(Page(Place.LICENSES)) })
         }
@@ -112,7 +113,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Page) -> Unit)
 
 @Composable
 private fun DeveloperMode(vm: AppViewModel) = Tray {
-    SwitchRow("Developer mode", "Show every server setting, tool connections, proxy headers and error details.", Icons.Outlined.DeveloperMode, on = LocalDevMode.current, onSet = vm.session::saveDevMode)
+    SwitchRow(tr("Developer mode"), tr("Show every server setting, tool connections, proxy headers and error details."), Icons.Outlined.DeveloperMode, on = LocalDevMode.current, onSet = vm.session::saveDevMode)
 }
 
 /** The way to the Talk assistant's own settings (mockup P): it keeps its own connection, voice, settings and threads. */
@@ -127,11 +128,11 @@ private fun TalkAssistantPanel() {
     ) {
         ListItem(
             leadingContent = { Badge(Icons.Outlined.GraphicEq) },
-            supportingContent = { Text("Its own connection, voice, settings and talks. Not linked to your chats.") },
+            supportingContent = { Text(tr("Its own connection, voice, settings and talks. Not linked to your chats.")) },
             trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.clickable { context.startActivity(Intent(context, TalkSettingsActivity::class.java)) },
-        ) { Text("Talk assistant", style = MaterialTheme.typography.titleMedium) }
+        ) { Text(tr("Talk assistant"), style = MaterialTheme.typography.titleMedium) }
     }
 }
 
@@ -146,7 +147,7 @@ private fun ServerBrand(branding: Branding, connected: Boolean) = Row(
     Column {
         Text(branding.name, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
         Text(
-            branding.tagline.ifBlank { if (connected) "Connected" else "Your own AI, on your own server" },
+            branding.tagline.ifBlank { if (connected) tr("Connected") else tr("Your own AI, on your own server") },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -160,11 +161,11 @@ private fun AboutPanel(onLicenses: () -> Unit) {
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     val app = Notices.all.first()
     val copy = rememberCopy()
-    Panel("About", Icons.Outlined.Info, "${app.name}, version $version") {
+    Panel(tr("About"), Icons.Outlined.Info, tr("{}, version {}", app.name, version)) {
         Text("${app.copyright} ${app.about}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        PanelRow("Open-source licenses", "The app's license and everything it's built with.", Icons.AutoMirrored.Outlined.Article, onClick = onLicenses)
-        PanelRow("Source code", Notices.SOURCE, Icons.Outlined.Code, trailing = {
-            IconButton(onClick = { copy("https://${Notices.SOURCE}") }) { Icon(Icons.Outlined.ContentCopy, "Copy the address") }
+        PanelRow(tr("Open-source licenses"), tr("The app's license and everything it's built with."), Icons.AutoMirrored.Outlined.Article, onClick = onLicenses)
+        PanelRow(tr("Source code"), Notices.SOURCE, Icons.Outlined.Code, trailing = {
+            IconButton(onClick = { copy("https://${Notices.SOURCE}") }) { Icon(Icons.Outlined.ContentCopy, tr("Copy the address")) }
         })
     }
 }

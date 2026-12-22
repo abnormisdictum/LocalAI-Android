@@ -3,13 +3,16 @@ package app.localchat.automations
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import java.io.Serializable
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** What a step can do in this app, by the server's name for it. The other kinds are made on LocalAI's web page. */
-enum class Job(val kind: String, val label: String) {
-    ASK("agent", "Ask an agent"), ONLY("filter", "Go on only if"), SEND("send", "Send a message"), TELL("inbox", "Tell my inbox")
+enum class Job(val kind: String, private val words: String) {
+    ASK("agent", "Ask an agent"), ONLY("filter", "Go on only if"), SEND("send", "Send a message"), TELL("inbox", "Tell my inbox");
+
+    val label get() = tr(words)
 }
 
 /**
@@ -28,10 +31,10 @@ data class StepDraft(
     /** What is missing; null when nothing is. */
     val problem
         get() = when (job) {
-            Job.ASK -> "Choose the agent.".takeIf { agentId.isEmpty() } ?: "Say what the agent should do.".takeIf { text.isBlank() }
-            Job.ONLY -> "Choose whose answer to look at.".takeIf { uses.isEmpty() } ?: "Say which words to look for.".takeIf { text.isBlank() }
-            Job.SEND -> "Choose where to send it.".takeIf { place.channel.isEmpty() } ?: "Write the message.".takeIf { text.isBlank() && uses.isEmpty() }
-            Job.TELL -> "Write the message.".takeIf { text.isBlank() && uses.isEmpty() }
+            Job.ASK -> tr("Choose the agent.").takeIf { agentId.isEmpty() } ?: tr("Say what the agent should do.").takeIf { text.isBlank() }
+            Job.ONLY -> tr("Choose whose answer to look at.").takeIf { uses.isEmpty() } ?: tr("Say which words to look for.").takeIf { text.isBlank() }
+            Job.SEND -> tr("Choose where to send it.").takeIf { place.channel.isEmpty() } ?: tr("Write the message.").takeIf { text.isBlank() && uses.isEmpty() }
+            Job.TELL -> tr("Write the message.").takeIf { text.isBlank() && uses.isEmpty() }
         }
 }
 

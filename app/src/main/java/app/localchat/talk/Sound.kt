@@ -13,6 +13,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.NoiseSuppressor
 import android.os.SystemClock
+import app.localchat.core.tr
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -83,12 +84,12 @@ fun microphone(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION): Flow<
         if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(record.audioSessionId) else null,
     ).onEach { it.enabled = true }
     try {
-        check(record.state == AudioRecord.STATE_INITIALIZED) { "The microphone is not available" }
+        check(record.state == AudioRecord.STATE_INITIALIZED) { tr("The microphone is not available") }
         record.startRecording()
         while (currentCoroutineContext().isActive) {
             val samples = FloatArray(frame)
             val read = record.read(samples, 0, frame, AudioRecord.READ_BLOCKING)
-            check(read >= 0) { "The microphone stopped" }
+            check(read >= 0) { tr("The microphone stopped") }
             if (read > 0) emit(if (read == frame) samples else samples.copyOf(read))
         }
     } finally {
@@ -116,7 +117,7 @@ suspend fun play(pcm: Pcm) = withContext(Dispatchers.IO) {
         while (written < samples.size) {
             ensureActive()
             val count = track.write(samples, written, minOf(pcm.rate / 10, samples.size - written), AudioTrack.WRITE_BLOCKING)
-            check(count > 0) { "The speaker stopped" }
+            check(count > 0) { tr("The speaker stopped") }
             written += count
         }
         // The head counts what the speaker has played; give it the speech's length and a second more at most.

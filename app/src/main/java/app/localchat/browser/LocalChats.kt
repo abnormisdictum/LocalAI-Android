@@ -16,6 +16,7 @@ import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.phone.Deed
 import app.localchat.phone.PhoneAction
 import app.localchat.phone.PhoneHands
@@ -242,7 +243,7 @@ class LocalChats(
     private suspend fun <T> waiting(state: Running, ask: LocalAsk, answer: CompletableDeferred<T>): T {
         val doing = steps[state.tab]
         asks = asks + (state.tab to ask)
-        steps = steps + (state.tab to "Waiting for you")
+        steps = steps + (state.tab to tr("Waiting for you"))
         onAsk(state.chat.id)
         return try {
             answer.await()

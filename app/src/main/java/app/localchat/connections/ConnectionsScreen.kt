@@ -61,6 +61,7 @@ import app.localchat.core.Place
 import app.localchat.core.optional
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.files.what
 import app.localchat.projects.ago
@@ -110,33 +111,33 @@ fun ConnectionsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     editing?.let { return ConnectorEditor(http, it, onDone = { editing = null; remote.reload() }) }
     val data = remote.data
-    Section("Connections", onBack, remote, button = { ActionButton("New connection", Icons.Outlined.Add) { choosing = true } }) {
+    Section(tr("Connections"), onBack, remote, button = { ActionButton(tr("New connection"), Icons.Outlined.Add) { choosing = true } }) {
         val kinds = data?.kinds?.kinds.orEmpty()
         val (accounts, apps) = data?.all.orEmpty().partition { connection -> kinds.find { it.id == connection.kind }?.account ?: (connection.agent.isEmpty()) }
-        if (data != null && data.all.isNullOrEmpty() && data.tools.isEmpty()) EmptyState(Icons.Outlined.Hub, "Nothing is connected yet. Connect a chat app to reach your agents from it, an account they may use, or a tool server.")
+        if (data != null && data.all.isNullOrEmpty() && data.tools.isEmpty()) EmptyState(Icons.Outlined.Hub, tr("Nothing is connected yet. Connect a chat app to reach your agents from it, an account they may use, or a tool server."))
         else LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             fun rows(title: String, list: List<Connection>) {
                 if (list.isEmpty()) return
                 item(key = title) { ListHeader(title) }
                 items(list, key = Connection::id) { each ->
                     Item(each.name, if (each in accounts) Icons.Outlined.AccountCircle else Icons.Outlined.Sms, each.detail(kinds.find { it.id == each.kind }, data?.agents.orEmpty()), onClick = { onOpen(Page(Place.CONNECTION, each.id)) }) {
-                        if (each.login in SIGN_IN) http.webPage(WEB)?.let { TextButton(onClick = { open.openUri(it) }) { Text("Sign in") } } else Text(each.state, style = MaterialTheme.typography.labelMedium)
+                        if (each.login in SIGN_IN) http.webPage(WEB)?.let { TextButton(onClick = { open.openUri(it) }) { Text(tr("Sign in")) } } else Text(each.state, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
-            rows("Accounts", accounts)
-            rows("Chat apps", apps)
+            rows(tr("Accounts"), accounts)
+            rows(tr("Chat apps"), apps)
             if (data != null && data.writers > 0) item(key = "writers") {
-                NoticeBanner(if (data.writers == 1) "1 person wrote to a bot and isn't allowed yet." else "${data.writers} people wrote to a bot. They are not allowed yet.", "Review") { onOpen(Page(Place.SENDERS, data.writersOf)) }
+                NoticeBanner(if (data.writers == 1) tr("1 person wrote to a bot and isn't allowed yet.") else tr("{} people wrote to a bot. They are not allowed yet.", data.writers), tr("Review")) { onOpen(Page(Place.SENDERS, data.writersOf)) }
             }
-            if (data?.tools?.isNotEmpty() == true) item(key = "tools") { ListHeader("Tool servers") }
+            if (data?.tools?.isNotEmpty() == true) item(key = "tools") { ListHeader(tr("Tool servers")) }
             items(data?.tools.orEmpty(), key = { "tool " + it.id }) { server ->
                 Item(server.name, if (server.transport == "http") Icons.Outlined.Language else Icons.Outlined.Terminal, server.url.ifBlank { server.command }, onClick = { editing = server }) {
-                    if (server.login in SIGN_IN) http.webPage("/app/mcp-connectors")?.let { TextButton(onClick = { open.openUri(it) }) { Text("Sign in") } }
-                    Switch(server.enabled, onCheckedChange = { on -> remote.act { Connectors.turn(http, server, on) } }, Modifier.semantics { contentDescription = "Use ${server.name}" })
+                    if (server.login in SIGN_IN) http.webPage("/app/mcp-connectors")?.let { TextButton(onClick = { open.openUri(it) }) { Text(tr("Sign in")) } }
+                    Switch(server.enabled, onCheckedChange = { on -> remote.act { Connectors.turn(http, server, on) } }, Modifier.semantics { contentDescription = tr("Use {}", server.name) })
                 }
             }
-            item(key = "how") { Hint("“Sign in” opens LocalAI's web page, which leads to the service and back.") }
+            item(key = "how") { Hint(tr("“Sign in” opens LocalAI's web page, which leads to the service and back.")) }
         }
     }
     if (choosing) NewConnection(data?.kinds?.kinds.orEmpty(), onDismiss = { choosing = false }, onServer = { choosing = false; editing = Connector() }, onKind = { choosing = false; onOpen(Page(Place.CONNECTION, "", it.id)) })
@@ -153,10 +154,10 @@ private val NO_KINDS = ConnectionKinds(emptyList(), emptyList())
 @Composable
 private fun NewConnection(kinds: List<ConnectionKind>, onDismiss: () -> Unit, onServer: () -> Unit, onKind: (ConnectionKind) -> Unit) = ModalBottomSheet(onDismissRequest = onDismiss) {
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text("New connection", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
+        item { Text(tr("New connection"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
         items(kinds, key = ConnectionKind::id) { Item(it.title, if (it.account) Icons.Outlined.AccountCircle else Icons.Outlined.Sms, it.about, onClick = { onKind(it) }) }
-        item { Item("Tool server", Icons.Outlined.Extension, "An MCP server that gives chats and agents more tools.", onClick = onServer) }
-        if (kinds.isEmpty()) item { Hint("Chat apps and accounts appear here once an administrator adds their add-ons.") }
+        item { Item(tr("Tool server"), Icons.Outlined.Extension, tr("An MCP server that gives chats and agents more tools."), onClick = onServer) }
+        if (kinds.isEmpty()) item { Hint(tr("Chat apps and accounts appear here once an administrator adds their add-ons.")) }
     }
 }
 
@@ -189,42 +190,42 @@ fun ConnectionScreen(http: Http, page: Page, onOpen: (Page) -> Unit, onBack: () 
             onBack()
         }
     }
-    Section(connection?.name ?: kind?.title ?: "Connection", onBack, remote, edited = listOf(name, agent, caps, notices).any { it != null } || token.text.isNotEmpty(), actions = {
+    Section(connection?.name ?: kind?.title ?: tr("Connection"), onBack, remote, edited = listOf(name, agent, caps, notices).any { it != null } || token.text.isNotEmpty(), actions = {
         connection?.let { DeleteButton(it.name) { remote.finish { Connections.delete(http, it.id); onBack() } } }
-    }, button = { if (kind != null && (!kind.needsAgent || agentNow.isNotEmpty())) ActionButton("Save", Icons.Outlined.Save) { save() } }) {
+    }, button = { if (kind != null && (!kind.needsAgent || agentNow.isNotEmpty())) ActionButton(tr("Save"), Icons.Outlined.Save) { save() } }) {
         if (data == null) return@Section
         Stack {
             if (connection != null) Tray(kind?.title.orEmpty()) {
-                SwitchRow("On", listOf(connection.state, data.agents[connection.agent]?.let { "answers as $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.PowerSettingsNew, on = connection.on) { on -> remote.act { Connections.turn(http, connection.id, on) } }
+                SwitchRow(tr("On"), listOf(connection.state, data.agents[connection.agent]?.let { tr("answers as {}", it) }.orEmpty()).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.PowerSettingsNew, on = connection.on) { on -> remote.act { Connections.turn(http, connection.id, on) } }
                 Buttons {
-                    SideButton("Test it", Icons.Outlined.NetworkCheck, enabled = !remote.busy) { remote.act { tested = Connections.test(http, connection.id).let { if (it.isEmpty()) "It works." else "It works: the service knows it as $it." } } }
-                    if (connection.login in SIGN_IN) http.webPage(WEB)?.let { SideButton("Sign in", Icons.AutoMirrored.Outlined.OpenInNew) { open.openUri(it) } }
+                    SideButton(tr("Test it"), Icons.Outlined.NetworkCheck, enabled = !remote.busy) { remote.act { tested = Connections.test(http, connection.id).let { if (it.isEmpty()) tr("It works.") else tr("It works: the service knows it as {}.", it) } } }
+                    if (connection.login in SIGN_IN) http.webPage(WEB)?.let { SideButton(tr("Sign in"), Icons.AutoMirrored.Outlined.OpenInNew) { open.openUri(it) } }
                 }
                 if (tested.isNotEmpty() && remote.error == null) Hint(tested)
-            } else if (kind == null) Hint("The server doesn't offer this service (any more).")
-            if (kind != null) Tray("Set up") {
-                if (connection == null && kind.setup.isNotBlank()) Hint("You need: ${kind.setup}")
-                Field(name ?: connection?.name.orEmpty(), { name = it }, "Name", Icons.Outlined.Badge)
-                if (!kind.account) Picker("Who answers", Icons.Outlined.SmartToy, agentNow, data.agents, gone = "Pick an agent") { agent = it }
-                if (!kind.signsIn) SecretField(token, if (connection?.hasToken == true) "Token (saved; type to replace it)" else "Token", Icons.Outlined.Key, singleLine = true)
-                else if (connection == null) Hint("Save it first, then sign in on LocalAI's web page.")
+            } else if (kind == null) Hint(tr("The server doesn't offer this service (any more)."))
+            if (kind != null) Tray(tr("Set up")) {
+                if (connection == null && kind.setup.isNotBlank()) Hint(tr("You need: {}", kind.setup))
+                Field(name ?: connection?.name.orEmpty(), { name = it }, tr("Name"), Icons.Outlined.Badge)
+                if (!kind.account) Picker(tr("Who answers"), Icons.Outlined.SmartToy, agentNow, data.agents, gone = tr("Pick an agent")) { agent = it }
+                if (!kind.signsIn) SecretField(token, if (connection?.hasToken == true) tr("Token (saved; type to replace it)") else tr("Token"), Icons.Outlined.Key, singleLine = true)
+                else if (connection == null) Hint(tr("Save it first, then sign in on LocalAI's web page."))
             }
-            if (connection != null && kind?.account == false) Tray("Rules") {
-                PanelRow("Who may write", who(connection), Icons.Outlined.Group, onClick = { onOpen(Page(Place.SENDERS, connection.id)) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) }
+            if (connection != null && kind?.account == false) Tray(tr("Rules")) {
+                PanelRow(tr("Who may write"), who(connection), Icons.Outlined.Group, onClick = { onOpen(Page(Place.SENDERS, connection.id)) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) }
                 val may = data.kinds.capabilities.filter { it.name in kind.permissions || it.name in connection.caps }
-                if (may.isNotEmpty()) MultiPick("What they may do", Icons.Outlined.Build, may.associate { it.name to it.title }, caps ?: connection.caps) { caps = it }
-                if (may.any { it.sensitive && it.name in (caps ?: connection.caps) }) Hint("Some of these are sensitive: only people you pair with can use them.")
-                data.notices?.takeIf { it.choices.isNotEmpty() }?.let { all -> Picker("Tell me here", Icons.Outlined.Notifications, notices ?: all.now, all.choices.toMap(), gone = "Not set") { notices = it } }
+                if (may.isNotEmpty()) MultiPick(tr("What they may do"), Icons.Outlined.Build, may.associate { it.name to it.title }, caps ?: connection.caps) { caps = it }
+                if (may.any { it.sensitive && it.name in (caps ?: connection.caps) }) Hint(tr("Some of these are sensitive: only people you pair with can use them."))
+                data.notices?.takeIf { it.choices.isNotEmpty() }?.let { all -> Picker(tr("Tell me here"), Icons.Outlined.Notifications, notices ?: all.now, all.choices.toMap(), gone = tr("Not set")) { notices = it } }
             }
         }
     }
 }
 
 private fun who(connection: Connection) = when {
-    connection.anyone -> "Anyone who finds the bot"
-    connection.allow.isEmpty() -> "Nobody yet"
-    connection.allow.size == 1 -> "1 person or group"
-    else -> "${connection.allow.size} people or groups"
+    connection.anyone -> tr("Anyone who finds the bot")
+    connection.allow.isEmpty() -> tr("Nobody yet")
+    connection.allow.size == 1 -> tr("1 person or group")
+    else -> tr("{} people or groups", connection.allow.size)
 }
 
 /** Who may write to one bot, how to pair someone, and who tried lately. */
@@ -240,46 +241,46 @@ fun SendersScreen(http: Http, id: String, onBack: () -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val copy = rememberCopy()
     val data = remote.data
-    Section("Who may write", onBack, remote) {
+    Section(tr("Who may write"), onBack, remote) {
         if (data == null) return@Section
         val connection = data.connection
         val names = data.writers.associate { it.id to it.name }
         Stack {
-            if (connection.anyone) NoticeBanner("Anyone who can message this bot may use its agent.", "Stop that") { remote.act { Connections.save(http, connection, mapOf("accept_any" to false)) } }
-            Tray("Allowed") {
+            if (connection.anyone) NoticeBanner(tr("Anyone who can message this bot may use its agent."), tr("Stop that")) { remote.act { Connections.save(http, connection, mapOf("accept_any" to false)) } }
+            Tray(tr("Allowed")) {
                 connection.paired.forEach { person ->
-                    PanelRow(names[person.id] ?: person.id, listOf(if (person.me) "Paired · that is you" else "Paired", ago(person.until).let { if (it.isEmpty()) "" else "ends $it" }).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.VerifiedUser) {
-                        TextButton(onClick = { remote.act { Connections.setMe(http, id, person.id, !person.me) } }) { Text(if (person.me) "Not me" else "That's me") }
-                        DeleteButton("the pairing of ${names[person.id] ?: person.id}") { remote.act { Connections.unpair(http, id, person.id) } }
+                    PanelRow(names[person.id] ?: person.id, listOf(if (person.me) tr("Paired · that is you") else tr("Paired"), ago(person.until).let { if (it.isEmpty()) "" else tr("ends {}", it) }).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.VerifiedUser) {
+                        TextButton(onClick = { remote.act { Connections.setMe(http, id, person.id, !person.me) } }) { Text(if (person.me) tr("Not me") else tr("That's me")) }
+                        DeleteButton(tr("the pairing of {}", names[person.id] ?: person.id)) { remote.act { Connections.unpair(http, id, person.id) } }
                     }
                 }
                 connection.allow.filter { who -> connection.paired.none { it.id == who } }.forEach { who ->
-                    PanelRow(names[who] ?: who, if (connection.trust.text(who) == "act") "Everyone in it may act" else if (who in names) "May write, no sensitive actions" else "It answers there", Icons.Outlined.Person) {
+                    PanelRow(names[who] ?: who, if (connection.trust.text(who) == "act") tr("Everyone in it may act") else if (who in names) tr("May write, no sensitive actions") else tr("It answers there"), Icons.Outlined.Person) {
                         DeleteButton(names[who] ?: who) { remote.act { Connections.save(http, connection, mapOf("allow" to JSONArray(connection.allow - who), "allow_trust" to JSONObject(connection.trust.toString()).apply { remove(who) })) } }
                     }
                 }
-                if (connection.allow.isEmpty() && connection.paired.isEmpty()) Hint("Nobody yet. The bot ignores everyone who isn't allowed.")
-                TextButton(onClick = { adding = true }) { Text("Allow by name or number") }
+                if (connection.allow.isEmpty() && connection.paired.isEmpty()) Hint(tr("Nobody yet. The bot ignores everyone who isn't allowed."))
+                TextButton(onClick = { adding = true }) { Text(tr("Allow by name or number")) }
             }
-            Tray("Pair a person") {
+            Tray(tr("Pair a person")) {
                 if (code.isNotEmpty()) Text(code, style = MaterialTheme.typography.headlineMedium)
-                Hint(if (code.isEmpty()) "Pairing proves that an account is really theirs, which sensitive actions need." else "Ask the person to send this code to the bot. It works once, for ten minutes.")
+                Hint(if (code.isEmpty()) tr("Pairing proves that an account is really theirs, which sensitive actions need.") else tr("Ask the person to send this code to the bot. It works once, for ten minutes."))
                 Buttons {
-                    if (code.isNotEmpty()) SideButton("Copy", Icons.Outlined.ContentCopy) { copy(code) }
-                    SideButton(if (code.isEmpty()) "Make a code" else "New code", Icons.Outlined.Pin, enabled = !remote.busy) { remote.act { code = Connections.pair(http, id) } }
+                    if (code.isNotEmpty()) SideButton(tr("Copy"), Icons.Outlined.ContentCopy) { copy(code) }
+                    SideButton(if (code.isEmpty()) tr("Make a code") else tr("New code"), Icons.Outlined.Pin, enabled = !remote.busy) { remote.act { code = Connections.pair(http, id) } }
                 }
             }
             val waiting = data.writers.filterNot(Writer::allowed)
-            if (waiting.isNotEmpty() || data.attempts.isNotEmpty()) Tray("Lately") {
+            if (waiting.isNotEmpty() || data.attempts.isNotEmpty()) Tray(tr("Lately")) {
                 waiting.forEach { writer ->
-                    PanelRow("${writer.name} wrote to it", listOf("Not allowed yet", writer.chat, ago(writer.last)).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.PersonOff) {
-                        TextButton(onClick = { remote.act { Connections.allow(http, id, writer.id) } }) { Text("Allow") }
+                    PanelRow(tr("{} wrote to it", writer.name), listOf(tr("Not allowed yet"), writer.chat, ago(writer.last)).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.PersonOff) {
+                        TextButton(onClick = { remote.act { Connections.allow(http, id, writer.id) } }) { Text(tr("Allow")) }
                     }
                 }
                 data.attempts.take(MOST).forEach { PanelRow(it.who, listOf(it.what, ago(it.at)).filter(String::isNotBlank).joinToString(" · "), Icons.Outlined.History) }
             }
         }
-        if (adding) AskText("Allow someone", data.kind?.senderHint?.ifBlank { null } ?: "Name or number on the service", Icons.Outlined.PersonAdd, action = "Allow", onDismiss = { adding = false }, onDone = { who ->
+        if (adding) AskText(tr("Allow someone"), data.kind?.senderHint?.ifBlank { null } ?: tr("Name or number on the service"), Icons.Outlined.PersonAdd, action = tr("Allow"), onDismiss = { adding = false }, onDone = { who ->
             adding = false
             remote.act { Connections.save(http, connection, mapOf("allow" to JSONArray((connection.allow + who).distinct()))) }
         })

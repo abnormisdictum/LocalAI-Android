@@ -74,6 +74,7 @@ import app.localchat.core.Place
 import app.localchat.core.branding
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.Takeout
 import app.localchat.files.TakeoutStatus
 import app.localchat.files.rememberTakeout
@@ -122,13 +123,13 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose
         SearchField(search)
         TakeoutStatus(takeout)
         if (chats.any { it.agentId.isNotEmpty() || it.automated }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = shown.isEmpty(), onClick = { filter = "" }, label = { Text("All") })
-            if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { filter = AGENTS }, label = { Text("Agents") })
-            if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { filter = AUTOMATED }, label = { Text("Automated") })
+            FilterChip(selected = shown.isEmpty(), onClick = { filter = "" }, label = { Text(tr("All")) })
+            if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { filter = AGENTS }, label = { Text(tr("Agents")) })
+            if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { filter = AUTOMATED }, label = { Text(tr("Automated")) })
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             if (search.text.isNotBlank()) item(key = "search") {
-                Item("Search inside every chat", Icons.Outlined.Search, "Find messages with “${search.text}”", onClick = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() })
+                Item(tr("Search inside every chat"), Icons.Outlined.Search, tr("Find messages with “{}”", search.text), onClick = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() })
             }
             if (search.text.isEmpty() && !vm.projects.off) item(key = "projects") {
                 ProjectsRow(vm.projects.shown.size) { onGo(Page(Place.PROJECTS)); onClose() }
@@ -168,9 +169,9 @@ private fun DrawerHeader(branding: Branding, onSearch: () -> Unit, onNew: () -> 
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     BrandLogo(branding, 28.dp)
-    Text("Chats", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-    IconButton(onClick = onSearch) { Icon(Icons.AutoMirrored.Outlined.ManageSearch, "Search inside every chat") }
-    FilledTonalIconButton(onClick = onNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Add, "New chat") }
+    Text(tr("Chats"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    IconButton(onClick = onSearch) { Icon(Icons.AutoMirrored.Outlined.ManageSearch, tr("Search inside every chat")) }
+    FilledTonalIconButton(onClick = onNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Add, tr("New chat")) }
 }
 
 /** A quiet, filled search box. */
@@ -180,7 +181,7 @@ private fun SearchField(state: TextFieldState) = BasicTextField(
     lineLimits = TextFieldLineLimits.SingleLine,
     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(44.dp).semantics { contentDescription = "Search chats" },
+    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(44.dp).semantics { contentDescription = tr("Search chats") },
     decorator = { field -> SearchDecoration(state, field) },
 )
 
@@ -194,10 +195,10 @@ private fun SearchDecoration(state: TextFieldState, field: @Composable () -> Uni
     ) {
         Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f)) {
-            if (state.text.isEmpty()) Text("Search chats", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.text.isEmpty()) Text(tr("Search chats"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             field()
         }
-        if (state.text.isNotEmpty()) Icon(Icons.Outlined.Close, "Clear search", Modifier.size(18.dp).clickable { state.clearText() }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.text.isNotEmpty()) Icon(Icons.Outlined.Close, tr("Clear search"), Modifier.size(18.dp).clickable { state.clearText() }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
 /** A small heading over a group of chats. */
@@ -217,33 +218,33 @@ private fun GroupHeader(title: String) = Text(
 private fun ChatRow(chat: Chat, vm: AppViewModel, takeout: Takeout, project: String, selected: Boolean, browsing: Boolean, working: Boolean, unread: Boolean, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
-    val title = chat.title.ifBlank { "New chat" }
+    val title = chat.title.ifBlank { tr("New chat") }
     Box {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Chat options")
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = tr("Chat options"))
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (chat.agentId.isNotEmpty()) Icon(Icons.Outlined.SmartToy, "Agent chat", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-            if (browsing) Icon(Icons.Outlined.Language, "Browser open", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+            if (chat.agentId.isNotEmpty()) Icon(Icons.Outlined.SmartToy, tr("Agent chat"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            if (browsing) Icon(Icons.Outlined.Language, tr("Browser open"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
             Column(Modifier.weight(1f)) {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 if (project.isNotEmpty()) ProjectLabel(project)
             }
             when {
-                working -> Dot(MaterialTheme.colorScheme.onSurfaceVariant, pulsing = true, label = "Working")
-                unread -> Dot(NEW_REPLY, pulsing = false, label = "New reply")
+                working -> Dot(MaterialTheme.colorScheme.onSurfaceVariant, pulsing = true, label = tr("Working"))
+                unread -> Dot(NEW_REPLY, pulsing = false, label = tr("New reply"))
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
-            DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; dialog = "rename" })
-            DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; vm.duplicate(chat) })
-            DropdownMenuItem(text = { Text("Save to this phone") }, leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) }, onClick = { menu = false; takeout.save(Chats.parcel(chat)) })
+            DropdownMenuItem(text = { Text(tr("Rename")) }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; dialog = "rename" })
+            DropdownMenuItem(text = { Text(tr("Duplicate")) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; vm.duplicate(chat) })
+            DropdownMenuItem(text = { Text(tr("Save to this phone")) }, leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) }, onClick = { menu = false; takeout.save(Chats.parcel(chat)) })
             DropdownMenuItem(
-                text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                text = { Text(tr("Delete"), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                 onClick = { menu = false; dialog = "delete" },
             )
@@ -251,8 +252,8 @@ private fun ChatRow(chat: Chat, vm: AppViewModel, takeout: Takeout, project: Str
     }
     val close = { dialog = "" }
     when (dialog) {
-        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
-        "delete" -> Confirm("Delete \"$title\"?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
+        "rename" -> AskText(tr("Rename chat"), tr("Name"), Icons.Outlined.DriveFileRenameOutline, initial = title, action = tr("Rename"), onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
+        "delete" -> Confirm(tr("Delete \"{}\"?", title), tr("This removes the conversation from the server."), tr("Delete"), onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
 }
 
@@ -264,7 +265,7 @@ private fun ProjectsRow(count: Int, onOpen: () -> Unit) = Row(
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     Icon(Icons.Outlined.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-    Text("Projects", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    Text(tr("Projects"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
     if (count > 0) Text("$count", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -282,5 +283,5 @@ private val NEW_REPLY = Color(0xFF34A853)
 @Composable
 private fun EmptyChats() = Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Icon(Icons.Outlined.Forum, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text("Your conversations will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    Text(tr("Your conversations will appear here."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }

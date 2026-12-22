@@ -62,6 +62,7 @@ import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.Upload
 import app.localchat.core.start
+import app.localchat.core.tr
 import app.localchat.files.Copied
 import app.localchat.files.Files
 import app.localchat.files.Film
@@ -106,11 +107,11 @@ fun MadeScreen(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () -> U
     val takeout = rememberTakeout(http)
     val look = Files.look(path)
     val title = when {
-        look == Look.IMAGE -> "Picture"
-        look == Look.VIDEO -> "Video"
+        look == Look.IMAGE -> tr("Picture")
+        look == Look.VIDEO -> tr("Video")
         else -> order?.title() ?: Files.name(path).substringBeforeLast('.')
     }
-    Section(title, onBack, actions = { IconButton(onClick = { takeout.share(Files.parcel(path)) }) { Icon(Icons.Outlined.Share, "Share") } }) {
+    Section(title, onBack, actions = { IconButton(onClick = { takeout.share(Files.parcel(path)) }) { Icon(Icons.Outlined.Share, tr("Share")) } }) {
         TakeoutStatus(takeout)
         Stack {
             if (path.endsWith(".srt")) {
@@ -119,36 +120,36 @@ fun MadeScreen(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () -> U
                 key(path) { Creation(http, path, onOpen = { go(Page(Place.FILE, path)) }) }
                 if (page.names.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { page.names.sorted().forEach { each -> FileThumb(http, each, 72.dp) { path = each } } }
                 Buttons {
-                    MainButton(if (look == Look.OBJECT) "Save (GLB)" else "Save", Icons.Outlined.SaveAlt) { takeout.save(Files.parcel(path)) }
-                    SideButton("Share", Icons.Outlined.Share) { takeout.share(Files.parcel(path)) }
-                    if (look != Look.OBJECT) SideButton("Use in chat", Icons.AutoMirrored.Outlined.Chat) { vm.bring(path) }
-                    if (look == Look.OBJECT) order?.files?.get(Role.PICTURE)?.let { picture -> SideButton("Make it move", Icons.Outlined.Videocam) { go(making(Order(Craft.VIDEO, files = mapOf(Role.START to picture)))) } }
-                    if (look == Look.OBJECT) SideButton("Fewer corners", Icons.Outlined.ViewInAr) { go(making(Order(Craft.SIMPLIFY, files = mapOf(Role.MESH to path)))) }
-                    if (look == Look.SOUND) SideButton("Write it down", Icons.Outlined.GraphicEq) { go(making(Order(Craft.WRITE, files = mapOf(Role.SOUND to path)))) }
+                    MainButton(if (look == Look.OBJECT) tr("Save (GLB)") else tr("Save"), Icons.Outlined.SaveAlt) { takeout.save(Files.parcel(path)) }
+                    SideButton(tr("Share"), Icons.Outlined.Share) { takeout.share(Files.parcel(path)) }
+                    if (look != Look.OBJECT) SideButton(tr("Use in chat"), Icons.AutoMirrored.Outlined.Chat) { vm.bring(path) }
+                    if (look == Look.OBJECT) order?.files?.get(Role.PICTURE)?.let { picture -> SideButton(tr("Make it move"), Icons.Outlined.Videocam) { go(making(Order(Craft.VIDEO, files = mapOf(Role.START to picture)))) } }
+                    if (look == Look.OBJECT) SideButton(tr("Fewer corners"), Icons.Outlined.ViewInAr) { go(making(Order(Craft.SIMPLIFY, files = mapOf(Role.MESH to path)))) }
+                    if (look == Look.SOUND) SideButton(tr("Write it down"), Icons.Outlined.GraphicEq) { go(making(Order(Craft.WRITE, files = mapOf(Role.SOUND to path)))) }
                 }
-                if (look == Look.IMAGE) Tray("Do more with it") {
+                if (look == Look.IMAGE) Tray(tr("Do more with it")) {
                     val access = LocalAccess.current
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            "Edit with words" to Order(Craft.EDIT, files = mapOf(Role.PICTURE to path)),
-                            "Paint an area" to Order(Craft.PAINT, files = mapOf(Role.PICTURE to path)),
-                            "Enlarge" to Order(Craft.ENLARGE, files = mapOf(Role.PICTURE to path)),
-                            "Animate" to Order(Craft.VIDEO, files = mapOf(Role.START to path)),
-                            "Make 3D" to Order(Craft.OBJECT, files = mapOf(Role.PICTURE to path)),
+                            tr("Edit with words") to Order(Craft.EDIT, files = mapOf(Role.PICTURE to path)),
+                            tr("Paint an area") to Order(Craft.PAINT, files = mapOf(Role.PICTURE to path)),
+                            tr("Enlarge") to Order(Craft.ENLARGE, files = mapOf(Role.PICTURE to path)),
+                            tr("Animate") to Order(Craft.VIDEO, files = mapOf(Role.START to path)),
+                            tr("Make 3D") to Order(Craft.OBJECT, files = mapOf(Role.PICTURE to path)),
                         ).filter { (_, next) -> access.can(next.craft.feature) }.forEach { (label, next) -> AssistChip(onClick = { go(making(next)) }, label = { Text(label) }) }
-                        AssistChip(onClick = { vm.bring(path, "Describe this picture.") }, label = { Text("Describe") })
-                        if (access.can("detection")) AssistChip(onClick = { go(Page(Place.FIND, path)) }, label = { Text("Find things") })
+                        AssistChip(onClick = { vm.bring(path, tr("Describe this picture.")) }, label = { Text(tr("Describe")) })
+                        if (access.can("detection")) AssistChip(onClick = { go(Page(Place.FIND, path)) }, label = { Text(tr("Find things")) })
                     }
                 }
             }
-            if (order?.craft == Craft.CLEAN) order.files[Role.SOUND]?.let { before -> Tray("Before") { Heard(http, before) } }
+            if (order?.craft == Craft.CLEAN) order.files[Role.SOUND]?.let { before -> Tray(tr("Before")) { Heard(http, before) } }
             Status(recipe)
             order?.let { made ->
                 Tray {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("How it was made", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(tr("How it was made"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         // A painted area can't be shown again as strokes, so it is painted anew.
-                        SideButton("Change and run", Icons.Outlined.Refresh) { go(making(made.with(Role.MASK, null))) }
+                        SideButton(tr("Change and run"), Icons.Outlined.Refresh) { go(making(made.with(Role.MASK, null))) }
                     }
                     if (made.words.isNotEmpty()) Text(made.words)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,8 +165,8 @@ fun MadeScreen(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () -> U
 /** The choices of [order] in the words they were offered in. */
 fun facts(order: Order): List<String> = order.choices.map { (name, value) ->
     val (_, title, options) = CHOICES[order.craft].orEmpty().find { it.first == name } ?: Triple(name, "", emptyList())
-    options.find { it.first == value }?.second?.let { if (name == "n") "$it pictures" else it }
-        ?: when (name) { "seed" -> "Seed $value"; "speed" -> "Speed $value×"; "without" -> "Without: $value"; "lyrics" -> ""; else -> if (title.isEmpty()) value.substringAfterLast('/') else "$title: $value" }
+    options.find { it.first == value }?.second?.let { if (name == "n") tr("{} pictures", it) else it }
+        ?: when (name) { "seed" -> tr("Seed {}", value); "speed" -> tr("Speed {}×", value); "without" -> tr("Without: {}", value); "lyrics" -> ""; else -> if (title.isEmpty()) value.substringAfterLast('/') else "$title: $value" }
 }
 
 /** What is at [path], to look at or listen to. */
@@ -175,7 +176,7 @@ private fun Creation(http: Http, path: String, onOpen: () -> Unit) = when (Files
         val picture = rememberPicture(http, path)
         Status(picture)
         picture.data?.let { image ->
-            Image(image.asImageBitmap(), "Picture", Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(MaterialTheme.shapes.extraLarge).clickable(onClickLabel = "Look closer", onClick = onOpen))
+            Image(image.asImageBitmap(), tr("Picture"), Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(MaterialTheme.shapes.extraLarge).clickable(onClickLabel = tr("Look closer"), onClick = onOpen))
         }
     }
     Look.VIDEO, Look.SOUND -> Tray { Heard(http, path) }
@@ -187,7 +188,7 @@ private fun Creation(http: Http, path: String, onOpen: () -> Unit) = when (Files
 @Composable
 fun Heard(http: Http, path: String) = Copied(http, path) { file ->
     val player = rememberPlayer(file)
-    if (player.failed) Hint("This phone can't play this file. Save it, or share it to an app that plays it.") else {
+    if (player.failed) Hint(tr("This phone can't play this file. Save it, or share it to an app that plays it.")) else {
         if (player.shape > 0) Film(player, Modifier.fillMaxWidth())
         PlayBar(player)
     }
@@ -199,8 +200,8 @@ private fun Solid(file: File) {
     val read by produceState<Result<Glb>?>(null, file) { value = withContext(Dispatchers.Default) { runCatching { Glb.read(file.readBytes()) } } }
     read?.onSuccess { glb ->
         ModelView(glb, Modifier.fillMaxWidth().aspectRatio(1f))
-        Hint("Drag to turn it, pinch to come closer. ${"%,d".format(glb.sides)} sides.")
-    }?.onFailure { ErrorBanner(it.message ?: "This 3D object can't be shown.") }
+        Hint(tr("Drag to turn it, pinch to come closer. {} sides.", "%,d".format(glb.sides)))
+    }?.onFailure { ErrorBanner(it.message ?: tr("This 3D object can't be shown.")) }
 }
 
 /** Speech that was written down: who spoke when, the words, and what to do with them. */
@@ -217,7 +218,7 @@ private fun ColumnScope.Written(vm: AppViewModel, path: String, order: Order?, t
     val colour = { speaker: String -> colours[transcript.speakers.indexOf(speaker).coerceAtLeast(0) % colours.size] }
     Tray {
         transcript.speakers.forEach { speaker ->
-            Row(Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Rename $speaker") { naming = speaker }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = tr("Rename {}", speaker)) { naming = speaker }, verticalAlignment = Alignment.CenterVertically) {
                 Text(speaker, Modifier.width(96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 val rest = MaterialTheme.colorScheme.surfaceContainerHighest
                 val own = colour(speaker)
@@ -230,18 +231,18 @@ private fun ColumnScope.Written(vm: AppViewModel, path: String, order: Order?, t
                 }
             }
         }
-        if (transcript.speakers.isNotEmpty()) Hint("Tap a speaker to give them a name.")
+        if (transcript.speakers.isNotEmpty()) Hint(tr("Tap a speaker to give them a name."))
         order?.files?.get(Role.SOUND)?.let { Heard(http, it) }
-        Hint(duration(transcript.seconds.toInt()) + when (transcript.speakers.size) { 0 -> ""; 1 -> " · 1 speaker"; else -> " · ${transcript.speakers.size} speakers" })
+        Hint(duration(transcript.seconds.toInt()) + when (transcript.speakers.size) { 0 -> ""; 1 -> " · " + tr("1 speaker"); else -> " · " + tr("{} speakers", transcript.speakers.size) })
     }
     Buttons {
-        MainButton("Summarise in a chat", Icons.AutoMirrored.Outlined.Chat) { vm.bring(path, "Summarise this transcript: what was decided, and what is left to do.") }
-        SideButton("Subtitles (SRT)", Icons.Outlined.Subtitles) { takeout.save(Files.parcel(path)) }
-        SideButton("Text", Icons.Outlined.Description) { share(transcript.text()) }
-        if (LocalAccess.current.can("collections")) SideButton("Add to Knowledge", Icons.AutoMirrored.Outlined.MenuBook) { adding = true }
+        MainButton(tr("Summarise in a chat"), Icons.AutoMirrored.Outlined.Chat) { vm.bring(path, tr("Summarise this transcript: what was decided, and what is left to do.")) }
+        SideButton(tr("Subtitles (SRT)"), Icons.Outlined.Subtitles) { takeout.save(Files.parcel(path)) }
+        SideButton(tr("Text"), Icons.Outlined.Description) { share(transcript.text()) }
+        if (LocalAccess.current.can("collections")) SideButton(tr("Add to Knowledge"), Icons.AutoMirrored.Outlined.MenuBook) { adding = true }
     }
-    Tray("Transcript") {
-        if (transcript.parts.isEmpty()) Hint("No words were heard in this recording.")
+    Tray(tr("Transcript")) {
+        if (transcript.parts.isEmpty()) Hint(tr("No words were heard in this recording."))
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 transcript.turns().forEach { said ->
@@ -254,14 +255,14 @@ private fun ColumnScope.Written(vm: AppViewModel, path: String, order: Order?, t
         }
     }
     naming?.let { speaker ->
-        AskText("Who is this?", "Name", Icons.Outlined.Person, onDone = { name -> naming = null; remote.act { Studio.rewrite(http, path, transcript.named(speaker, name)) } }, onDismiss = { naming = null }, initial = speaker, action = "Save")
+        AskText(tr("Who is this?"), tr("Name"), Icons.Outlined.Person, onDone = { name -> naming = null; remote.act { Studio.rewrite(http, path, transcript.named(speaker, name)) } }, onDismiss = { naming = null }, initial = speaker, action = tr("Save"))
     }
     if (adding) PickCollection(http, onDismiss = { adding = false }) { collection ->
         adding = false
         remote.act {
             val text = transcript.text().toByteArray()
             Knowledge.upload(http, collection, Upload(Files.name(path).substringBeforeLast('.') + ".md", "text/markdown", text.size.toLong()) { text.inputStream() })
-            vm.feedback.notice = "Added to $collection."
+            vm.feedback.notice = tr("Added to {}.", collection)
         }
     }
 }
@@ -272,15 +273,15 @@ fun PickCollection(http: Http, onDismiss: () -> Unit, onPick: (String) -> Unit) 
     val collections = rememberRemote { Knowledge.collections(http) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add to Knowledge") },
+        title = { Text(tr("Add to Knowledge")) },
         text = {
             Column {
                 Status(collections)
-                if (collections.data?.isEmpty() == true) Hint("There is no collection yet. Make one in Library, Knowledge.")
+                if (collections.data?.isEmpty() == true) Hint(tr("There is no collection yet. Make one in Library, Knowledge."))
                 LazyColumn(Modifier.heightIn(max = 360.dp)) { items(collections.data.orEmpty()) { name -> Item(name, Icons.AutoMirrored.Outlined.MenuBook, onClick = { onPick(name) }) } }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }

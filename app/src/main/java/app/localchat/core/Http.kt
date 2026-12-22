@@ -103,8 +103,8 @@ data class Http(val config: ServerConfig) {
     fun url(path: String): URL = url(Route.now(config), path)
 
     private fun url(base: String, path: String) = URL(base + path).also {
-        require(it.protocol == "http" || it.protocol == "https") { "Server address must start with http:// or https://" }
-        require(it.authority == URL(base).authority) { "Only addresses on your server can be used" }
+        require(it.protocol == "http" || it.protocol == "https") { tr("Server address must start with http:// or https://") }
+        require(it.authority == URL(base).authority) { tr("Only addresses on your server can be used") }
     }
 
     /** Runs [work] and closes [connection] after it, or the moment it is cancelled: a blocked read or write notices nothing else. */

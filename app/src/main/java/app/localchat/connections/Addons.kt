@@ -6,6 +6,7 @@ import app.localchat.core.Http
 import app.localchat.core.all
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -34,8 +35,8 @@ class Addon(json: JSONObject) {
     val doing = json.optJSONObject("operation")?.text("kind").orEmpty()
 
     val shown get() = when {
-        doing.isNotEmpty() -> mapOf("install" to "Installing", "upgrade" to "Updating", "enable" to "Starting", "disable" to "Stopping", "uninstall" to "Removing")[doing] ?: doing
-        else -> mapOf("running" to "Running", "starting" to "Starting", "failed" to "Failed", "stopped" to "Off")[state] ?: state
+        doing.isNotEmpty() -> mapOf("install" to tr("Installing"), "upgrade" to tr("Updating"), "enable" to tr("Starting"), "disable" to tr("Stopping"), "uninstall" to tr("Removing"))[doing] ?: doing
+        else -> mapOf("running" to tr("Running"), "starting" to tr("Starting"), "failed" to tr("Failed"), "stopped" to tr("Off"))[state] ?: state
     }
 }
 
@@ -100,12 +101,12 @@ object Addons {
     suspend fun reminders(http: Http, id: String): String {
         val resource = http.get(Http.query("$BASE/resources", "addonId" to id)).objects("resources").firstOrNull()?.text("id") ?: return ""
         val set = http.get(Http.path(BASE, id, "reminders", resource))
-        val at = listOfNotNull("At the time".takeIf { set.optBoolean("atTime") }, set.optInt("leadMinutes").takeIf { it > 0 }?.let { lead(it) }, set.text("summaryAt").takeIf { set.optBoolean("summary") }?.let { "a summary at $it" })
-        val to = listOfNotNull("this app's inbox".takeIf { set.optBoolean("inbox") }) + set.objects("connections").map { it.text("name") }
-        return listOf(at.joinToString(", ").ifEmpty { "Off" }, if (at.isEmpty()) "" else to.joinToString(" and ")).filter(String::isNotBlank).joinToString(" · ")
+        val at = listOfNotNull(tr("At the time").takeIf { set.optBoolean("atTime") }, set.optInt("leadMinutes").takeIf { it > 0 }?.let { lead(it) }, set.text("summaryAt").takeIf { set.optBoolean("summary") }?.let { tr("a summary at {}", it) })
+        val to = listOfNotNull(tr("this app's inbox").takeIf { set.optBoolean("inbox") }) + set.objects("connections").map { it.text("name") }
+        return listOf(at.joinToString(", ").ifEmpty { tr("Off") }, if (at.isEmpty()) "" else to.joinToString(" ${tr("and")} ")).filter(String::isNotBlank).joinToString(" · ")
     }
 
-    private fun lead(minutes: Int) = if (minutes % 60 == 0) (minutes / 60).let { if (it == 1) "1 hour before" else "$it hours before" } else "$minutes minutes before"
+    private fun lead(minutes: Int) = if (minutes % 60 == 0) (minutes / 60).let { if (it == 1) tr("1 hour before") else tr("{} hours before", it) } else tr("{} minutes before", minutes)
 
     /** A key such as "week-start" as words. */
     private fun words(key: String) = key.replace('-', ' ').replaceFirstChar(Char::uppercase)

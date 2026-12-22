@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.ext.gfm.tables.TableBlock
@@ -143,7 +144,7 @@ private fun CodeBlock(code: String, language: String) = Surface(
                 Text(language.trim(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = { copy(code.trimEnd()) }) {
                     Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
-                    Text("Copy", Modifier.padding(start = 6.dp))
+                    Text(tr("Copy"), Modifier.padding(start = 6.dp))
                 }
             }
         }

@@ -18,6 +18,7 @@ import app.localchat.core.Http
 import app.localchat.core.Upload
 import app.localchat.core.models
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.inbox.Ask
 import app.localchat.inbox.answer
 import app.localchat.inbox.asks
@@ -42,7 +43,7 @@ import kotlinx.coroutines.withContext
 const val WAIT_MS = 8_000L
 
 /** Said instead of what waits for an answer while the phone is locked: only its owner may give one. */
-private const val UNLOCK = "Something waits for your answer. Unlock the phone to see it."
+private val UNLOCK get() = tr("Something waits for your answer. Unlock the phone to see it.")
 
 /** How long after one soft tick the next comes, while a reply is waited for. */
 private const val TICK_MS = 3_000L
@@ -179,7 +180,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     private suspend fun run() = Mic.use {
         try {
-            check(connection.config.baseUrl.isNotBlank()) { "Set up Talk's server first, in Settings › Talk assistant." }
+            check(connection.config.baseUrl.isNotBlank()) { tr("Set up Talk's server first, in Settings › Talk assistant.") }
             overOtherSound(context) {
                 opened()
                 converse()
@@ -281,7 +282,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
                     if (settles == null) follow(Reply.to(connection, chat.id, text, pictures.also { pictures = emptyList() }), speaker)
                     else {
                         settles()
-                        follow(Reply.after(connection, chat.id), speaker, said = "Okay.")
+                        follow(Reply.after(connection, chat.id), speaker, said = tr("Okay."))
                     }
                     waiting(chat, speaker)
                     stopped.complete(if (Spoken.ends(reply)) Ending.GOODBYE else Ending.FULL)
@@ -292,7 +293,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
             stopped.await().also { jobs.forEach(Job::cancel) }
         }
         if (ending != Ending.FULL) runCatching { Chats.stop(connection, chat.id) }
-        if (ending == Ending.VOICE) note = "Stopped: it heard you talk."
+        if (ending == Ending.VOICE) note = tr("Stopped: it heard you talk.")
         // Closing by itself suits a goodbye that was heard; one only shown (or not read) stays to be read.
         if (ending == Ending.GOODBYE) saidGoodbye = speaker != null && problem == null
         if (live == null) threads.remember(target, chat)
@@ -376,7 +377,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         try {
             asks = connection.asks(chat.id, Chats.lines(connection, chat.id), Standing.look(connection, chat.id)).filter(Ask::open)
         } catch (failure: IOException) {
-            problem = "What waits for your answer couldn't be read: " + Errors.describe(failure, settings.advanced)
+            problem = tr("What waits for your answer couldn't be read: {}", Errors.describe(failure, settings.advanced))
         }
         if (asks.isNotEmpty() && isLocked(context)) {
             asks = emptyList()
@@ -400,7 +401,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            problem = "The reply couldn't be read aloud: " + Errors.describe(failure, settings.advanced)
+            problem = tr("The reply couldn't be read aloud: {}", Errors.describe(failure, settings.advanced))
         } finally {
             this.voice = null
         }
@@ -420,7 +421,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: Exception) {
-        problem = "Replies can't be read aloud: " + Errors.describe(failure, settings.advanced)
+        problem = tr("Replies can't be read aloud: {}", Errors.describe(failure, settings.advanced))
         null
     }
 
@@ -431,7 +432,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
      */
     private suspend fun threadFor(target: Target): Pair<Chat, Boolean> {
         val known = talked[key(target)] ?: threads.recent(target).takeUnless { isLocked(context) }
-        val model = target.model.ifBlank { known?.model?.ifBlank { null } ?: connection.models().firstOrNull() ?: error("Talk's server has no models yet") }
+        val model = target.model.ifBlank { known?.model?.ifBlank { null } ?: connection.models().firstOrNull() ?: error(tr("Talk's server has no models yet")) }
         val current = known ?: threads.create(target, model)
         val switched = if (!target.isAgent && current.model != model) {
             Chats.switchModel(connection, current.id, model)

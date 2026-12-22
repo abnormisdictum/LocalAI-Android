@@ -50,6 +50,7 @@ import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.knowledge.Knowledge
 import app.localchat.projects.chats
@@ -75,8 +76,10 @@ import kotlinx.coroutines.flow.map
 private const val REST_MS = 300L
 
 /** Where to look: in chats of one origin, or in [FILES] or [KNOWLEDGE]. */
-private enum class Scope(val label: String, val origin: String = "") {
-    ALL("All chats"), MINE("My chats", ChatSearch.MINE), AUTOMATED("Automated", ChatSearch.AUTOMATED), FILES("Files"), KNOWLEDGE("Knowledge")
+private enum class Scope(private val words: String, val origin: String = "") {
+    ALL("All chats"), MINE("My chats", ChatSearch.MINE), AUTOMATED("Automated", ChatSearch.AUTOMATED), FILES("Files"), KNOWLEDGE("Knowledge");
+
+    val label get() = tr(words)
 }
 
 /** What a search found, and what to know about it. Only one of the lists has anything in it. */
@@ -89,14 +92,14 @@ private suspend fun find(http: Http, words: String, scope: Scope): Finds = when 
     Scope.FILES -> Files.search(http, words, Files.HOME).let { found ->
         Finds(
             others = found.hits.map { Other(Files.name(it.path), if (it.folder) Icons.Outlined.Folder else fileIcon(Files.mime(it.path)), it.snippet.ifEmpty { Files.name(Files.parent(it.path)) }, if (it.folder) Page(Place.FILES, it.path, Files.name(it.path)) else Page(Place.FILE, it.path)) },
-            note = if (found.reading > 0) "The server is still reading ${found.reading} documents, so some may be missing." else "",
+            note = if (found.reading > 0) tr("The server is still reading {} documents, so some may be missing.", found.reading) else "",
         )
     }
     Scope.KNOWLEDGE -> coroutineScope {
         val passages = Knowledge.collections(http).map { name -> async { Knowledge.search(http, name, words).map { name to it } } }.awaitAll().flatten()
         Finds(others = passages.sortedByDescending { (_, it) -> it.score ?: 0.0 }.map { (name, it) -> Other(it.source.ifBlank { name }, Icons.AutoMirrored.Outlined.MenuBook, it.text.trim(), Page(Place.COLLECTION, name)) })
     }
-    else -> ChatSearch.find(http, words, scope.origin).let { Finds(it.hits, note = if (it.incomplete) "The server is still reading older chats, so some may be missing." else "") }
+    else -> ChatSearch.find(http, words, scope.origin).let { Finds(it.hits, note = if (it.incomplete) tr("The server is still reading older chats, so some may be missing.") else "") }
 }
 
 /** Searches the words of every chat on the server, the person's files or their knowledge; a tapped chat opens at that message, anything else its page. */
@@ -125,8 +128,8 @@ fun SearchScreen(vm: AppViewModel, start: String, go: (Page) -> Unit, onBack: ()
         busy = false
     }
     val access = LocalAccess.current
-    Section("Search", onBack = onBack) {
-        FilterField(words, { words = it }, "Search every chat", Modifier.padding(horizontal = 16.dp).focusRequester(field))
+    Section(tr("Search"), onBack = onBack) {
+        FilterField(words, { words = it }, tr("Search every chat"), Modifier.padding(horizontal = 16.dp).focusRequester(field))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Scope.entries.filter { it != Scope.KNOWLEDGE || access.can("collections") }.forEach { each ->
                 FilterChip(selected = scope == each, onClick = { scope = each; found = null }, label = { Text(each.label) })
@@ -136,9 +139,9 @@ fun SearchScreen(vm: AppViewModel, start: String, go: (Page) -> Unit, onBack: ()
         error?.let { ErrorBanner(it) }
         val finds = found
         when {
-            words.isBlank() -> EmptyState(Icons.Outlined.Search, "Find anything you or the model wrote, in any chat, or look in your files and knowledge.")
+            words.isBlank() -> EmptyState(Icons.Outlined.Search, tr("Find anything you or the model wrote, in any chat, or look in your files and knowledge."))
             finds == null -> Unit
-            finds.chats.isEmpty() && finds.others.isEmpty() -> if (!busy) EmptyState(Icons.Outlined.SearchOff, "Nothing found. ${finds.note}".trim())
+            finds.chats.isEmpty() && finds.others.isEmpty() -> if (!busy) EmptyState(Icons.Outlined.SearchOff, tr("Nothing found. {}", finds.note).trim())
             else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(finds.chats, key = { it.chat.id }) { hit -> Hit(hit) { onOpen(hit) } }
                 items(finds.others) { Item(it.title, it.icon, it.detail, onClick = { go(it.page) }) }
@@ -160,12 +163,12 @@ private fun Hit(hit: ChatHit, onClick: () -> Unit) = Card(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(if (hit.chat.automated) Icons.Outlined.Bolt else if (hit.chat.agentId.isNotEmpty()) Icons.Outlined.SmartToy else Icons.AutoMirrored.Outlined.Chat, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
-                Text(hit.chat.title.ifBlank { "Untitled chat" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(hit.chat.title.ifBlank { tr("Untitled chat") }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(
                         period(hit.at.ifBlank { hit.chat.updated }, LocalDate.now()),
-                        if (hit.seq == 0L) "in the title" else if (hit.mine) "your message" else "a reply",
-                        "${hit.matches} matches".takeIf { hit.matches > 1 },
+                        if (hit.seq == 0L) tr("in the title") else if (hit.mine) tr("your message") else tr("a reply"),
+                        tr("{} matches", hit.matches).takeIf { hit.matches > 1 },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

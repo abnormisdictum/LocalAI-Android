@@ -5,6 +5,7 @@ import app.localchat.core.ServerError
 import app.localchat.core.models
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.what
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -16,12 +17,12 @@ data class Node(val id: String, val name: String, val address: String, val statu
     val drains get() = status == "draining"
     val shown
         get() = when (status) {
-            "healthy" -> "Healthy"
-            "pending" -> "Wants to join"
-            "draining" -> "Draining"
-            "offline" -> "Offline"
-            "registering" -> "Joining"
-            else -> "In trouble"
+            "healthy" -> tr("Healthy")
+            "pending" -> tr("Wants to join")
+            "draining" -> tr("Draining")
+            "offline" -> tr("Offline")
+            "registering" -> tr("Joining")
+            else -> tr("In trouble")
         }
 }
 
@@ -29,10 +30,10 @@ data class Node(val id: String, val name: String, val address: String, val statu
 data class Placement(val model: String, val least: Int, val most: Int, val everywhere: Boolean, val where: String = "") {
     val shown
         get() = when {
-            everywhere -> "On every machine"
-            most == 0 -> "At least $least, more when busy"
-            least == most -> if (least == 1) "One copy" else "$least copies"
-            else -> "$least to $most copies"
+            everywhere -> tr("On every machine")
+            most == 0 -> tr("At least {}, more when busy", least)
+            least == most -> if (least == 1) tr("One copy") else tr("{} copies", least)
+            else -> tr("{} to {} copies", least, most)
         }
 }
 
@@ -94,7 +95,7 @@ object Cluster {
         val status = http.get("$PEERS/status")
         val on = status.text("mode") == "share"
         val devices = if (on) http.get("$PEERS/devices").objects("devices") else emptyList()
-        return Sharing(on, status.optBoolean("running"), status.text("error"), devices.map { Device(it.text("id"), it.text("label").ifEmpty { "Without a name" }, it.text("kind"), it.text("owner_name"), it.optBoolean("online")) })
+        return Sharing(on, status.optBoolean("running"), status.text("error"), devices.map { Device(it.text("id"), it.text("label").ifEmpty { tr("Without a name") }, it.text("kind"), it.text("owner_name"), it.optBoolean("online")) })
     }
 
     suspend fun share(http: Http, on: Boolean) = ServerSettings.save(http, listOf(Setting("p2p_mode", if (on) "share" else "off")))

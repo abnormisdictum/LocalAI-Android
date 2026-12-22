@@ -6,6 +6,7 @@ import app.localchat.core.all
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.files.Parcel
 import app.localchat.projects.Projects
 import app.localchat.projects.chats
@@ -129,13 +130,13 @@ data class ChatSettings(
 
 /** The heading a chat goes under in the side panel, from when it last changed; "Recent" when the server gives no time. */
 fun period(updated: String, today: LocalDate): String {
-    val day = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return "Recent"
+    val day = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return tr("Recent")
     return when {
-        !day.isBefore(today) -> "Today"
-        day == today.minusDays(1) -> "Yesterday"
-        day.isAfter(today.minusDays(8)) -> "Previous 7 days"
-        day.isAfter(today.minusDays(31)) -> "Previous 30 days"
-        else -> "Older"
+        !day.isBefore(today) -> tr("Today")
+        day == today.minusDays(1) -> tr("Yesterday")
+        day.isAfter(today.minusDays(8)) -> tr("Previous 7 days")
+        day.isAfter(today.minusDays(31)) -> tr("Previous 30 days")
+        else -> tr("Older")
     }
 }
 
@@ -268,7 +269,7 @@ object Chats {
     suspend fun goOn(http: Http, id: String) = http.post(path(id, "/resume"))
 
     /** The conversation as a document to keep or share. */
-    fun parcel(chat: Chat) = Parcel(chat.title.ifBlank { "Chat" }.replace(Regex("""[\\/:*?"<>|\s]+"""), " ").trim().take(80) + ".md", path(chat.id, "/export"))
+    fun parcel(chat: Chat) = Parcel(chat.title.ifBlank { tr("Chat") }.replace(Regex("""[\\/:*?"<>|\s]+"""), " ").trim().take(80) + ".md", path(chat.id, "/export"))
 
     /** Forgets the conversation so far; the chat itself stays. */
     suspend fun clear(http: Http, id: String) = http.post(path(id, "/clear"))

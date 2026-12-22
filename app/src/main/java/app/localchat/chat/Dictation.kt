@@ -23,6 +23,7 @@ import app.localchat.Feedback
 import app.localchat.Session
 import app.localchat.browser.await
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.talk.Mic
 import app.localchat.talk.Speech
 import app.localchat.talk.Stage
@@ -109,5 +110,5 @@ fun DictateButton(session: Session, feedback: Feedback, write: (String) -> Unit)
             else ask.launch(Manifest.permission.RECORD_AUDIO)
         },
         enabled = dictation.phase != Dictation.Phase.WRITING,
-    ) { if (dictation.phase == Dictation.Phase.OFF) Icon(Icons.Outlined.Mic, "Dictate") else Icon(Icons.Outlined.Stop, "Stop dictating", tint = MaterialTheme.colorScheme.error) }
+    ) { if (dictation.phase == Dictation.Phase.OFF) Icon(Icons.Outlined.Mic, tr("Dictate")) else Icon(Icons.Outlined.Stop, tr("Stop dictating"), tint = MaterialTheme.colorScheme.error) }
 }

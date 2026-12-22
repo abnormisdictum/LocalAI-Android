@@ -52,6 +52,7 @@ import app.localchat.chat.AskCard
 import app.localchat.chat.period
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.files.what
 import app.localchat.projects.ago
@@ -69,11 +70,13 @@ import app.localchat.ui.rememberRemote
 import java.time.LocalDate
 
 /** The filters over the inbox, and the news each one keeps. */
-private enum class Kept(val label: String, val keeps: (News) -> Boolean) {
+private enum class Kept(private val words: String, val keeps: (News) -> Boolean) {
     ALL("All", { true }),
     NEEDS_YOU("Needs you", News::waiting),
     AUTOMATIONS("Automations", News::automated),
-    RUNNING("Running", { it.progress != null }),
+    RUNNING("Running", { it.progress != null });
+
+    val label get() = tr(words)
 }
 
 /**
@@ -92,9 +95,9 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
     val news = mail.news.filter(kept.keeps)
     val asks = if (kept == Kept.ALL || kept == Kept.NEEDS_YOU) mail.asks else emptyList()
     val today = LocalDate.now()
-    Section("Inbox", onBack = onBack, remote = remote, dock = dock, actions = {
-        if (mail.news.any { !it.read }) IconButton(onClick = { inbox.readAll() }) { Icon(Icons.Outlined.DoneAll, "Mark all read") }
-        if (mail.news.any(News::read)) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.DeleteSweep, "Delete what is read") }
+    Section(tr("Inbox"), onBack = onBack, remote = remote, dock = dock, actions = {
+        if (mail.news.any { !it.read }) IconButton(onClick = { inbox.readAll() }) { Icon(Icons.Outlined.DoneAll, tr("Mark all read")) }
+        if (mail.news.any(News::read)) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.DeleteSweep, tr("Delete what is read")) }
     }) {
         vm.feedback.error?.let { ErrorBanner(it) }
         LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -103,7 +106,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
                     Kept.entries.forEach { FilterChip(selected = kept == it, onClick = { kept = it }, label = { Text(if (it == Kept.NEEDS_YOU && mail.waiting > 0) "${it.label} ${mail.waiting}" else it.label) }) }
                 }
             }
-            if (asks.isNotEmpty() || news.any(News::waiting)) item { ListHeader("Needs you") }
+            if (asks.isNotEmpty() || news.any(News::waiting)) item { ListHeader(tr("Needs you")) }
             items(asks, key = Ask::id) { ask ->
                 Box(Modifier.padding(vertical = 4.dp)) {
                     AskCard(
@@ -129,14 +132,14 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
             }
             if (remote.data != null && asks.isEmpty() && news.isEmpty()) item {
                 Box(Modifier.fillMaxWidth().padding(vertical = 48.dp)) {
-                    EmptyState(Icons.Outlined.Inbox, if (kept == Kept.ALL) "Nothing here yet. Finished automations, requests for your approval and updates from your server land here." else "Nothing of this kind.")
+                    EmptyState(Icons.Outlined.Inbox, if (kept == Kept.ALL) tr("Nothing here yet. Finished automations, requests for your approval and updates from your server land here.") else tr("Nothing of this kind."))
                 }
             }
             if (!vm.alerts.on) item { OnYourPhone(vm) }
         }
     }
     if (clearing) Confirm(
-        "Delete what is read?", "Everything you have read goes from your server's inbox, also in the web interface. Unread items stay.", "Delete",
+        tr("Delete what is read?"), tr("Everything you have read goes from your server's inbox, also in the web interface. Unread items stay."), tr("Delete"),
         onConfirm = { clearing = false; inbox.deleteRead() }, onDismiss = { clearing = false },
     )
 }
@@ -158,7 +161,7 @@ private fun NewsItem(news: News, onOpen: () -> Unit, onRead: () -> Unit, onDelet
                 },
             )
         },
-        overlineContent = { Text(listOfNotNull("New".takeIf { !news.read }, ago(news.at).takeIf(String::isNotEmpty)).joinToString(" · "), color = if (news.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) },
+        overlineContent = { Text(listOfNotNull(tr("New").takeIf { !news.read }, ago(news.at).takeIf(String::isNotEmpty)).joinToString(" · "), color = if (news.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (news.body.isNotBlank()) Text(news.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -167,10 +170,10 @@ private fun NewsItem(news: News, onOpen: () -> Unit, onRead: () -> Unit, onDelet
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Options for ${news.title}") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Options for {}", news.title)) }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    if (!news.read) DropdownMenuItem({ Text("Mark read") }, onClick = { menu = false; onRead() }, leadingIcon = { Icon(Icons.Outlined.MarkEmailRead, null) })
-                    DropdownMenuItem({ Text("Delete") }, onClick = { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
+                    if (!news.read) DropdownMenuItem({ Text(tr("Mark read")) }, onClick = { menu = false; onRead() }, leadingIcon = { Icon(Icons.Outlined.MarkEmailRead, null) })
+                    DropdownMenuItem({ Text(tr("Delete")) }, onClick = { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
                 }
             }
         },
@@ -184,10 +187,10 @@ private fun NewsItem(news: News, onOpen: () -> Unit, onRead: () -> Unit, onDelet
 private fun OnYourPhone(vm: AppViewModel) {
     val switch = rememberAlertSwitch(vm.alerts)
     Column(Modifier.padding(top = 16.dp)) {
-        Panel("Get these on your phone", Icons.Outlined.Notifications, "See news and finished replies while the app is closed.") {
+        Panel(tr("Get these on your phone"), Icons.Outlined.Notifications, tr("See news and finished replies while the app is closed.")) {
             Hint(ALERTS_COST)
             if (switch.refused) BlockedByAndroid()
-            TextButton(onClick = { switch.set(true) }) { Text("Turn on notifications") }
+            TextButton(onClick = { switch.set(true) }) { Text(tr("Turn on notifications")) }
         }
     }
 }

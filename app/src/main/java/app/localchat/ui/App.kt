@@ -38,6 +38,7 @@ import app.localchat.core.Trail
 import app.localchat.core.access
 import app.localchat.core.branding
 import app.localchat.core.start
+import app.localchat.core.tr
 import app.localchat.create.CreateScreen
 import app.localchat.create.FindScreen
 import app.localchat.create.MadeScreen
@@ -147,7 +148,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.PROJECT -> ProjectScreen(vm, here.name, go, back)
             Place.SHARED_PROJECT -> SharedProjectScreen(vm, here.name, back)
             Place.SEARCH -> SearchScreen(vm, here.name, go, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
-            Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { "Files" })
+            Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { tr("Files") })
             Place.FILE -> FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
             Place.KNOWLEDGE -> KnowledgeScreen(http, go, back)
             Place.COLLECTION -> CollectionScreen(http, here, vm.uploads, back)

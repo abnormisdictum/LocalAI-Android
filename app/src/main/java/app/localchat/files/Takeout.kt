@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import app.localchat.core.Errors
 import app.localchat.core.Http
+import app.localchat.core.tr
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.LocalDevMode
 import app.localchat.ui.NoticeBanner
@@ -43,18 +44,18 @@ class Takeout(private val context: Context, private val http: Http, private val 
     lateinit var save: (Parcel) -> Unit
 
     /** Copies [parcel] to [place], which Android's picker made; an unfinished copy is removed again. */
-    fun put(parcel: Parcel, place: Uri) = run("Saving ${parcel.name}…") {
+    fun put(parcel: Parcel, place: Uri) = run(tr("Saving {}…", parcel.name)) {
         try {
-            Files.save(http, parcel) { checkNotNull(context.contentResolver.openOutputStream(place, "wt")) { "This place can't be written to." } }
+            Files.save(http, parcel) { checkNotNull(context.contentResolver.openOutputStream(place, "wt")) { tr("This place can't be written to.") } }
         } catch (failure: Throwable) {
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, place) }
             throw failure
         }
-        done = "Saved ${parcel.name}."
+        done = tr("Saved {}.", parcel.name)
     }
 
     /** Hands a copy of [parcel] to the app the person picks. */
-    fun share(parcel: Parcel) = run("Getting ${parcel.name}…") {
+    fun share(parcel: Parcel) = run(tr("Getting {}…", parcel.name)) {
         val copy = Files.borrow(http, parcel, context.cacheDir)
         val uri = FileProvider.getUriForFile(context, context.packageName + ".outbox", copy)
         val send = Intent(Intent.ACTION_SEND).setType(Files.mime(parcel.name)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -118,8 +119,8 @@ private object NewFile : ActivityResultContract<String, Uri?>() {
 fun TakeoutStatus(takeout: Takeout) {
     takeout.doing?.let {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        NoticeBanner(it, "Stop", takeout::stop)
+        NoticeBanner(it, tr("Stop"), takeout::stop)
     }
-    takeout.error?.let { ErrorBanner(it, "Dismiss", takeout::clear) }
-    takeout.done?.let { NoticeBanner(it, "OK", takeout::clear) }
+    takeout.error?.let { ErrorBanner(it, tr("Dismiss"), takeout::clear) }
+    takeout.done?.let { NoticeBanner(it, tr("OK"), takeout::clear) }
 }

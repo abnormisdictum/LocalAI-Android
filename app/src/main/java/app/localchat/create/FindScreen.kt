@@ -54,6 +54,7 @@ import app.localchat.core.Page
 import app.localchat.core.all
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.Look
 import app.localchat.projects.chats
@@ -87,8 +88,8 @@ fun FindScreen(vm: AppViewModel, page: Page, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val models = rememberRemote { Models.detailed(http).filterNot { it.disabled } }
     val having = { flag: String -> models.data.orEmpty().filter { flag in it.capabilities }.map { it.id } }
-    val tabs = listOf("Things", "Depth") + if (access.can(Sense.FACE.feature)) listOf("Faces") else emptyList()
-    Section("Find in a picture", onBack, models) {
+    val tabs = listOf(tr("Things"), tr("Depth")) + if (access.can(Sense.FACE.feature)) listOf(tr("Faces")) else emptyList()
+    Section(tr("Find in a picture"), onBack, models) {
         PrimaryTabRow(selectedTabIndex = tab) { tabs.forEachIndexed { index, label -> Tab(tab == index, onClick = { tab = index }, text = { Text(label) }) } }
         Stack {
             Tray { Source(http, Role.PICTURE, picture, needed = true) { picture = it } }
@@ -99,8 +100,8 @@ fun FindScreen(vm: AppViewModel, page: Page, onBack: () -> Unit) {
             if (models.data == null) return@Stack
             key(address, tab) {
                 when (tabs[tab]) {
-                    "Things" -> Things(http, having("FLAG_DETECTION") - having(Sense.FACE.flag).toSet(), image) { vm.bring(address, "What is in this picture?") }
-                    "Depth" -> Depth(http, having("FLAG_DEPTH"), image)
+                    tr("Things") -> Things(http, having("FLAG_DETECTION") - having(Sense.FACE.flag).toSet(), image) { vm.bring(address, tr("What is in this picture?")) }
+                    tr("Depth") -> Depth(http, having("FLAG_DEPTH"), image)
                     else -> Faces(vm, having(Sense.FACE.flag), image)
                 }
             }
@@ -115,7 +116,7 @@ fun WhoScreen(vm: AppViewModel, page: Page, onBack: () -> Unit) {
     val context = LocalContext.current
     var sound by rememberSaveable { mutableStateOf(page.name.ifEmpty { null }) }
     val models = rememberRemote { Models.detailed(http).filter { !it.disabled && Sense.VOICE.flag in it.capabilities }.map { it.id } }
-    Section("Whose voice is this?", onBack, models) {
+    Section(tr("Whose voice is this?"), onBack, models) {
         Stack {
             Tray { Source(http, Role.SOUND, sound, needed = true) { sound = it } }
             val address = sound ?: return@Stack
@@ -142,7 +143,7 @@ private const val LARGEST = 25 shl 20
 
 @Composable
 private fun Missing(known: Boolean) {
-    if (known) Hint("Your server has no model for this yet. An administrator can install one under More, Models.")
+    if (known) Hint(tr("Your server has no model for this yet. An administrator can install one under More, Models."))
 }
 
 @Composable
@@ -156,16 +157,16 @@ private fun Things(http: Http, models: List<String>, picture: Bitmap, onAsk: () 
     Marked(picture, found.map { it to "${it.name} ${percent(it.sure)}" })
     Status(remote)
     Tray {
-        OutlinedTextField(words, { words = it }, label = { Text("Look for (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Text("Show from ${percent(from.toDouble())} sure")
-        SettingSlider(from, LEAST..1f, onChange = { from = it }, modifier = Modifier.semantics { contentDescription = "How sure" })
+        OutlinedTextField(words, { words = it }, label = { Text(tr("Look for (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text(tr("Show from {} sure", percent(from.toDouble())))
+        SettingSlider(from, LEAST..1f, onChange = { from = it }, modifier = Modifier.semantics { contentDescription = tr("How sure") })
         Buttons {
-            MainButton("Find again", Icons.Outlined.ImageSearch, enabled = !remote.busy) { remote.reload() }
-            SideButton("Ask in a chat", Icons.AutoMirrored.Outlined.Chat, onClick = onAsk)
+            MainButton(tr("Find again"), Icons.Outlined.ImageSearch, enabled = !remote.busy) { remote.reload() }
+            SideButton(tr("Ask in a chat"), Icons.AutoMirrored.Outlined.Chat, onClick = onAsk)
         }
     }
-    if (remote.data != null) Tray(if (found.isEmpty()) "Nothing found" else "${found.size} found") {
-        found.forEach { PanelRow(it.name.replaceFirstChar(Char::uppercase), "${percent(it.sure)} sure") }
+    if (remote.data != null) Tray(if (found.isEmpty()) tr("Nothing found") else tr("{} found", found.size)) {
+        found.forEach { PanelRow(it.name.replaceFirstChar(Char::uppercase), tr("{} sure", percent(it.sure))) }
     }
 }
 
@@ -179,7 +180,7 @@ private fun Depth(http: Http, models: List<String>, picture: Bitmap) {
     val remote = rememberRemote { withContext(Dispatchers.Default) { Looking.depth(http, model, picture) } }
     Marked(remote.data ?: picture, emptyList())
     Status(remote)
-    if (remote.data != null) Hint("The brighter, the nearer.")
+    if (remote.data != null) Hint(tr("The brighter, the nearer."))
 }
 
 @Composable
@@ -190,7 +191,7 @@ private fun Faces(vm: AppViewModel, models: List<String>, picture: Bitmap) {
     Marked(picture, faces.data.orEmpty().mapIndexed { index, face -> face to "${index + 1}" })
     Status(faces)
     val found = faces.data ?: return
-    if (found.isEmpty()) Hint("No faces found in this picture.")
+    if (found.isEmpty()) Hint(tr("No faces found in this picture."))
     else People(vm, Sense.FACE, model, remember(found) { found.map { Looking.base64(Looking.cut(picture, it)) } })
     Guesses(vm)
 }
@@ -210,23 +211,23 @@ private fun People(vm: AppViewModel, sense: Sense, model: String, samples: List<
     Tray {
         remote.data.orEmpty().forEachIndexed { index, (known, guessed) ->
             val number = if (samples.size > 1) "${index + 1}. " else ""
-            val about = (known?.let { "${percent(it.sure)} sure" } ?: "Not known to your server") + if (guessed.isEmpty()) "" else "\nGuess: $guessed"
-            PanelRow(number + (known?.name ?: "Unknown"), about, Icons.Outlined.Person) {
-                if (known == null) FilledTonalButton(onClick = { naming = index }) { Text("Add a name") }
-                else OutlinedButton(onClick = { remote.act { Looking.forget(http, sense, known.id) } }) { Text("Forget") }
+            val about = (known?.let { tr("{} sure", percent(it.sure)) } ?: tr("Not known to your server")) + if (guessed.isEmpty()) "" else tr("\nGuess: {}", guessed)
+            PanelRow(number + (known?.name ?: tr("Unknown")), about, Icons.Outlined.Person) {
+                if (known == null) FilledTonalButton(onClick = { naming = index }) { Text(tr("Add a name")) }
+                else OutlinedButton(onClick = { remote.act { Looking.forget(http, sense, known.id) } }) { Text(tr("Forget")) }
             }
         }
     }
     naming?.let { index ->
         var name by rememberSaveable(index) { mutableStateOf("") }
         var agreed by rememberSaveable(index) { mutableStateOf(false) }
-        Tray(if (sense == Sense.FACE) "Remember a face" else "Remember a voice") {
-            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            SwitchRow("This person agreed to be recognised", "", on = agreed) { agreed = it }
-            Hint("A description of the ${if (sense == Sense.FACE) "face" else "voice"} is kept on your server, not on this phone.")
+        Tray(if (sense == Sense.FACE) tr("Remember a face") else tr("Remember a voice")) {
+            OutlinedTextField(name, { name = it }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            SwitchRow(tr("This person agreed to be recognised"), "", on = agreed) { agreed = it }
+            Hint(tr("A description of the {} is kept on your server, not on this phone.", if (sense == Sense.FACE) "face" else "voice"))
             Buttons {
-                Button(onClick = { naming = null; remote.act { Looking.remember(http, sense, model, samples[index], name.trim()) } }, enabled = agreed && name.isNotBlank()) { Text("Remember") }
-                OutlinedButton(onClick = { naming = null }) { Text("Cancel") }
+                Button(onClick = { naming = null; remote.act { Looking.remember(http, sense, model, samples[index], name.trim()) } }, enabled = agreed && name.isNotBlank()) { Text(tr("Remember")) }
+                OutlinedButton(onClick = { naming = null }) { Text(tr("Cancel")) }
             }
         }
     }
@@ -234,16 +235,16 @@ private fun People(vm: AppViewModel, sense: Sense, model: String, samples: List<
 
 /** Whether the server may guess about people, off until turned on, with what it does with that. */
 @Composable
-private fun Guesses(vm: AppViewModel) = Tray("Guess age, gender and mood") {
-    Hint("LocalAI can guess these from a picture or a voice recording. It only does so when you ask, shows the result here and uses it for nothing else: not for recognising people, not in your chats. The guesses are often wrong.")
-    Hint("LocalAI doesn't save them, unless an administrator has turned on tracing. Then the picture or recording and the guesses can be kept in the server's log, where administrators can see them.")
-    SwitchRow("Show guesses", "", on = vm.session.guess, onSet = vm.session::saveGuess)
+private fun Guesses(vm: AppViewModel) = Tray(tr("Guess age, gender and mood")) {
+    Hint(tr("LocalAI can guess these from a picture or a voice recording. It only does so when you ask, shows the result here and uses it for nothing else: not for recognising people, not in your chats. The guesses are often wrong."))
+    Hint(tr("LocalAI doesn't save them, unless an administrator has turned on tracing. Then the picture or recording and the guesses can be kept in the server's log, where administrators can see them."))
+    SwitchRow(tr("Show guesses"), "", on = vm.session.guess, onSet = vm.session::saveGuess)
 }
 
 /** A picture with a frame and a label around each thing found in it. */
 @Composable
 private fun Marked(picture: Bitmap, found: List<Pair<Found, String>>) = BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(picture.width.toFloat() / picture.height).clip(MaterialTheme.shapes.large)) {
-    Image(picture.asImageBitmap(), "Picture", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    Image(picture.asImageBitmap(), tr("Picture"), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
     found.forEach { (thing, label) ->
         Box(Modifier.offset(maxWidth * thing.left, maxHeight * thing.top).size(maxWidth * thing.width, maxHeight * thing.height).border(2.dp, Color.White)) {
             Text(label, Modifier.background(MaterialTheme.colorScheme.inverseSurface).padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)

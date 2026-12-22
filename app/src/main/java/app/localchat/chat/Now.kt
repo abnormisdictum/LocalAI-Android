@@ -4,6 +4,7 @@ import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,17 +27,17 @@ data class Goal(val text: String, val state: String, val pausedBy: String = "", 
     /** How it stands, in a line. */
     val status
         get() = when (state) {
-            "active" -> if (turn > 0 && maxTurns > 0) "Goal · turn ${minOf(turn, maxTurns)} of $maxTurns" else "Goal · starting"
-            "paused" -> "Goal paused. " + when (pausedBy) {
-                "turn_limit" -> "It used all its automatic turns. Resume to give it more."
-                "step_limit" -> "It used all its steps. Resume to give it more."
-                "error" -> "A turn failed. Resume to try again."
-                "interrupted" -> "The server stopped during a turn. Resume to go on."
-                "agent_paused" -> "Its agent is paused."
-                else -> "You paused it."
+            "active" -> if (turn > 0 && maxTurns > 0) tr("Goal · turn {} of {}", minOf(turn, maxTurns), maxTurns) else tr("Goal · starting")
+            "paused" -> tr("Goal paused.") + " " + when (pausedBy) {
+                "turn_limit" -> tr("It used all its automatic turns. Resume to give it more.")
+                "step_limit" -> tr("It used all its steps. Resume to give it more.")
+                "error" -> tr("A turn failed. Resume to try again.")
+                "interrupted" -> tr("The server stopped during a turn. Resume to go on.")
+                "agent_paused" -> tr("Its agent is paused.")
+                else -> tr("You paused it.")
             }
-            "blocked" -> "Needs you" + note.prefixed(": ")
-            else -> "Goal reached" + note.prefixed(": ")
+            "blocked" -> tr("Needs you") + note.prefixed(": ")
+            else -> tr("Goal reached") + note.prefixed(": ")
         }
 
     private fun String.prefixed(before: String) = if (isBlank()) "" else before + this
@@ -60,19 +61,19 @@ data class Loop(
     /** How it stands, such as "Every 2 h · next at 14:00". */
     val status
         get() = listOfNotNull(
-            if (watch) "Checked by the server" else if (seconds > 0) "Every " + every(seconds) else "When the model asks",
+            if (watch) tr("Checked by the server") else if (seconds > 0) tr("Every {}", every(seconds)) else tr("When the model asks"),
             when {
-                state == "pending" -> "waits for your OK"
+                state == "pending" -> tr("waits for your OK")
                 state == "paused" -> "paused" + if (reason.isBlank()) "" else " ($reason)"
-                running -> "running now"
-                else -> clock(next)?.let { "next at $it" }
+                running -> tr("running now")
+                else -> clock(next)?.let { tr("next at {}", it) }
             },
         ).joinToString(" · ")
 
     private companion object {
         fun every(seconds: Long) = when {
             seconds % 3600 == 0L -> "${seconds / 3600} h"
-            seconds % 60 == 0L -> "${seconds / 60} min"
+            seconds % 60 == 0L -> tr("{} min", seconds / 60)
             else -> "$seconds s"
         }
 
@@ -95,7 +96,7 @@ data class Now(val chat: Chat, val pending: List<Pending> = emptyList(), val que
         fun of(json: JSONObject) = Now(
             chat = Chats.chat(json),
             pending = json.objects("pending").map { Pending(it.getString("id"), it.text("text"), Chats.attached(it.optJSONArray("attachments"))) },
-            queue = json.optJSONObject("waiting")?.let { AgentQueue(it.text("agent_name").ifBlank { "the agent" }, it.optInt("place"), it.optBoolean("timed_out")) },
+            queue = json.optJSONObject("waiting")?.let { AgentQueue(it.text("agent_name").ifBlank { tr("the agent") }, it.optInt("place"), it.optBoolean("timed_out")) },
             goal = goal(json.optJSONObject("goal")),
             loops = json.objects("loops").map(::loop).filter { it.state != "ended" },
         )
@@ -124,7 +125,7 @@ class Glance(val chat: JSONObject, val agents: JSONObject) {
     val now get() = Now.of(chat)
 
     /** The sub-agents at work. */
-    val helpers get() = agents.objects("sub_agents").filter { it.optBoolean("running") }.map { Helper(it.getString("id"), it.text("title").ifBlank { "Helper" }) }
+    val helpers get() = agents.objects("sub_agents").filter { it.optBoolean("running") }.map { Helper(it.getString("id"), it.text("title").ifBlank { tr("Helper") }) }
 }
 
 /** What a chat does by itself, and the messages that wait in it: every call that reads or changes them. */

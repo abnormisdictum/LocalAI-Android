@@ -1,5 +1,7 @@
 package app.localchat.chat
 
+import app.localchat.core.tr
+
 /** What a chat shows, in order: your messages, the model's answers, and the lines LocalAI adds by itself. */
 sealed interface Turn {
     /** A message you sent (or one LocalAI sent for you, such as a sub-agent's report). */
@@ -104,17 +106,17 @@ object Replies {
 
     /** What a marked line says, such as "Context cleared". */
     fun mark(line: Line): String = when (line.role) {
-        "compacted" -> "Older messages summarised for the model"
-        "cleared" -> "Context cleared: the model starts afresh from here"
+        "compacted" -> tr("Older messages summarised for the model")
+        "cleared" -> tr("Context cleared: the model starts afresh from here")
         else -> when (line.mark) {
-            "set", "replaced" -> "Goal: " + line.text
-            "continue" -> "Going on with the goal"
-            "paused" -> "Goal paused" + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
-            "resumed" -> "Goal resumed"
-            "done" -> "Goal reached" + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
-            "blocked" -> "Goal blocked" + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
-            "cleared" -> "Goal cleared"
-            else -> line.text.ifBlank { "Goal changed" }
+            "set", "replaced" -> tr("Goal: {}", line.text)
+            "continue" -> tr("Going on with the goal")
+            "paused" -> tr("Goal paused") + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+            "resumed" -> tr("Goal resumed")
+            "done" -> tr("Goal reached") + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+            "blocked" -> tr("Goal blocked") + line.text.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
+            "cleared" -> tr("Goal cleared")
+            else -> line.text.ifBlank { tr("Goal changed") }
         }
     }
 
@@ -131,20 +133,20 @@ object Replies {
     fun heading(steps: List<Line>): String {
         val ms = steps.sumOf { it.ms }
         val thought = when {
-            ms >= 1000 -> "Thought for " + duration(ms)
-            steps.any { it.role == "reasoning" } -> "Thought"
+            ms >= 1000 -> tr("Thought for {}", duration(ms))
+            steps.any { it.role == "reasoning" } -> tr("Thought")
             else -> null
         }
-        return listOfNotNull(thought, tools(steps)?.let { "used $it" })
-            .joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { "Steps" }
+        return listOfNotNull(thought, tools(steps)?.let { tr("used {}", it) })
+            .joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { tr("Steps") }
     }
 
     /** The heading while the reply is being written, such as "Thinking… · 1 tool so far". */
-    fun working(steps: List<Line>) = listOfNotNull("Thinking…", tools(steps)?.let { "$it so far" }).joinToString(" · ")
+    fun working(steps: List<Line>) = listOfNotNull(tr("Thinking…"), tools(steps)?.let { tr("{} so far", it) }).joinToString(" · ")
 
     /** The latest step in one line: the tool being used, or the newest words. */
     fun latest(step: Line, raw: Boolean) =
-        if (step.role == "tool") "Using " + name(ToolCall.of(step.text).name, raw)
+        if (step.role == "tool") tr("Using {}", name(ToolCall.of(step.text).name, raw))
         else step.text.lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
 
     /** A tool's name for people: "homeassistant__GetLiveContext" reads "Homeassistant · Get live context"; [raw] keeps it as the model saw it. */
@@ -154,7 +156,7 @@ object Replies {
     /** "9s", or "1m 20s" from a minute on. */
     fun duration(ms: Long) = ((ms + 500) / 1000).let { if (it < 60) "${it}s" else "${it / 60}m ${it % 60}s" }
 
-    private fun tools(steps: List<Line>) = steps.count { it.role == "tool" }.takeIf { it > 0 }?.let { if (it == 1) "1 tool" else "$it tools" }
+    private fun tools(steps: List<Line>) = steps.count { it.role == "tool" }.takeIf { it > 0 }?.let { if (it == 1) tr("1 tool") else tr("{} tools", it) }
 
     /** "GetLiveContext" or "get_live-context" as "Get live context". */
     private fun words(name: String) = name

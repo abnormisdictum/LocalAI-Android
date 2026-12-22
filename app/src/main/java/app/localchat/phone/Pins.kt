@@ -16,6 +16,7 @@ import app.localchat.MainActivity
 import app.localchat.R
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 
 /** Icons on the home screen that lead to one thing in the app. */
 object Pins {
@@ -42,5 +43,5 @@ object Pins {
 @Composable
 fun PinButton(name: String, page: Page? = null, agent: String = "") {
     val context = LocalContext.current
-    if (remember { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }) IconButton(onClick = { Pins.pin(context, name, page, agent) }) { Icon(Icons.Outlined.AddToHomeScreen, "Add to home screen") }
+    if (remember { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }) IconButton(onClick = { Pins.pin(context, name, page, agent) }) { Icon(Icons.Outlined.AddToHomeScreen, tr("Add to home screen")) }
 }

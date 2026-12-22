@@ -36,6 +36,7 @@ import app.localchat.browser.BrowserAsk
 import app.localchat.browser.Engine
 import app.localchat.browser.LocalChats
 import app.localchat.browser.PhoneAsk
+import app.localchat.core.tr
 import app.localchat.phone.PhoneAskCard
 import app.localchat.projects.chats
 import app.localchat.ui.Dot
@@ -47,33 +48,33 @@ import app.localchat.ui.toggle
 fun BrowserButton(vm: AppViewModel) {
     if (vm.conversation.current?.id in vm.local.browsing) return
     var asking by remember { mutableStateOf(false) }
-    IconButton(onClick = { asking = true }, enabled = !vm.conversation.busy && vm.session.config.model.isNotBlank()) { Icon(Icons.Outlined.Language, "Use the browser in this chat") }
+    IconButton(onClick = { asking = true }, enabled = !vm.conversation.busy && vm.session.config.model.isNotBlank()) { Icon(Icons.Outlined.Language, tr("Use the browser in this chat")) }
     if (!asking) return
     val close = { asking = false }
     if (vm.local.browsing.size >= Engine.MAX_TABS) {
-        val names = vm.chatList.chats.filter { it.id in vm.local.browsing }.joinToString { "“${it.title.ifBlank { "New chat" }}”" }
+        val names = vm.chatList.chats.filter { it.id in vm.local.browsing }.joinToString { "“${it.title.ifBlank { tr("New chat") }}”" }
         AlertDialog(
             onDismissRequest = close,
             icon = { Icon(Icons.Outlined.Language, null) },
-            title = { Text("The browser is busy") },
-            text = { Text("It is already open in ${Engine.MAX_TABS} chats: $names. Close the browser in one of them first, then try again here.") },
-            confirmButton = { TextButton(onClick = close) { Text("OK") } },
+            title = { Text(tr("The browser is busy")) },
+            text = { Text(tr("It is already open in {} chats: {}. Close the browser in one of them first, then try again here.", Engine.MAX_TABS, names)) },
+            confirmButton = { TextButton(onClick = close) { Text(tr("OK")) } },
         )
     } else {
         AlertDialog(
             onDismissRequest = close,
             icon = { Icon(Icons.Outlined.Language, null) },
-            title = { Text("Let the assistant use a browser in this chat?") },
+            title = { Text(tr("Let the assistant use a browser in this chat?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("It can open websites and click, type and scroll on them for you, in a private browser on this phone.")
-                    Text("A bubble stays above the message box while it's on. Tap it to watch, or to step in yourself.")
-                    Text("It asks you before it opens an address on your home network or sends a form.")
-                    Text("Only this chat gets the browser. Close it when you're done: the conversation is saved, and the pages and sign-ins are forgotten.")
+                    Text(tr("It can open websites and click, type and scroll on them for you, in a private browser on this phone."))
+                    Text(tr("A bubble stays above the message box while it's on. Tap it to watch, or to step in yourself."))
+                    Text(tr("It asks you before it opens an address on your home network or sends a form."))
+                    Text(tr("Only this chat gets the browser. Close it when you're done: the conversation is saved, and the pages and sign-ins are forgotten."))
                 }
             },
-            confirmButton = { TextButton(onClick = { close(); vm.startBrowser() }) { Text("Allow in this chat") } },
-            dismissButton = { TextButton(onClick = close) { Text("Not now") } },
+            confirmButton = { TextButton(onClick = { close(); vm.startBrowser() }) { Text(tr("Allow in this chat")) } },
+            dismissButton = { TextButton(onClick = close) { Text(tr("Not now")) } },
         )
     }
 }
@@ -94,10 +95,10 @@ fun BrowserBubble(vm: AppViewModel) {
             Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Dot(MaterialTheme.colorScheme.primary, pulsing = step != null, size = 10.dp)
                 Column(Modifier.padding(vertical = 8.dp)) {
-                    Text(step?.let { "$it…" } ?: "Browser open", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (step != null) "Tap to watch" else "Tap to see the page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                    Text(step?.let { "$it…" } ?: tr("Browser open"), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (step != null) tr("Tap to watch") else tr("Tap to see the page"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                 }
-                IconButton(onClick = vm::closeBrowser) { Icon(Icons.Outlined.Close, "Close the browser") }
+                IconButton(onClick = vm::closeBrowser) { Icon(Icons.Outlined.Close, tr("Close the browser")) }
             }
         }
     }
@@ -115,22 +116,22 @@ fun LocalAskCard(chat: String, local: LocalChats) = when (val ask = local.ask(ch
 private fun BrowserAskCard(chat: String, browser: LocalChats, ask: BrowserAsk) {
     val form = ask.form
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AskFrame(if (form == null) "Open a page on your home network?" else "Send this form?") {
+        AskFrame(if (form == null) tr("Open a page on your home network?") else tr("Send this form?")) {
             if (form == null) {
-                Text("The assistant wants to open ${ask.host}. Pages there can control your devices.", style = MaterialTheme.typography.bodyMedium)
-                Hint("Allowing it covers this address until the browser closes.")
+                Text(tr("The assistant wants to open {}. Pages there can control your devices.", ask.host), style = MaterialTheme.typography.bodyMedium)
+                Hint(tr("Allowing it covers this address until the browser closes."))
             } else {
-                Text("To ${ask.host}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("To {}", ask.host), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (form.isNotEmpty()) Text(form, style = MaterialTheme.typography.bodyMedium)
             }
-            YesNo(if (form == null) "Open" else "Send", if (form == null) "Don't open" else "Don't send") { ask.answer.complete(it) }
+            YesNo(if (form == null) tr("Open") else tr("Send"), if (form == null) tr("Don't open") else tr("Don't send")) { ask.answer.complete(it) }
         }
         if (form != null) {
             val on = browser.asksForForms(chat)
             Row(Modifier.toggle(on) { browser.askForForms(chat, it) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Ask before sending forms", style = MaterialTheme.typography.bodyMedium)
-                    Hint("Searches are sent without asking. Turning this off lasts until the browser closes.")
+                    Text(tr("Ask before sending forms"), style = MaterialTheme.typography.bodyMedium)
+                    Hint(tr("Searches are sent without asking. Turning this off lasts until the browser closes."))
                 }
                 Switch(on, onCheckedChange = null)
             }

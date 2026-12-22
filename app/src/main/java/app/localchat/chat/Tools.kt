@@ -5,6 +5,7 @@ import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.projects.ToolLists
 import app.localchat.skills.Skills
 import org.json.JSONArray
@@ -96,17 +97,17 @@ data class ToolsOf(val id: String?, val model: String = "", val agentId: String 
 data class Reach(val level: String, val reasons: List<String> = emptyList()) {
     val title
         get() = when (level) {
-            "local" -> "Stays on your server"
-            "tools" -> "Tools reach outside"
-            "remote" -> "Leaves your server"
-            else -> "Not known where words go"
+            "local" -> tr("Stays on your server")
+            "tools" -> tr("Tools reach outside")
+            "remote" -> tr("Leaves your server")
+            else -> tr("Not known where words go")
         }
     val detail
         get() = when (level) {
-            "local" -> "Everything in this chat stays on your LocalAI server."
-            "tools" -> "The model runs on your server, but some tools send words to other services."
-            "remote" -> "Messages go to a service outside your server. Treat them as shared."
-            else -> "The server didn't say. Treat messages as shared."
+            "local" -> tr("Everything in this chat stays on your LocalAI server.")
+            "tools" -> tr("The model runs on your server, but some tools send words to other services.")
+            "remote" -> tr("Messages go to a service outside your server. Treat them as shared.")
+            else -> tr("The server didn't say. Treat messages as shared.")
         }
 }
 
@@ -159,22 +160,22 @@ object Tools {
                 it.reasonOr(it.text("description")), on = !it.optBoolean("off"), optIn = it.optBoolean("opt_in"), usable = it.optBoolean("usable", true),
             )
         } + json.objects("addons").map {
-            val needs = "Needs a connection: set it up on LocalAI's web page.".takeIf { _ -> it.optBoolean("needs_connection") }
+            val needs = tr("Needs a connection: set it up on LocalAI's web page.").takeIf { _ -> it.optBoolean("needs_connection") }
             Switch(
                 SwitchKind.ADDON, it.getString("id"), it.text("title").ifBlank { it.getString("id") },
-                needs ?: it.text("description").ifBlank { "${it.optInt("tools")} tools" }, on = !it.optBoolean("off"),
+                needs ?: it.text("description").ifBlank { tr("{} tools", it.optInt("tools")) }, on = !it.optBoolean("off"),
             )
         } + json.objects("servers").map {
-            Switch(SwitchKind.MCP, it.getString("name"), it.getString("name"), it.reasonOr("MCP server of the model"), on = it.getString("name") !in off, usable = it.optBoolean("usable", true))
+            Switch(SwitchKind.MCP, it.getString("name"), it.getString("name"), it.reasonOr(tr("MCP server of the model")), on = it.getString("name") !in off, usable = it.optBoolean("usable", true))
         } + json.objects("connectors").map {
             val id = "connector:" + it.getString("id")
-            Switch(SwitchKind.MCP, id, it.text("name").ifBlank { it.getString("id") }, it.reasonOr("Your MCP connector"), on = id !in off, usable = it.optBoolean("usable", true))
+            Switch(SwitchKind.MCP, id, it.text("name").ifBlank { it.getString("id") }, it.reasonOr(tr("Your MCP connector")), on = id !in off, usable = it.optBoolean("usable", true))
         }
         // One switched off that this model doesn't have stays listed, so saving the switches never turns it on unseen.
-        return rows + (off - rows.map(Switch::id).toSet()).map { Switch(SwitchKind.MCP, it, it.removePrefix("connector:"), "Not available with this model", on = false, usable = false) }
+        return rows + (off - rows.map(Switch::id).toSet()).map { Switch(SwitchKind.MCP, it, it.removePrefix("connector:"), tr("Not available with this model"), on = false, usable = false) }
     }
 
-    private fun JSONObject.reasonOr(text: String) = if (optBoolean("usable", true)) text else text("reason").ifBlank { "Not available now" }
+    private fun JSONObject.reasonOr(text: String) = if (optBoolean("usable", true)) text else text("reason").ifBlank { tr("Not available now") }
 
     /** What the project attaches is on, whatever the switch says. */
     private fun lock(rows: List<Switch>, attached: ToolLists): List<Switch> {
@@ -194,20 +195,20 @@ object Tools {
     private fun reason(json: JSONObject): String {
         val name = json.text("title").ifBlank { json.text("subject") }
         return when (val code = json.text("code")) {
-            "model_local" -> "The model runs on this server"
-            "model_proxy", "model_external" -> "$name runs outside this server"
-            "model_unknown", "model_too_deep" -> "It isn't known where $name runs"
-            "model_tools" -> "The model has tools of its own"
-            "web" -> "Web search sends its queries out"
-            "shell_host", "shell_network", "shell_rules", "shell_unenforced" -> "Commands can reach the network"
-            "shell_offline" -> "Commands have no network"
-            "addon" -> "$name can connect to other services"
-            "mcp_server", "mcp_connector" -> "$name can send words to other services"
-            "helper_model" -> "Another model it uses may be outside this server"
-            "client_tools" -> "Media tools may use a model outside this server"
-            "saved_agents" -> "Saved agents run with their own model and tools"
-            "admin_tools" -> "Server tools can download models"
-            "no_tools" -> "No tools send words out"
+            "model_local" -> tr("The model runs on this server")
+            "model_proxy", "model_external" -> tr("{} runs outside this server", name)
+            "model_unknown", "model_too_deep" -> tr("It isn't known where {} runs", name)
+            "model_tools" -> tr("The model has tools of its own")
+            "web" -> tr("Web search sends its queries out")
+            "shell_host", "shell_network", "shell_rules", "shell_unenforced" -> tr("Commands can reach the network")
+            "shell_offline" -> tr("Commands have no network")
+            "addon" -> tr("{} can connect to other services", name)
+            "mcp_server", "mcp_connector" -> tr("{} can send words to other services", name)
+            "helper_model" -> tr("Another model it uses may be outside this server")
+            "client_tools" -> tr("Media tools may use a model outside this server")
+            "saved_agents" -> tr("Saved agents run with their own model and tools")
+            "admin_tools" -> tr("Server tools can download models")
+            "no_tools" -> tr("No tools send words out")
             else -> name.ifBlank { code.replace('_', ' ') }
         }
     }

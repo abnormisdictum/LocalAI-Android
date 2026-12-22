@@ -6,6 +6,7 @@ import app.localchat.core.Signal
 import app.localchat.core.live
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.projects.Waiting
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -96,7 +97,7 @@ object ChatFeed {
             "reasoning" -> ChatEvent.Reasoning(json.text("text"), turn)
             "tool_start", "tool_end" -> json.optJSONObject("tool")?.let { ChatEvent.Tool(toolLine(it, turn), done = kind == "tool_end") }
             "pending_delivered" -> ChatEvent.Delivered(json.texts("ids"))
-            "error" -> ChatEvent.Failed(json.text("text").ifEmpty { json.text("detail") }.ifEmpty { "The reply failed." })
+            "error" -> ChatEvent.Failed(json.text("text").ifEmpty { json.text("detail") }.ifEmpty { tr("The reply failed.") })
             "turn_end" -> ChatEvent.TurnEnd
             "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Request(usage(it)) }
             "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))

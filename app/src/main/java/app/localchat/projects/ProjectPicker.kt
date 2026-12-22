@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.ui.FilterField
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
@@ -35,15 +36,15 @@ fun ProjectPicker(title: String, projects: List<Project>, selected: String?, non
     ModalBottomSheet(onDismissRequest = onDismiss) {
         var query by remember { mutableStateOf("") }
         val found = projects.filter { it.name.contains(query.trim(), ignoreCase = true) }
-        val tick = @Composable { on: Boolean -> if (on) Icon(Icons.Outlined.Check, "Chosen", tint = MaterialTheme.colorScheme.primary) }
+        val tick = @Composable { on: Boolean -> if (on) Icon(Icons.Outlined.Check, tr("Chosen"), tint = MaterialTheme.colorScheme.primary) }
         LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 16.dp), contentPadding = ListPadding) {
             item { Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp)) }
-            if (projects.size > SEARCH_FROM) item { FilterField(query, { query = it }, "Find a project") }
+            if (projects.size > SEARCH_FROM) item { FilterField(query, { query = it }, tr("Find a project")) }
             if (none != null && query.isBlank()) item { Item(none, Icons.Outlined.FolderOff, onClick = { onPick(null) }, trailing = { tick(selected == "") }) }
             items(found, key = { it.id }) { project ->
                 Item(project.name, Icons.Outlined.Folder, project.description, onClick = { onPick(project) }, trailing = { tick(selected == project.id) })
             }
-            if (projects.isEmpty()) item { Hint("No active projects yet. Make one under Projects in the side panel.") }
+            if (projects.isEmpty()) item { Hint(tr("No active projects yet. Make one under Projects in the side panel.")) }
         }
     }
 

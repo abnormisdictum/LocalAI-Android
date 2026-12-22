@@ -23,6 +23,7 @@ import app.localchat.automations.moment
 import app.localchat.core.Http
 import app.localchat.core.all
 import app.localchat.core.models
+import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.Field
 import app.localchat.ui.Hint
@@ -49,62 +50,62 @@ fun RouterScreen(http: Http, onBack: () -> Unit) {
     val remote = rememberRemote { Routing(Routers.list(http), Routers.choices(http), http.models()) }
     var editing by remember { mutableStateOf<Router?>(null) }
     var fresh by rememberSaveable { mutableStateOf(false) }
-    Section("Model router", onBack, remote, edited = editing != null, button = {
-        if (editing == null && remote.data != null) ActionButton("New router", Icons.Outlined.Add) { fresh = true; editing = Router("smart", listOf(Way("", "", "")), "") }
+    Section(tr("Model router"), onBack, remote, edited = editing != null, button = {
+        if (editing == null && remote.data != null) ActionButton(tr("New router"), Icons.Outlined.Add) { fresh = true; editing = Router("smart", listOf(Way("", "", "")), "") }
     }) {
         val data = remote.data ?: return@Section
         val now = editing
         Stack {
             if (now != null) return@Stack RouterForm(now, fresh, data.models - data.routers.map(Router::name).toSet(), !remote.busy, { editing = it }) { remote.act { Routers.save(http, now, fresh); editing = null; fresh = false } }
-            if (data.routers.isEmpty()) Hint("A router is a model of its own that hands each message to the one that suits it: a small one for short questions, a larger one for code. Pick it in a chat like any other.")
+            if (data.routers.isEmpty()) Hint(tr("A router is a model of its own that hands each message to the one that suits it: a small one for short questions, a larger one for code. Pick it in a chat like any other."))
             data.routers.forEach { router ->
                 Tray(router.name) {
-                    Hint("Picks a model for each message")
+                    Hint(tr("Picks a model for each message"))
                     router.ways.forEach { PanelRow(it.label, it.about) { Text(it.model) } }
-                    if (router.otherwise.isNotEmpty()) PanelRow("Everything else", "") { Text(router.otherwise) }
-                    TextButton(onClick = { remote.act { editing = router.copy(judge = Routers.judge(http, router.name)); fresh = false } }) { Text("Edit") }
+                    if (router.otherwise.isNotEmpty()) PanelRow(tr("Everything else"), "") { Text(router.otherwise) }
+                    TextButton(onClick = { remote.act { editing = router.copy(judge = Routers.judge(http, router.name)); fresh = false } }) { Text(tr("Edit")) }
                 }
             }
             if (data.routers.isNotEmpty()) Trying(http, data.routers.map(Router::name))
-            if (data.choices.isNotEmpty()) ListHeader("Last choices")
+            if (data.choices.isNotEmpty()) ListHeader(tr("Last choices"))
             data.choices.forEach { Item(it.model, Icons.Outlined.AltRoute, listOf(about(it), moment(it.at)).filter(String::isNotEmpty).joinToString(" · ")) }
         }
     }
 }
 
 private fun about(choice: Choice) = listOf(
-    choice.label.ifEmpty { "Everything else" }, if (choice.remembered) "remembered" else if (choice.label.isNotEmpty() && choice.sure in 0.0..1.0) "%.0f%% sure".format(choice.sure * 100) else "", if (choice.at.isEmpty()) "${choice.millis} ms" else "",
+    choice.label.ifEmpty { tr("Everything else") }, if (choice.remembered) tr("remembered") else if (choice.label.isNotEmpty() && choice.sure in 0.0..1.0) tr("%.0f%% sure").format(choice.sure * 100) else "", if (choice.at.isEmpty()) tr("{} ms", choice.millis) else "",
 ).filter(String::isNotEmpty).joinToString(" · ")
 
 @Composable
-private fun Trying(http: Http, routers: List<String>) = Tray("Try it") {
+private fun Trying(http: Http, routers: List<String>) = Tray(tr("Try it")) {
     var router by rememberSaveable { mutableStateOf(routers.first()) }
     var message by rememberSaveable { mutableStateOf("") }
     var choice by remember { mutableStateOf<Choice?>(null) }
     val remote = rememberRemote {}
     Status(remote)
     if (routers.size > 1) OneOf(routers.map { it to it }, router, { router = it; choice = null })
-    Field(message, { message = it; choice = null }, "Message", Icons.Outlined.Edit)
-    SideButton("Which model?", Icons.Outlined.AltRoute, enabled = message.isNotBlank() && !remote.busy) { remote.act { choice = Routers.ask(http, router, message) } }
-    choice?.let { PanelRow(it.model.ifEmpty { "None" }, about(it), Icons.Outlined.Memory) }
+    Field(message, { message = it; choice = null }, tr("Message"), Icons.Outlined.Edit)
+    SideButton(tr("Which model?"), Icons.Outlined.AltRoute, enabled = message.isNotBlank() && !remote.busy) { remote.act { choice = Routers.ask(http, router, message) } }
+    choice?.let { PanelRow(it.model.ifEmpty { tr("None") }, about(it), Icons.Outlined.Memory) }
 }
 
 @Composable
 private fun RouterForm(router: Router, fresh: Boolean, models: List<String>, free: Boolean, onChange: (Router) -> Unit, onSave: () -> Unit) {
     val options = models.associateWith { it }
-    if (fresh) Field(router.name, { onChange(router.copy(name = it.trim())) }, "Name", Icons.Outlined.Badge)
+    if (fresh) Field(router.name, { onChange(router.copy(name = it.trim())) }, tr("Name"), Icons.Outlined.Badge)
     router.ways.forEachIndexed { at, way ->
         val set = { next: Way -> onChange(router.copy(ways = router.ways.toMutableList().also { it[at] = next })) }
-        Tray("Choice ${at + 1}") {
-            Field(way.label, { set(way.copy(label = it)) }, "Kind, such as Code", Icons.AutoMirrored.Outlined.Label)
-            Field(way.about, { set(way.copy(about = it)) }, "What belongs to it", Icons.Outlined.Description, lines = 2)
-            Picker("Goes to", Icons.Outlined.Memory, way.model, options, gone = way.model.ifEmpty { "Pick a model" }) { set(way.copy(model = it)) }
-            if (router.ways.size > 1) TextButton(onClick = { onChange(router.copy(ways = router.ways - way)) }) { Text("Remove") }
+        Tray(tr("Choice {}", at + 1)) {
+            Field(way.label, { set(way.copy(label = it)) }, tr("Kind, such as Code"), Icons.AutoMirrored.Outlined.Label)
+            Field(way.about, { set(way.copy(about = it)) }, tr("What belongs to it"), Icons.Outlined.Description, lines = 2)
+            Picker(tr("Goes to"), Icons.Outlined.Memory, way.model, options, gone = way.model.ifEmpty { tr("Pick a model") }) { set(way.copy(model = it)) }
+            if (router.ways.size > 1) TextButton(onClick = { onChange(router.copy(ways = router.ways - way)) }) { Text(tr("Remove")) }
         }
     }
-    TextButton(onClick = { onChange(router.copy(ways = router.ways + Way("", "", ""))) }) { Text("Add a choice") }
-    Picker("Everything else goes to", Icons.Outlined.Memory, router.otherwise, options, gone = router.otherwise.ifEmpty { "Pick a model" }) { onChange(router.copy(otherwise = it)) }
-    Picker("Told apart by", Icons.Outlined.Psychology, router.judge, options, gone = router.judge.ifEmpty { "Pick a small, quick model" }) { onChange(router.copy(judge = it)) }
+    TextButton(onClick = { onChange(router.copy(ways = router.ways + Way("", "", ""))) }) { Text(tr("Add a choice")) }
+    Picker(tr("Everything else goes to"), Icons.Outlined.Memory, router.otherwise, options, gone = router.otherwise.ifEmpty { tr("Pick a model") }) { onChange(router.copy(otherwise = it)) }
+    Picker(tr("Told apart by"), Icons.Outlined.Psychology, router.judge, options, gone = router.judge.ifEmpty { tr("Pick a small, quick model") }) { onChange(router.copy(judge = it)) }
     val whole = router.name.isNotEmpty() && router.otherwise.isNotEmpty() && router.judge.isNotEmpty() && router.ways.all { it.label.isNotBlank() && it.about.isNotBlank() && it.model.isNotEmpty() }
-    MainButton("Save", Icons.Outlined.Save, enabled = free && whole, onClick = onSave)
+    MainButton(tr("Save"), Icons.Outlined.Save, enabled = free && whole, onClick = onSave)
 }

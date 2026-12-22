@@ -2,6 +2,7 @@ package app.localchat.create
 
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -42,7 +43,7 @@ data class Transcript(val parts: List<Said>) {
         fun of(json: JSONObject): Transcript {
             val segments = json.objects("segments")
             val speakers = segments.map { it.text("speaker") }.filter(String::isNotEmpty).distinct()
-            val parts = segments.map { Said(it.optDouble("start", 0.0), it.optDouble("end", 0.0), speakers.indexOf(it.text("speaker")).let { at -> if (at < 0) "" else "Speaker ${at + 1}" }, it.text("text").trim()) }
+            val parts = segments.map { Said(it.optDouble("start", 0.0), it.optDouble("end", 0.0), speakers.indexOf(it.text("speaker")).let { at -> if (at < 0) "" else tr("Speaker {}", at + 1) }, it.text("text").trim()) }
             return Transcript(parts.filter { it.text.isNotEmpty() }.ifEmpty { listOf(Said(0.0, json.optDouble("duration", 0.0), "", json.text("text").trim())).filter { it.text.isNotEmpty() } })
         }
 

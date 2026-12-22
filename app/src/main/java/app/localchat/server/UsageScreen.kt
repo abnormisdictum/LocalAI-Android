@@ -28,6 +28,7 @@ import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.number
+import app.localchat.core.tr
 import app.localchat.ui.Figures
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
@@ -53,8 +54,8 @@ private const val PACE_MS = 5_000L
 fun UsageScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
     val admin = LocalAccess.current.admin
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Section(if (admin) "Usage and activity" else "Usage", onBack) {
-        if (admin) Tabs(tab, "Usage", "Requests", "Logs") { tab = it }
+    Section(if (admin) tr("Usage and activity") else tr("Usage"), onBack) {
+        if (admin) Tabs(tab, tr("Usage"), tr("Requests"), tr("Logs")) { tab = it }
         when (tab) {
             1 -> Requests(http, onOpen)
             2 -> Logs(http)
@@ -70,14 +71,14 @@ private fun Used(http: Http, admin: Boolean) {
     val remote = key(period) { rememberRemote { Activity.usage(http, period, admin) } }
     Status(remote)
     Stack {
-        OneOf(listOf("day" to "Day", "week" to "Week", "month" to "Month"), period, { period = it })
+        OneOf(listOf("day" to tr("Day"), "week" to tr("Week"), "month" to tr("Month")), period, { period = it })
         val all = remote.data ?: return@Stack
-        if (all.people.size > 1) Picker("Used by", Icons.Outlined.Person, user, mapOf("" to "Everyone") + all.people, gone = "Everyone") { user = it }
+        if (all.people.size > 1) Picker(tr("Used by"), Icons.Outlined.Person, user, mapOf("" to tr("Everyone")) + all.people, gone = tr("Everyone")) { user = it }
         val usage = all.of(user.takeIf { it in all.people }.orEmpty())
-        Tray(when (period) { "day" -> "Today"; "week" -> "This week"; else -> "This month" }) {
-            Figures(short(usage.tokens) to "tokens", "%,d".format(usage.requests) to "requests", short(if (usage.requests > 0) usage.tokens / usage.requests else 0) to "tokens each")
+        Tray(when (period) { "day" -> tr("Today"); "week" -> tr("This week"); else -> tr("This month") }) {
+            Figures(short(usage.tokens) to "tokens", "%,d".format(usage.requests) to "requests", short(if (usage.requests > 0) usage.tokens / usage.requests else 0) to tr("tokens each"))
         }
-        if (usage.models.isNotEmpty()) Tray("By model") {
+        if (usage.models.isNotEmpty()) Tray(tr("By model")) {
             val most = usage.models.first().second.coerceAtLeast(1)
             usage.models.forEach { (model, tokens) -> Meter(model, short(tokens), tokens.toFloat() / most) }
         }
@@ -98,8 +99,8 @@ private fun Requests(http: Http, onOpen: (Page) -> Unit) {
     WhileSeen(remote, { PACE_MS }) { if (remote.data != null) remote.renew() }
     Status(remote)
     LazyColumn(contentPadding = ListPadding) {
-        item { OneOf(listOf(false to "All", true to "Failed"), failed, { failed = it }) }
-        if (remote.data?.isEmpty() == true) item { Hint("Nothing yet. Requests are kept only while tracing is on, in the server settings under Diagnostics.") }
+        item { OneOf(listOf(false to tr("All"), true to tr("Failed")), failed, { failed = it }) }
+        if (remote.data?.isEmpty() == true) item { Hint(tr("Nothing yet. Requests are kept only while tracing is on, in the server settings under Diagnostics.")) }
         items(remote.data.orEmpty().filter { !failed || it.failed }, key = Request::id) { request ->
             Item(request.title, if (request.failed) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle, about(request), onClick = { onOpen(Page(Place.REQUEST, request.id)) })
         }
@@ -107,19 +108,19 @@ private fun Requests(http: Http, onOpen: (Page) -> Unit) {
 }
 
 private fun about(request: Request) = listOf(
-    moment(request.at), request.who, if (request.failed) request.error.ifEmpty { "Failed (${request.status})" } else "%,d ms".format(request.millis),
+    moment(request.at), request.who, if (request.failed) request.error.ifEmpty { tr("Failed ({})", request.status) } else tr("%,d ms").format(request.millis),
 ).filter(String::isNotEmpty).joinToString(" · ")
 
 /** One request: how it went, and what was sent and answered as far as the server kept it. */
 @Composable
 fun RequestScreen(http: Http, id: String, onBack: () -> Unit) {
     val remote = rememberRemote { Activity.request(http, id) }
-    Section(remote.data?.request?.title ?: "Request", onBack, remote) {
+    Section(remote.data?.request?.title ?: tr("Request"), onBack, remote) {
         val (request, asked, answered) = remote.data ?: return@Section
         Stack {
             Hint(about(request))
             Hint("${request.method} ${request.path}")
-            listOf("Sent" to asked, "Answered" to answered).forEach { (title, text) -> if (text.isNotEmpty()) Tray(title) { Log(text) } }
+            listOf(tr("Sent") to asked, tr("Answered") to answered).forEach { (title, text) -> if (text.isNotEmpty()) Tray(title) { Log(text) } }
         }
     }
 }
@@ -131,9 +132,9 @@ private fun Logs(http: Http) {
     Status(remote)
     Stack {
         val models = remote.data ?: return@Stack
-        if (models.isEmpty()) return@Stack Hint("No engine has written anything yet. Logs are kept only while this is on in the server settings under Diagnostics.")
+        if (models.isEmpty()) return@Stack Hint(tr("No engine has written anything yet. Logs are kept only while this is on in the server settings under Diagnostics."))
         val shown = model.ifEmpty { models.first() }
-        Picker("Model", Icons.Outlined.Memory, shown, models.associateWith { it }, gone = shown) { model = it }
+        Picker(tr("Model"), Icons.Outlined.Memory, shown, models.associateWith { it }, gone = shown) { model = it }
         key(shown) { ModelLog(http, shown) }
     }
 }
@@ -146,8 +147,8 @@ fun ModelLog(http: Http, model: String) {
     WhileSeen(remote, { PACE_MS }) { if (remote.data != null) remote.renew() }
     Status(remote)
     val text = remote.data ?: return
-    if (text.isEmpty()) return Hint("Its engine has written nothing yet.")
-    TextButton(onClick = { copy(text) }) { Text("Copy") }
+    if (text.isEmpty()) return Hint(tr("Its engine has written nothing yet."))
+    TextButton(onClick = { copy(text) }) { Text(tr("Copy")) }
     Tray { Log(text) }
 }
 

@@ -71,6 +71,7 @@ import app.localchat.chat.pending
 import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.files.Adding
 import app.localchat.files.Uploads
 import app.localchat.files.what
@@ -108,29 +109,29 @@ fun KnowledgeScreen(http: Http, go: (Page) -> Unit, onBack: () -> Unit) {
     var naming by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("") }
     val library = remote.data ?: Library(emptyList())
-    Section("Knowledge", onBack = onBack, remote = remote, button = {
-        ActionButton("New collection", Icons.Outlined.Add) { naming = true }
+    Section(tr("Knowledge"), onBack = onBack, remote = remote, button = {
+        ActionButton(tr("New collection"), Icons.Outlined.Add) { naming = true }
     }) {
         if (remote.data != null && library.collections.isEmpty() && library.shared.isEmpty()) {
-            EmptyState(Icons.AutoMirrored.Outlined.MenuBook, "Collections hold documents and web pages that chats and agents can search. Make one, then add files or web pages to it.")
+            EmptyState(Icons.AutoMirrored.Outlined.MenuBook, tr("Collections hold documents and web pages that chats and agents can search. Make one, then add files or web pages to it."))
         }
         LazyColumn(contentPadding = ListPadding) {
             item { SearchNotes(library) }
-            if (library.collections.size + library.shared.size > 4) item { FilterField(filter, { filter = it }, "Find a collection") }
+            if (library.collections.size + library.shared.size > 4) item { FilterField(filter, { filter = it }, tr("Find a collection")) }
             val mine = library.collections.filter { it.contains(filter, ignoreCase = true) }
             val shared = library.shared.filter { it.title.contains(filter, ignoreCase = true) }
-            if (shared.isNotEmpty() && mine.isNotEmpty()) item { ListHeader("Yours") }
+            if (shared.isNotEmpty() && mine.isNotEmpty()) item { ListHeader(tr("Yours")) }
             items(mine) { name ->
                 Item(name, Icons.Outlined.FolderOpen, onClick = { go(Page(Place.COLLECTION, name)) }, trailing = {
                     CollectionMenu(name, onReset = { remote.act { Knowledge.reset(http, name) } }, onDelete = { remote.act { Knowledge.delete(http, name) } })
                 })
             }
-            if (shared.isNotEmpty()) item { ListHeader("Shared with you") }
+            if (shared.isNotEmpty()) item { ListHeader(tr("Shared with you")) }
             items(shared) { item -> SharedItem(item) { go(Page(Place.COLLECTION, item.name, item.title, item.role)) } }
         }
     }
     if (naming) {
-        AskText("New collection", "Name", Icons.Outlined.CreateNewFolder, onDismiss = { naming = false }, onDone = { name ->
+        AskText(tr("New collection"), tr("Name"), Icons.Outlined.CreateNewFolder, onDismiss = { naming = false }, onDone = { name ->
             naming = false
             remote.act { Knowledge.create(http, name) }
         })
@@ -143,21 +144,21 @@ private fun SearchNotes(library: Library) = Column(verticalArrangement = Arrange
     if (!library.embeddingInstalled) {
         Notice(
             Icons.Outlined.WarningAmber,
-            if (library.embeddingModel.isBlank()) "No search model is set on the server, so collections can't be searched yet. An administrator can set one in Server settings."
-            else "Searching needs the model \"${library.embeddingModel}\", which isn't installed. " +
-                if (LocalAccess.current.admin) "Install it from Models." else "Ask an administrator to install it.",
+            if (library.embeddingModel.isBlank()) tr("No search model is set on the server, so collections can't be searched yet. An administrator can set one in Server settings.")
+            else tr("Searching needs the model \"{}\", which isn't installed. ", library.embeddingModel) +
+                if (LocalAccess.current.admin) tr("Install it from Models.") else tr("Ask an administrator to install it."),
         )
     }
     when (library.searchMode) {
-        "hybrid" -> Hint("Search finds passages by meaning and by matching words.")
-        "semantic" -> Hint("Search finds passages by meaning, even when the words differ.")
+        "hybrid" -> Hint(tr("Search finds passages by meaning and by matching words."))
+        "semantic" -> Hint(tr("Search finds passages by meaning, even when the words differ."))
     }
 }
 
 /** A shared collection: whose it is, and whether you may change it. */
 @Composable
 private fun SharedItem(item: SharedCollection, onClick: () -> Unit) =
-    Item(item.title, Icons.Outlined.FolderShared, listOf(item.owner.takeIf(String::isNotBlank)?.let { "From $it" }, if (item.role == "editor") "Can edit" else "View only").filterNotNull().joinToString(" · "), onClick)
+    Item(item.title, Icons.Outlined.FolderShared, listOf(item.owner.takeIf(String::isNotBlank)?.let { tr("From {}", it) }, if (item.role == "editor") tr("Can edit") else tr("View only")).filterNotNull().joinToString(" · "), onClick)
 
 /** The ⋮ menu of a collection: empty it or delete it, each after asking. */
 @Composable
@@ -165,17 +166,17 @@ private fun CollectionMenu(name: String, onReset: () -> Unit, onDelete: () -> Un
     var menu by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<String?>(null) }
     Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More for $name") }
+        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, tr("More for {}", name)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Empty collection") }, leadingIcon = { Icon(Icons.Outlined.CleaningServices, null) }, onClick = { menu = false; asking = "empty" })
-            DropdownMenuItem(text = { Text("Delete collection") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; asking = "delete" })
+            DropdownMenuItem(text = { Text(tr("Empty collection")) }, leadingIcon = { Icon(Icons.Outlined.CleaningServices, null) }, onClick = { menu = false; asking = "empty" })
+            DropdownMenuItem(text = { Text(tr("Delete collection")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; asking = "delete" })
         }
     }
     asking?.let { what ->
         Confirm(
-            title = if (what == "empty") "Empty $name?" else "Delete $name?",
-            text = if (what == "empty") "This removes every document from the collection on the server. The collection and its web pages stay." else "This removes the collection and all its documents from the server.",
-            action = if (what == "empty") "Empty" else "Delete",
+            title = if (what == "empty") tr("Empty {}?", name) else tr("Delete {}?", name),
+            text = if (what == "empty") tr("This removes every document from the collection on the server. The collection and its web pages stay.") else tr("This removes the collection and all its documents from the server."),
+            action = if (what == "empty") tr("Empty") else tr("Delete"),
             onConfirm = { asking = null; if (what == "empty") onReset() else onDelete() },
             onDismiss = { asking = null },
         )
@@ -196,11 +197,11 @@ fun CollectionScreen(http: Http, page: Page, uploads: Uploads, onBack: () -> Uni
     LaunchedEffect(added) { if (added != 0 && documents.data != null) documents.reload() }
     Section(opened.title, onBack, button = {
         if (tab == 0 && opened.canEdit) {
-            ActionButton("Add files", Icons.Outlined.UploadFile) { picker.launch(arrayOf("*/*")) }
+            ActionButton(tr("Add files"), Icons.Outlined.UploadFile) { picker.launch(arrayOf("*/*")) }
         }
     }) {
         PrimaryTabRow(selectedTabIndex = tab) {
-            listOf("Documents" to Icons.Outlined.Description, "Web pages" to Icons.Outlined.Language, "Search" to Icons.Outlined.Search).forEachIndexed { index, (label, icon) ->
+            listOf(tr("Documents") to Icons.Outlined.Description, tr("Web pages") to Icons.Outlined.Language, tr("Search") to Icons.Outlined.Search).forEachIndexed { index, (label, icon) ->
                 Tab(tab == index, onClick = { tab = index }, text = { Text(label) }, icon = { Icon(icon, null) })
             }
         }
@@ -220,12 +221,12 @@ fun CollectionScreen(http: Http, page: Page, uploads: Uploads, onBack: () -> Uni
 fun AddingFiles(adding: Adding, onDismiss: (String) -> Unit) = Column {
     adding.now?.let { file ->
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (adding.total == 1) "Adding a file" else "Adding ${adding.total} files", style = MaterialTheme.typography.titleSmall)
+            Text(if (adding.total == 1) tr("Adding a file") else tr("Adding {} files", adding.total), style = MaterialTheme.typography.titleSmall)
             LinearProgressIndicator(progress = { adding.done.toFloat() / adding.total }, modifier = Modifier.fillMaxWidth())
-            Hint("${minOf(adding.done + 1, adding.total)} of ${adding.total} · $file")
+            Hint(tr("{} of {} · {}", minOf(adding.done + 1, adding.total), adding.total, file))
         }
     }
-    adding.failed.forEach { (file, why) -> ErrorBanner("$file wasn't added: $why", action = "Dismiss") { onDismiss(file) } }
+    adding.failed.forEach { (file, why) -> ErrorBanner(tr("{} wasn't added: {}", file, why), action = tr("Dismiss")) { onDismiss(file) } }
 }
 
 /** The documents of a collection: filter them, read what the server stored, delete one. */
@@ -235,10 +236,10 @@ private fun Documents(http: Http, opened: Opened, remote: Remote<List<String>>) 
     var reading by remember { mutableStateOf<String?>(null) }
     Status(remote)
     if (remote.data?.isEmpty() == true) {
-        EmptyState(Icons.Outlined.Description, if (opened.canEdit) "No documents yet. Add files, or have web pages read in." else "This collection has no documents yet.")
+        EmptyState(Icons.Outlined.Description, if (opened.canEdit) tr("No documents yet. Add files, or have web pages read in.") else tr("This collection has no documents yet."))
     }
     LazyColumn(contentPadding = ListPadding) {
-        if (remote.data.orEmpty().size > 5) item { FilterField(filter, { filter = it }, "Find a document") }
+        if (remote.data.orEmpty().size > 5) item { FilterField(filter, { filter = it }, tr("Find a document")) }
         items(remote.data.orEmpty().filter { it.contains(filter, ignoreCase = true) }) { entry ->
             Item(entry, Icons.Outlined.Description, onClick = { reading = entry }, trailing = {
                 if (opened.canEdit) DeleteButton(entry) { remote.act { Knowledge.deleteEntry(http, opened.name, entry) } }
@@ -260,13 +261,13 @@ private fun EntryDialog(http: Http, collection: String, entry: String, onDismiss
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Status(remote)
-                if (remote.data != null) Hint(if (content.chunks == 1) "Stored as 1 passage." else "Stored as ${content.chunks} passages.")
+                if (remote.data != null) Hint(if (content.chunks == 1) tr("Stored as 1 passage.") else tr("Stored as {} passages.", content.chunks))
                 SelectionContainer(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    Text(content.text.ifBlank { if (remote.data != null) "No text was stored for this document." else "" }, style = MaterialTheme.typography.bodySmall)
+                    Text(content.text.ifBlank { if (remote.data != null) tr("No text was stored for this document.") else "" }, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close")) } },
     )
 }
 
@@ -286,12 +287,12 @@ private fun WebPages(http: Http, opened: Opened) {
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Add a web page", style = MaterialTheme.typography.titleMedium)
-                        Field(url, { url = it }, "Page address", Icons.Outlined.Language)
+                        Text(tr("Add a web page"), style = MaterialTheme.typography.titleMedium)
+                        Field(url, { url = it }, tr("Page address"), Icons.Outlined.Language)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OutlinedTextField(
                                 hours, { hours = it.filter(Char::isDigit) },
-                                label = { Text("Read again every (hours)") },
+                                label = { Text(tr("Read again every (hours)")) },
                                 leadingIcon = { Icon(Icons.Outlined.Schedule, null) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -300,17 +301,17 @@ private fun WebPages(http: Http, opened: Opened) {
                             FilledTonalButton(
                                 onClick = { remote.act { Knowledge.addSource(http, opened.name, url.trim(), (hours.toIntOrNull() ?: 1).coerceAtLeast(1) * 60); url = "" } },
                                 enabled = url.isNotBlank() && !remote.busy,
-                            ) { Text("Add") }
+                            ) { Text(tr("Add")) }
                         }
                     }
                 }
             }
         }
-        if (remote.data?.isEmpty() == true) item { Hint("No web pages yet. The server reads a page in and keeps it up to date on its own.") }
+        if (remote.data?.isEmpty() == true) item { Hint(tr("No web pages yet. The server reads a page in and keeps it up to date on its own.")) }
         items(remote.data.orEmpty(), key = { it.url }) { source ->
-            val every = if (source.minutes % 60 == 0) "every ${source.minutes / 60} h" else "every ${source.minutes} min"
-            val last = source.lastUpdate.take(16).replace('T', ' ').ifBlank { "not read yet" }
-            Item(source.url, Icons.Outlined.Language, "Read $every · last: $last", trailing = {
+            val every = if (source.minutes % 60 == 0) tr("every {} h", source.minutes / 60) else tr("every {} min", source.minutes)
+            val last = source.lastUpdate.take(16).replace('T', ' ').ifBlank { tr("not read yet") }
+            Item(source.url, Icons.Outlined.Language, tr("Read {} · last: {}", every, last), trailing = {
                 if (opened.canEdit) DeleteButton(source.url) { remote.act { Knowledge.removeSource(http, opened.name, source.url) } }
             })
         }
@@ -330,7 +331,7 @@ private fun TrySearch(http: Http, opened: Opened) {
         item {
             OutlinedTextField(
                 query, { query = it },
-                label = { Text("Ask something") },
+                label = { Text(tr("Ask something")) },
                 leadingIcon = { Icon(Icons.Outlined.TravelExplore, null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -340,7 +341,7 @@ private fun TrySearch(http: Http, opened: Opened) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Hint("Passages to find")
+                Hint(tr("Passages to find"))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf(3, 5, 10, 20).forEachIndexed { index, n ->
                         SegmentedButton(count == n, onClick = { count = n; if (query.isNotBlank() && hits != null) search() }, shape = SegmentedButtonDefaults.itemShape(index, 4)) { Text("$n") }
@@ -348,7 +349,7 @@ private fun TrySearch(http: Http, opened: Opened) {
                 }
             }
         }
-        hits?.let { found -> if (found.isEmpty()) item { Hint("Nothing matched. Try other words.") } }
+        hits?.let { found -> if (found.isEmpty()) item { Hint(tr("Nothing matched. Try other words.")) } }
         itemsIndexed(hits.orEmpty()) { index, passage -> PassageCard(index + 1, passage) }
     }
 }
@@ -365,7 +366,7 @@ private fun PassageCard(number: Int, passage: Passage) = Card(
         passage.score?.let { score ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LinearProgressIndicator(progress = { score.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.weight(1f))
-                Text("Match %.0f%%".format(score * 100), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Match %.0f%%").format(score * 100), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

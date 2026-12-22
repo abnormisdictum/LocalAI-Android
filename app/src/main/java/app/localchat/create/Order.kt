@@ -3,12 +3,13 @@ package app.localchat.create
 import androidx.compose.runtime.key
 import app.localchat.core.all
 import app.localchat.core.text
+import app.localchat.core.tr
 import kotlin.random.Random
 import kotlinx.coroutines.flow.filterNot
 import org.json.JSONObject
 
 /** What can be made: [flag] is the ability a model needs for it, and [feature] what the person must be allowed to use. */
-enum class Craft(val title: String, val line: String, val flag: String, val feature: String) {
+enum class Craft(private val words: String, private val more: String, val flag: String, val feature: String) {
     PICTURE("Picture", "Make, change, enlarge", "FLAG_IMAGE", "images"),
     VIDEO("Video", "From words or a picture", "FLAG_VIDEO", "video"),
     SPEECH("Speech", "Any text, any voice", "FLAG_TTS", "audio_speech"),
@@ -19,16 +20,20 @@ enum class Craft(val title: String, val line: String, val flag: String, val feat
     EDIT("Edit with words", "", "FLAG_IMAGE", "images"),
     PAINT("Paint an area", "", "FLAG_IMAGE", "images"),
     ENLARGE("Enlarge", "", "FLAG_UPSCALE", "images"),
-    SIMPLIFY("Fewer corners", "", "FLAG_3D", "images"),
-    ;
+    SIMPLIFY("Fewer corners", "", "FLAG_3D", "images");
+
+    val title get() = tr(words)
+    val line get() = tr(more)
 
     /** Whether it starts from nothing but words or a file of the person's; the others change something made before. */
     val starts get() = line.isNotEmpty()
 }
 
 /** The part a file plays in an [Order]. */
-enum class Role(val label: String) {
-    PICTURE("Picture"), START("Start picture"), END("End picture"), MASK("Painted area"), SOUND("Recording"), REFERENCE("The voice it should have"), MESH("3D object")
+enum class Role(private val words: String) {
+    PICTURE("Picture"), START("Start picture"), END("End picture"), MASK("Painted area"), SOUND("Recording"), REFERENCE("The voice it should have"), MESH("3D object");
+
+    val label get() = tr(words)
 }
 
 /**
@@ -46,10 +51,10 @@ data class Order(
     /** What is missing, in words; null when it can be made. */
     val problem: String?
         get() = when {
-            model.isBlank() -> "Your server has no model for this yet."
-            words.isBlank() && craft in setOf(Craft.PICTURE, Craft.SPEECH, Craft.MUSIC, Craft.EDIT, Craft.PAINT) -> "Say what to make."
-            craft == Craft.VIDEO && words.isBlank() && files.isEmpty() -> "Say what should happen, or choose a picture to start from."
-            else -> needs.firstOrNull { it !in files }?.let { "Choose: ${it.label.lowercase()}." }
+            model.isBlank() -> tr("Your server has no model for this yet.")
+            words.isBlank() && craft in setOf(Craft.PICTURE, Craft.SPEECH, Craft.MUSIC, Craft.EDIT, Craft.PAINT) -> tr("Say what to make.")
+            craft == Craft.VIDEO && words.isBlank() && files.isEmpty() -> tr("Say what should happen, or choose a picture to start from.")
+            else -> needs.firstOrNull { it !in files }?.let { tr("Choose: {}.", it.label.lowercase()) }
         }
 
     private val needs

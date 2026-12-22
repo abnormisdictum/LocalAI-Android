@@ -38,6 +38,7 @@ import androidx.core.net.toUri
 import app.localchat.chat.outbox
 import app.localchat.chat.pending
 import app.localchat.core.Http
+import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.photo
 import app.localchat.ui.Remote
@@ -89,9 +90,9 @@ fun PaintArea(http: Http, picture: String, area: Area) {
     LaunchedEffect(image) { area.width = image.width; area.height = image.height }
     val paint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
     Box(Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(MaterialTheme.shapes.large)) {
-        Image(image.asImageBitmap(), "Picture", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        Image(image.asImageBitmap(), tr("Picture"), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Canvas(
-            Modifier.fillMaxSize().semantics { contentDescription = "Painted area" }.pointerInput(area) {
+            Modifier.fillMaxSize().semantics { contentDescription = tr("Painted area") }.pointerInput(area) {
                 fun part(at: Offset) = Offset((at.x / size.width).coerceIn(0f, 1f), (at.y / size.height).coerceIn(0f, 1f))
                 detectDragGestures(onDragStart = { area.lines += listOf(part(it)) }) { move, _ ->
                     move.consume()
@@ -105,7 +106,7 @@ fun PaintArea(http: Http, picture: String, area: Area) {
             }
         }
     }
-    if (!area.isEmpty) TextButton(onClick = area::clear) { Text("Start over") }
+    if (!area.isEmpty) TextButton(onClick = area::clear) { Text(tr("Start over")) }
 }
 
 /** The picture at [address], a path in the person's files or an address on this phone. */
@@ -124,7 +125,7 @@ fun rememberPicture(http: Http, address: String): Remote<Bitmap> {
                         copy.delete()
                     }
                 }
-            } ?: error("This picture can't be read.")
+            } ?: error(tr("This picture can't be read."))
         }
     }
 }

@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.localchat.AppViewModel
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.inbox.asks
 import app.localchat.talk.Spoken
 import app.localchat.talk.Talk
@@ -86,31 +87,31 @@ fun LiveScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
         Column(Modifier.safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(vm.conversation.current?.title.orEmpty().ifBlank { "New chat" }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = onBack) { Icon(Icons.Outlined.Close, "Close") }
+                Text(vm.conversation.current?.title.orEmpty().ifBlank { tr("New chat") }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = onBack) { Icon(Icons.Outlined.Close, tr("Close")) }
             }
             Spacer(Modifier.weight(1f))
             Orb(talk.level.takeIf { talk.phase == Talk.Phase.LISTENING && !talk.muted } ?: 0f) { if (resting) talk.start() else talk.interrupt() }
             Text(
                 when {
-                    resting -> "Tap to talk"
-                    talk.muted && talk.phase == Talk.Phase.LISTENING -> "Microphone off"
-                    else -> talk.doing?.label ?: "Starting"
+                    resting -> tr("Tap to talk")
+                    talk.muted && talk.phase == Talk.Phase.LISTENING -> tr("Microphone off")
+                    else -> talk.doing?.label ?: tr("Starting")
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
             Column(Modifier.weight(2f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (talk.heard.isNotEmpty()) Text("“${talk.heard}”", Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 if (talk.reply.isNotEmpty()) Text(Spoken.text(talk.reply), Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                listOfNotNull(talk.problem, talk.note, "Something waits for your answer: say yes or no, or answer it in the chat.".takeIf { talk.asks.isNotEmpty() }).forEach { Text(it, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
+                listOfNotNull(talk.problem, talk.note, tr("Something waits for your answer: say yes or no, or answer it in the chat.").takeIf { talk.asks.isNotEmpty() }).forEach { Text(it, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
             }
-            Text("Your words and the answers are saved in this chat." + if (talk.talkOver) " Speak while it talks to interrupt." else " Tap the circle to interrupt.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(tr("Your words and the answers are saved in this chat.") + " " + if (talk.talkOver) tr("Speak while it talks to interrupt.") else tr("Tap the circle to interrupt."), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val colours = IconButtonDefaults.filledIconButtonColors(containerColor = LocalContentColor.current.copy(alpha = 0.15f), contentColor = LocalContentColor.current)
-                FilledIconButton(onClick = { talk.muted = !talk.muted }, Modifier.size(56.dp), colors = colours) { if (talk.muted) Icon(Icons.Outlined.MicOff, "Turn the microphone on") else Icon(Icons.Outlined.Mic, "Turn the microphone off") }
-                FilledIconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.size(56.dp), colors = colours) { Icon(Icons.Outlined.Image, "Show it a picture") }
-                FilledIconButton(onClick = onBack, Modifier.size(56.dp), colors = colours) { Icon(Icons.AutoMirrored.Outlined.Chat, "Go on in writing") }
-                FilledIconButton(onClick = onBack, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) { Icon(Icons.Outlined.Close, "End the talk") }
+                FilledIconButton(onClick = { talk.muted = !talk.muted }, Modifier.size(56.dp), colors = colours) { if (talk.muted) Icon(Icons.Outlined.MicOff, tr("Turn the microphone on")) else Icon(Icons.Outlined.Mic, tr("Turn the microphone off")) }
+                FilledIconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.size(56.dp), colors = colours) { Icon(Icons.Outlined.Image, tr("Show it a picture")) }
+                FilledIconButton(onClick = onBack, Modifier.size(56.dp), colors = colours) { Icon(Icons.AutoMirrored.Outlined.Chat, tr("Go on in writing")) }
+                FilledIconButton(onClick = onBack, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) { Icon(Icons.Outlined.Close, tr("End the talk")) }
             }
         }
     }
@@ -121,7 +122,7 @@ fun LiveScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 private fun Orb(level: Float, onClick: () -> Unit) {
     val size by animateFloatAsState(0.75f + 0.25f * level, label = "level")
     val colour = MaterialTheme.colorScheme.inversePrimary
-    Canvas(Modifier.size(200.dp).clip(CircleShape).clickable(onClickLabel = "Talk or interrupt", onClick = onClick).semantics { contentDescription = "Talk" }) {
+    Canvas(Modifier.size(200.dp).clip(CircleShape).clickable(onClickLabel = tr("Talk or interrupt"), onClick = onClick).semantics { contentDescription = tr("Talk") }) {
         listOf(1f to 0.2f, 0.72f to 0.45f, 0.45f to 1f).forEach { (part, alpha) -> drawCircle(colour.copy(alpha = alpha), this.size.minDimension / 2 * part * size) }
     }
 }

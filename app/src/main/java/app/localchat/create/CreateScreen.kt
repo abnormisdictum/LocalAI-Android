@@ -51,6 +51,7 @@ import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.all
+import app.localchat.core.tr
 import app.localchat.server.Models
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
@@ -89,11 +90,11 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
     val going = makings.filter { it.going && it.server.config.place == http.config.place }
     LaunchedEffect(going.size) { if (going.isEmpty() && work.data != null) work.reload() }
     val able = { flag: String -> models.data.orEmpty().any { !it.disabled && flag in it.capabilities } }
-    Section("Create", dock = dock, remote = models) {
+    Section(tr("Create"), dock = dock, remote = models) {
         Stack {
             Tray {
                 TextField(
-                    words, { words = it }, placeholder = { Text("What should it be?") }, minLines = 1, maxLines = 5, modifier = Modifier.fillMaxWidth(),
+                    words, { words = it }, placeholder = { Text(tr("What should it be?")) }, minLines = 1, maxLines = 5, modifier = Modifier.fillMaxWidth(),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -101,16 +102,16 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
                 )
                 val guess = Order.guess(words)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (words.isNotBlank()) Text("Sounds like: ${guess.title}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    if (words.isNotBlank()) Text(tr("Sounds like: {}", guess.title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.weight(1f))
                     dictate { words = "$words $it".trim() }
-                    FilledIconButton(onClick = { go(making(Order(guess, words.trim()))) }, enabled = words.isNotBlank()) { Icon(Icons.Outlined.ArrowUpward, "Go on") }
+                    FilledIconButton(onClick = { go(making(Order(guess, words.trim()))) }, enabled = words.isNotBlank()) { Icon(Icons.Outlined.ArrowUpward, tr("Go on")) }
                 }
             }
             val crafts = Craft.entries.filter { it.starts && LocalAccess.current.can(it.feature) }.map { craft -> Triple(craft.title, craft.line, craft.icon) to (craft.flag to making(Order(craft, words.trim()))) }
             val looks = listOf(
-                Triple("Find in a picture", "Things, depth and faces", Icons.Outlined.ImageSearch) to ("FLAG_DETECTION" to Page(Place.FIND)),
-                Triple("Whose voice is this?", "Voices your server knows", Icons.Outlined.RecordVoiceOver) to (Sense.VOICE.flag to Page(Place.WHO)),
+                Triple(tr("Find in a picture"), tr("Things, depth and faces"), Icons.Outlined.ImageSearch) to ("FLAG_DETECTION" to Page(Place.FIND)),
+                Triple(tr("Whose voice is this?"), tr("Voices your server knows"), Icons.Outlined.RecordVoiceOver) to (Sense.VOICE.flag to Page(Place.WHO)),
             ).filter { (_, to) -> LocalAccess.current.can(if (to.second.place == Place.FIND) "detection" else Sense.VOICE.feature) }
             val admin = LocalAccess.current.admin
             (crafts + looks).chunked(2).forEach { pair ->
@@ -119,18 +120,18 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
                         val (flag, page) = to
                         // Finding needs any one of three abilities; its page says which are missing.
                         val ready = models.data == null || able(flag) || page.place == Place.FIND && (able("FLAG_DEPTH") || able(Sense.FACE.flag))
-                        MakerTile(about.first, if (ready) about.second else "Install a model first", about.third, ready, Modifier.weight(1f)) { if (ready) go(page) else if (admin) go(Page(Place.MODELS)) }
+                        MakerTile(about.first, if (ready) about.second else tr("Install a model first"), about.third, ready, Modifier.weight(1f)) { if (ready) go(page) else if (admin) go(Page(Place.MODELS)) }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            going.forEach { making -> Item(making.order.title(), making.order.craft.icon, "Being made", onClick = { go(making(making.order)) }) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) } }
+            going.forEach { making -> Item(making.order.title(), making.order.craft.icon, tr("Being made"), onClick = { go(making(making.order)) }) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) } }
             Status(work)
             val made = work.data.orEmpty()
             if (made.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Your work", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { go(Page(Place.FILES, Studio.FOLDER, "Your work")) }) { Text("See all") }
+                    Text(tr("Your work"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { go(Page(Place.FILES, Studio.FOLDER, tr("Your work"))) }) { Text(tr("See all")) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     made.take(SHOWN).forEach { entry -> FileThumb(http, entry.path, 104.dp) { go(Page(Place.MADE, entry.path)) } }

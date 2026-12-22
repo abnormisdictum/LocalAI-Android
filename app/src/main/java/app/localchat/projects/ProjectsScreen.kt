@@ -41,6 +41,7 @@ import app.localchat.AppViewModel
 import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.files.what
 import app.localchat.talk.TalkStore
 import app.localchat.ui.ActionButton
@@ -59,7 +60,7 @@ import java.time.OffsetDateTime
 private const val NAME_MAX = 120
 
 /** The filters over the list, with the status each one shows (null: all). */
-private val filters = listOf("All" to null, "Active" to Project.ACTIVE, "Archived" to Project.ARCHIVED, "Broken" to Project.BROKEN)
+private val filters get() = listOf(tr("All") to null, tr("Active") to Project.ACTIVE, tr("Archived") to Project.ARCHIVED, tr("Broken") to Project.BROKEN)
 
 /**
  * The person's projects (mockup B): a search, filters by status with counts, one card per project and
@@ -77,16 +78,16 @@ fun ProjectsScreen(vm: AppViewModel, go: (Page) -> Unit, onBack: () -> Unit) {
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     val all = list.shown
     val shown = all.filter { (status == null || it.status == status) && (it.name + " " + it.description).contains(query.trim(), ignoreCase = true) }
-    Section("Projects", onBack = onBack, remote = remote, button = {
-        if (!list.off) ActionButton("New project", Icons.Outlined.Add) { creating = true }
+    Section(tr("Projects"), onBack = onBack, remote = remote, button = {
+        if (!list.off) ActionButton(tr("New project"), Icons.Outlined.Add) { creating = true }
     }) {
         Box(Modifier.fillMaxSize()) {
             when {
-                list.off -> EmptyState(Icons.Outlined.Layers, "Projects are not available on this server.")
-                remote.data != null && all.isEmpty() && list.shared.isEmpty() -> EmptyState(Icons.Outlined.Layers, "A project keeps the files, memory, tool choices and chats of one stream together. Start one with New project, then put chats in it.")
+                list.off -> EmptyState(Icons.Outlined.Layers, tr("Projects are not available on this server."))
+                remote.data != null && all.isEmpty() && list.shared.isEmpty() -> EmptyState(Icons.Outlined.Layers, tr("A project keeps the files, memory, tool choices and chats of one stream together. Start one with New project, then put chats in it."))
                 else -> LazyColumn(contentPadding = ListPadding) {
-                    item { Hint("A project keeps the files, memory, tool choices and chats of one stream together.") }
-                    item { FilterField(query, { query = it }, "Search projects") }
+                    item { Hint(tr("A project keeps the files, memory, tool choices and chats of one stream together.")) }
+                    item { FilterField(query, { query = it }, tr("Search projects")) }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             filters.forEach { (label, value) ->
@@ -95,17 +96,17 @@ fun ProjectsScreen(vm: AppViewModel, go: (Page) -> Unit, onBack: () -> Unit) {
                             }
                         }
                     }
-                    if (shown.isEmpty() && all.isNotEmpty()) item { Hint("No projects match. Clear the search or the filter.") }
+                    if (shown.isEmpty() && all.isNotEmpty()) item { Hint(tr("No projects match. Clear the search or the filter.")) }
                     items(shown, key = { it.id }) { project -> ProjectCard(project, usedByTalk = project.id == talk) { go(Page(Place.PROJECT, project.id)) } }
-                    if (list.shared.isNotEmpty()) item { ListHeader("Shared with you") }
+                    if (list.shared.isNotEmpty()) item { ListHeader(tr("Shared with you")) }
                     items(list.shared, key = { it.id }) { project ->
-                        val state = if (project.active) "" else if (project.archived) "Archived by its owner" else "It needs repair by its owner"
-                        Item(project.name, Icons.Outlined.Layers, listOf(state, "From ${project.owner}", project.description).filter(String::isNotBlank).joinToString(" · "), onClick = { go(Page(Place.SHARED_PROJECT, project.id)) }.takeIf { project.active })
+                        val state = if (project.active) "" else if (project.archived) tr("Archived by its owner") else tr("It needs repair by its owner")
+                        Item(project.name, Icons.Outlined.Layers, listOf(state, tr("From {}", project.owner), project.description).filter(String::isNotBlank).joinToString(" · "), onClick = { go(Page(Place.SHARED_PROJECT, project.id)) }.takeIf { project.active })
                     }
                 }
             }
             Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp)) {
-                list.deleting.keys.forEach { project -> UndoBar("Deleted “${project.name}”.") { list.undo(project) } }
+                list.deleting.keys.forEach { project -> UndoBar(tr("Deleted “{}”.", project.name)) { list.undo(project) } }
             }
         }
     }
@@ -123,8 +124,8 @@ private fun ProjectCard(project: Project, usedByTalk: Boolean, onOpen: () -> Uni
     listOfNotNull(
         project.error.takeIf { project.broken } ?: project.description.takeIf(String::isNotBlank),
         listOfNotNull(
-            "Archived".takeIf { project.archived },
-            "Used by Talk".takeIf { usedByTalk },
+            tr("Archived").takeIf { project.archived },
+            tr("Used by Talk").takeIf { usedByTalk },
             chats(project.chatCount),
             ago(project.updated).takeIf(String::isNotEmpty),
         ).joinToString(" · "),
@@ -133,7 +134,7 @@ private fun ProjectCard(project: Project, usedByTalk: Boolean, onOpen: () -> Uni
 )
 
 /** "1 chat", "6 chats". */
-fun chats(count: Int) = if (count == 1) "1 chat" else "$count chats"
+fun chats(count: Int) = if (count == 1) tr("1 chat") else tr("{} chats", count)
 
 /** A short bar with a message and Undo, as Android's snackbar looks. */
 @Composable
@@ -145,7 +146,7 @@ fun UndoBar(text: String, onUndo: () -> Unit) = Surface(
 ) {
     Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onUndo) { Text("Undo", color = MaterialTheme.colorScheme.inversePrimary) }
+        TextButton(onClick = onUndo) { Text(tr("Undo"), color = MaterialTheme.colorScheme.inversePrimary) }
     }
 }
 
@@ -170,16 +171,16 @@ fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project?) -> Un
             onDone(saved)
         }
     }
-    Section(if (original == null) "New project" else "Edit project", onBack, choices, edited = edited, button = {
-        ActionButton("Save", Icons.Outlined.Save) { save() }
+    Section(if (original == null) tr("New project") else tr("Edit project"), onBack, choices, edited = edited, button = {
+        ActionButton(tr("Save"), Icons.Outlined.Save) { save() }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Hint(if (original == null) "Name it and say what it is for. You can add memory and tools afterwards." else "Change the name, the description or the tools.")
-            Field(name.take(NAME_MAX), { name = it.take(NAME_MAX) }, "Name", Icons.Outlined.Badge)
-            Hint(original?.let { "Shown in lists. Its folder stays Projects/${it.slug} when you rename it." } ?: "Shown in lists. The folder is made from the name.")
-            if (name.length >= NAME_MAX - 20) Hint("${name.length} of $NAME_MAX characters")
-            Field(description, { description = it }, "Description", Icons.AutoMirrored.Outlined.Notes, lines = 3)
-            Hint("One or two sentences. The start of it is given to the project's chats as context.")
+            Hint(if (original == null) tr("Name it and say what it is for. You can add memory and tools afterwards.") else tr("Change the name, the description or the tools."))
+            Field(name.take(NAME_MAX), { name = it.take(NAME_MAX) }, tr("Name"), Icons.Outlined.Badge)
+            Hint(original?.let { tr("Shown in lists. Its folder stays Projects/{} when you rename it.", it.slug) } ?: tr("Shown in lists. The folder is made from the name."))
+            if (name.length >= NAME_MAX - 20) Hint(tr("{} of {} characters", name.length, NAME_MAX))
+            Field(description, { description = it }, tr("Description"), Icons.AutoMirrored.Outlined.Notes, lines = 3)
+            Hint(tr("One or two sentences. The start of it is given to the project's chats as context."))
             ToolEditor(attached, limit, choices.data.orEmpty(), original?.attachedBlocked == true, { attached = it }, { limit = it })
         }
     }

@@ -26,7 +26,7 @@ fun Http.live(online: Channel<Unit> = Channel(), pause: Pause = Pause(), path: (
     var wait = pause.first
     while (true) {
         val since = System.nanoTime()
-        var why: IOException = EOFException("The server ended the stream")
+        var why: IOException = EOFException(tr("The server ended the stream"))
         events(path(after))
             .catch { if (it is IOException && !it.isFinal()) why = it else throw it } // only the stream's failures, never the collector's
             .collect {

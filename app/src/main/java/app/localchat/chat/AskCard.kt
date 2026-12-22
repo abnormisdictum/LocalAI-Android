@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.inbox.Ask
 
@@ -51,10 +52,10 @@ fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onRe
         if (ask.text.isNotBlank()) Text(ask.text, style = MaterialTheme.typography.bodyMedium)
         when {
             ask.web -> {
-                Text("LocalAI takes this answer from its web page only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("LocalAI takes this answer from its web page only."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { open.openUri(webPage) }, Modifier.align(Alignment.End)) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                    Text("Answer on the web page", Modifier.padding(start = 8.dp))
+                    Text(tr("Answer on the web page"), Modifier.padding(start = 8.dp))
                 }
             }
             ask.reply != null -> {
@@ -62,16 +63,16 @@ fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onRe
                 val send = { if (words.isNotBlank()) onReply(words.trim()) }
                 OutlinedTextField(
                     words, { words = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Your answer") },
+                    label = { Text(tr("Your answer")) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send() }),
                 )
-                Button(onClick = send, enabled = words.isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text("Send answer") }
+                Button(onClick = send, enabled = words.isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text(tr("Send answer")) }
             }
-            ask.yes == null && ask.no == null -> Text("Someone else has to answer this one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ask.yes == null && ask.no == null -> Text(tr("Someone else has to answer this one."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> YesNo(ask.yesLabel, ask.noLabel) { yes -> if (yes) onYes() else onNo() }
         }
-        onChat?.let { TextButton(onClick = it, Modifier.align(Alignment.End)) { Text("Open chat") } }
+        onChat?.let { TextButton(onClick = it, Modifier.align(Alignment.End)) { Text(tr("Open chat")) } }
     }
 }
 
@@ -86,7 +87,7 @@ fun AskFrame(title: String, content: @Composable ColumnScope.() -> Unit) =
                 }
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                    Text("Waiting for you", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Waiting for you"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             content()
@@ -107,7 +108,7 @@ private fun Answered(ask: Ask) = Surface(shape = MaterialTheme.shapes.medium, co
     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            listOf(ask.outcome.ifBlank { "Answered" }, ask.title).joinToString(" · "),
+            listOf(ask.outcome.ifBlank { tr("Answered") }, ask.title).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

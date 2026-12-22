@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
+import app.localchat.core.tr
 
 /**
  * A small ring in the top bar showing how full the model's context is; tapping it opens the figures
@@ -29,8 +30,8 @@ fun ContextMeter(vm: AppViewModel) {
     if (vm.local.isOpen(chat.id)) return
     var open by remember(chat.id) { mutableStateOf(false) }
     val label = when {
-        conversation.compacting -> "Compacting the conversation"
-        else -> conversation.stats.percent?.let { "Context $it% full. Show context and speed" } ?: "Show context and speed"
+        conversation.compacting -> tr("Compacting the conversation")
+        else -> conversation.stats.percent?.let { tr("Context {}% full. Show context and speed", it) } ?: tr("Show context and speed")
     }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
