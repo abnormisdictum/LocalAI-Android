@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">LocalAI</string>
+    <string name="app_name" translatable="false">LocalAI</string>
     <string name="shortcut_talk">Talk</string>
     <string name="shortcut_new_chat">New chat</string>
     <string name="ask_localai">Ask LocalAI</string>

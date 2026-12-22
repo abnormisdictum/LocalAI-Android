@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_talk">Bicara</string>
+    <string name="shortcut_new_chat">Chat baru</string>
+    <string name="ask_localai">Tanya LocalAI</string>
+    <string name="widget_ask">Tanya LocalAI</string>
+    <string name="widget_automation">Hasil otomatisasi</string>
+    <string name="widget_server">Server Anda</string>
+    <string name="widget_picture">Buat gambar</string>
+    <string name="widget_new">Baru</string>
+    <string name="widget_approve">Setujui</string>
+</resources>
