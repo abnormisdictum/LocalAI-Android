@@ -13,13 +13,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -52,20 +60,36 @@ import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.ThematicBreak
+import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 
 /** CommonMark with GitHub's tables and strikethrough. */
-private val parser = Parser.builder().extensions(listOf(TablesExtension.create(), StrikethroughExtension.create())).build()
+private val parser = Parser.builder().extensions(listOf(TablesExtension.create(), StrikethroughExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS).build()
 
 /**
  * Draws Markdown with Material components. Links and images are shown as text only:
- * the app never opens or fetches anything a reply points to.
+ * the app never opens or fetches anything a reply points to. While a reply is written only its last
+ * [Piece] changes, so only that is drawn again.
  */
 @Composable
 fun Markdown(text: String, modifier: Modifier = Modifier) {
-    val document = remember(text) { parser.parse(text) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) { Blocks(document) }
+    val pieces = remember(text) { children(parser.parse(text)).map { Piece(source(text, it), it) }.toList() }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) { pieces.forEach { Whole(it) } }
 }
+
+/** A block at the top level of a text. Two with the same [source] look the same, whatever was parsed when. */
+@Immutable
+private class Piece(val source: String, val node: Node) {
+    override fun equals(other: Any?) = other is Piece && other.source == source && other.node.javaClass == node.javaClass
+
+    override fun hashCode() = source.hashCode()
+}
+
+/** The part of [text] that [node] was read from. */
+private fun source(text: String, node: Node) = node.sourceSpans.takeIf { it.isNotEmpty() }?.let { spans -> text.substring(spans.first().inputIndex, spans.last().run { inputIndex + length }) }.orEmpty()
+
+@Composable
+private fun Whole(piece: Piece) = Block(piece.node)
 
 /** The direct children of a node, in order. */
 private fun children(node: Node) = generateSequence(node.firstChild) { it.next }
@@ -105,20 +129,29 @@ private fun ListBlock(list: Node) = Column(verticalArrangement = Arrangement.spa
     }
 }
 
-/** Code in a monospace box that scrolls sideways, with its language above when given. */
+/** Code in a monospace box that scrolls sideways, with its language (when given) and a Copy button above. */
 @Composable
 private fun CodeBlock(code: String, language: String) = Surface(
     color = MaterialTheme.colorScheme.surfaceContainerHighest,
     shape = MaterialTheme.shapes.medium,
     modifier = Modifier.fillMaxWidth(),
 ) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (language.isNotBlank()) Text(language.trim(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    val copy = rememberCopy()
+    Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 12.dp)) {
+        DisableSelection {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(language.trim(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = { copy(code.trimEnd()) }) {
+                    Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
+                    Text("Copy", Modifier.padding(start = 6.dp))
+                }
+            }
+        }
         Text(
             code.trimEnd(),
             style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = MaterialTheme.typography.bodyMedium.fontSize),
             softWrap = false,
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.padding(end = 8.dp).horizontalScroll(rememberScrollState()),
         )
     }
 }

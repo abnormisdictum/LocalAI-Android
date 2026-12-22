@@ -45,10 +45,14 @@ class ApiTest {
             ).joinToString("\n\n", postfix = "\n\n")
         }
         route("/models/available") { """[{"name":"phi","size":"2GB","gallery":{"name":"localai"},"installed":false}]""" }
-        route("/models/apply") { """{"uuid":"j1","status":"x"}""" }
-        route("/models/jobs/j1") { """{"processed":true,"progress":100,"message":"completed","error":null}""" }
-        route("/models/delete/my model") { """{"uuid":"j2"}""" }
-        route("/models/jobs/j2") { """{"processed":true,"error":"model is in use"}""" }
+        route("/api/models/install/localai@phi") { """{"jobID":"j1"}""" }
+        route("/api/operations") {
+            """{"operations":[{"id":"localai@phi","name":"phi","jobID":"j1","progress":46,"currentBytes":23,"totalBytes":50,"cancellable":true},
+                {"id":"big","name":"big","jobID":"j2","error":"not enough disk space"},{"id":"cal","name":"cal","jobID":"j3","isAddon":true}]}"""
+        }
+        route("/api/operations/j1/cancel") { "{}" }
+        route("/api/operations/j2/dismiss") { "{}" }
+        route("/broken/api/auth/status", status = 503) { "" }
         route("/api/chats/agents") { """{"agents":[{"id":"a1","name":"Helper","mcp_servers":["connector:m1"],"collections":["docs"],"memory":"own","builtins":["web"]}]}""" }
         route("/api/chats/agents/templates") { """{"templates":[{"id":"t1","name":"Writer","description":"Drafts text","instructions":"x"}]}""" }
         route("/api/chats/agents/builtin-grants") { """{"grants":[{"name":"web","title":"Web","description":"Search the web","sensitive":false}]}""" }
@@ -118,16 +122,19 @@ class ApiTest {
         assertEquals(GalleryModel("localai@phi", "phi", "", "2GB", false), Models.gallery(config).single())
     }
 
-    @Test fun installsAndWaitsForTheJob() = runBlocking {
-        val progress = mutableListOf<Double>()
-        Models.install(config, "localai@phi") { progress += it }
-        assertEquals(listOf(100.0), progress)
-        assertTrue("POST /models/apply {\"id\":\"localai@phi\"}" in seen)
+    @Test fun installsRunAsJobsOfTheServer() = runBlocking {
+        Models.install(config, "localai@phi")
+        assertTrue(seen.any { it.startsWith("POST /api/models/install/localai%40phi") })
+        val (going, failed) = Models.jobs(config) // the add-on is left out
+        assertEquals(ModelJob("j1", "localai@phi", "phi", progress = 46, bytes = 23, total = 50, cancellable = true), going)
+        assertEquals("not enough disk space", failed.error)
+        Models.end(config, going)
+        Models.end(config, failed)
+        assertTrue(seen.any { it.startsWith("POST /api/operations/j1/cancel") } && seen.any { it.startsWith("POST /api/operations/j2/dismiss") })
     }
 
-    @Test fun failedJobBecomesAnError() {
-        val error = assertThrows(IllegalStateException::class.java) { runBlocking { Models.remove(config, "my model") } }
-        assertEquals("model is in use", error.message)
+    @Test fun aServerInTroubleDoesNotMakeAnyoneAnAdministrator() {
+        assertThrows(ServerError::class.java) { runBlocking { Access.load(config.copy(baseUrl = config.baseUrl + "broken")) } }
     }
 
     @Test fun chatsLiveOnTheServer() = runBlocking {

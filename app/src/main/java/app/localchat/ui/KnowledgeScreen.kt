@@ -55,6 +55,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.EntryContent
+import app.localchat.Adding
 import app.localchat.Knowledge
+import app.localchat.Uploads
 import app.localchat.Library
 import app.localchat.Passage
 import app.localchat.ServerConfig
@@ -81,13 +84,13 @@ private data class Opened(val name: String, val title: String, val canEdit: Bool
 
 /** The knowledge base: your collections and those shared with you, with search warnings from the server. */
 @Composable
-fun KnowledgeScreen(config: ServerConfig, onBack: () -> Unit) {
+fun KnowledgeScreen(config: ServerConfig, uploads: Uploads, onBack: () -> Unit) {
     val remote = rememberRemote { Knowledge.library(config) }
     var open by rememberSaveable { mutableStateOf<Opened?>(null) }
     var naming by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("") }
     open?.let { opened ->
-        CollectionScreen(config, opened, onBack = { open = null; remote.reload() })
+        CollectionScreen(config, opened, uploads, onBack = { open = null; remote.reload() })
         return
     }
     val library = remote.data ?: Library(emptyList())
@@ -167,13 +170,15 @@ private fun CollectionMenu(name: String, onReset: () -> Unit, onDelete: () -> Un
 
 /** One collection in three tabs: its documents, the web pages it follows, and a search to try it. */
 @Composable
-private fun CollectionScreen(config: ServerConfig, opened: Opened, onBack: () -> Unit) {
+private fun CollectionScreen(config: ServerConfig, opened: Opened, uploads: Uploads, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val resolver = LocalContext.current.contentResolver
     val documents = rememberRemote { Knowledge.entries(config, opened.name) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        documents.act { uris.forEach { uri -> Knowledge.upload(config, opened.name, resolver.pending(uri).upload(resolver)) } }
+        uploads.add(opened.name, uris.map(resolver::pending), resolver)
     }
+    val added = uploads.adding[opened.name]?.done
+    LaunchedEffect(added) { if (added != 0 && documents.data != null) documents.reload() }
     Section(opened.title, onBack, button = {
         if (tab == 0 && opened.canEdit) {
             ActionButton("Add files", Icons.Outlined.UploadFile) { picker.launch(arrayOf("*/*")) }
@@ -185,11 +190,27 @@ private fun CollectionScreen(config: ServerConfig, opened: Opened, onBack: () ->
             }
         }
         when (tab) {
-            0 -> Documents(config, opened, documents)
+            0 -> {
+                uploads.adding[opened.name]?.let { AddingFiles(it) { file -> uploads.dismiss(opened.name, file) } }
+                Documents(config, opened, documents)
+            }
             1 -> WebPages(config, opened)
             else -> TrySearch(config, opened)
         }
     }
+}
+
+/** How far the files being added are, and which ones weren't. They go on when the page is left. */
+@Composable
+private fun AddingFiles(adding: Adding, onDismiss: (String) -> Unit) = Column {
+    adding.now?.let { file ->
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (adding.total == 1) "Adding a file" else "Adding ${adding.total} files", style = MaterialTheme.typography.titleSmall)
+            LinearProgressIndicator(progress = { adding.done.toFloat() / adding.total }, modifier = Modifier.fillMaxWidth())
+            Hint("${minOf(adding.done + 1, adding.total)} of ${adding.total} · $file")
+        }
+    }
+    adding.failed.forEach { (file, why) -> ErrorBanner("$file wasn't added: $why", action = "Dismiss") { onDismiss(file) } }
 }
 
 /** The documents of a collection: filter them, read what the server stored, delete one. */

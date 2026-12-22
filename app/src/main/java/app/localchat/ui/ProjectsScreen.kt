@@ -156,7 +156,7 @@ private fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project
     val choices = rememberRemote { Projects.choices(config, vm.session.models) }
     val edited = name != original?.name.orEmpty() || description != original?.description.orEmpty() || attached != (original?.attached ?: ToolLists()) || limit != (original?.limit ?: ToolLists())
     val save = {
-        if (name.isNotBlank() && !choices.busy) choices.act {
+        if (name.isNotBlank()) choices.finish {
             val saved = original?.let { Projects.update(config, it.id, name, description, limit, attached) } ?: Projects.create(config, name, description, limit, attached)
             vm.projects.load()
             onDone(saved)

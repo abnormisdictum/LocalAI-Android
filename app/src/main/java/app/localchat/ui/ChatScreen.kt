@@ -2,6 +2,7 @@ package app.localchat.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassTop
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,6 +56,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,6 +72,8 @@ import app.localchat.Quotes
 import app.localchat.Reply
 import app.localchat.Replies
 import app.localchat.Turn
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.launch
 
 /**
@@ -88,7 +97,12 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
     DisposableEffect(vm.conversation.current?.id) { onDispose { vm.readAloud.stop(); vm.dictation.finish() } }
     val typing = Commands.looksLike(vm.draft.text) && vm.canAttach
     LaunchedEffect(typing, vm.conversation.current?.id) { if (typing) vm.commands.load() }
-    val rows = remember(lines, asks, busy, vm.session.thinkTags) { rows(Replies.group(lines, vm.session.thinkTags, live = busy), asks, busy) }
+    // Everything before the last message of yours stays as it is while a reply is written, so it isn't grouped again.
+    val tags = vm.session.thinkTags
+    val last = lines.indexOfLast { it.role == "user" }.coerceAtLeast(0)
+    val before = lines.take(last)
+    val past = remember(before, tags) { Replies.group(before, tags) }
+    val rows = remember(lines, past, asks, busy) { rows(past + Replies.group(lines.drop(last), tags, live = busy), asks, busy) }
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onGo = onGo, onClose = { scope.launch { drawer.close() } }) },
@@ -198,25 +212,40 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     val shown = rows.map(ChatRow::turn)
     val busy = vm.conversation.busy
     val page = vm.conversation.current?.let { Asks.webPage(vm.session.config, it.id) }.orEmpty()
+    // The newest words stay in view unless the person scrolled up to read; writing a message goes back to them.
+    val chat = vm.conversation.current?.id
+    var following by remember(chat) { mutableStateOf(vm.conversation.found == 0L) }
+    // Only a person's scroll passes through nested scrolling; the app's own jumps to the end don't.
+    val scrolledUp = remember(list, chat) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset.Zero.also { if (consumed.y > 0) following = false }
+        }
+    }
+    LaunchedEffect(list, chat) { snapshotFlow { list.isScrollInProgress }.filterNot { it }.drop(1).collect { if (!list.canScrollForward) following = true } }
+    val written = lines.lastOrNull()?.takeIf { it.role == "user" && it.seq == 0L }
+    LaunchedEffect(written) { if (written != null) following = true }
     // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
     // A chat opened at a found message stays there until the person writes.
     val found = vm.conversation.found
     val background = vm.conversation.helpers.isNotEmpty() || vm.conversation.now?.loops.orEmpty().isNotEmpty()
     val browserAsk = vm.conversation.current?.id?.takeIf { vm.browser.ask(it) != null }
-    LaunchedEffect(shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, browserAsk, padding.calculateBottomPadding()) {
-        if (found == 0L) list.scrollToItem(if (background || browserAsk != null) rows.size else maxOf(rows.lastIndex, 0), Int.MAX_VALUE)
+    val end = if (background || browserAsk != null) rows.size else maxOf(rows.lastIndex, 0)
+    LaunchedEffect(following, shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, browserAsk, padding.calculateBottomPadding()) {
+        if (following) list.scrollToItem(end, Int.MAX_VALUE)
     }
     LaunchedEffect(found, rows.isEmpty()) {
+        if (found > 0) following = false
         if (found > 0) rows.indexOfLast { row -> seqs(row.turn).any { it in 1..found } }.takeIf { it >= 0 }?.let { list.scrollToItem(it) }
     }
     val scope = rememberCoroutineScope()
     LazyColumn(
+        modifier = Modifier.nestedScroll(scrolledUp),
         state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(rows) { index, row ->
-            val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { scope.launch { list.animateScrollToItem(it) } })
+            val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex)
                 row.asks.forEach { ask ->
@@ -231,6 +260,9 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         }
         browserAsk?.let { chat -> item(key = "browser") { BrowserAskCard(chat, vm.browser) } }
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
+    }
+    if (!following && list.canScrollForward) Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding() + 12.dp), contentAlignment = Alignment.BottomCenter) {
+        ElevatedAssistChip(onClick = { following = true }, label = { Text("Newest") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(AssistChipDefaults.IconSize)) })
     }
     lines.firstOrNull { it.seq == editing }?.let { line ->
         AskText(

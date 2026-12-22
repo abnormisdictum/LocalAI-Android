@@ -40,7 +40,7 @@ class ProjectsTest {
         val base = "/api/chats/projects"
         val id = call.substringAfter("$base/", "").substringBefore('/')
         return when {
-            off && call.contains(base) -> 409 to """{"error":"projects_off"}"""
+            off && call.contains(base) -> 409 to """{"error":{"message":"projects are not available","type":"projects_off"}}"""
             call == "GET $base" -> 200 to JSONObject().put("projects", projects.values.toList()).toString()
             call == "POST $base" -> {
                 val made = JSONObject(body).put("id", "p${projects.size + 1}").put("status", "active")
@@ -85,7 +85,7 @@ class ProjectsTest {
     }
 
     @Test fun projectsSwitchedOffAreNotAnError() {
-        assertTrue(Projects.isOff(ServerError(409, """{"error":"projects_off"}""")))
+        assertTrue(Projects.isOff(ServerError(409, """{"error":{"message":"projects are not available","type":"projects_off"}}""")))
         assertTrue(Projects.isOff(ServerError(403, "forbidden")))
         assertFalse(Projects.isOff(ServerError(409, "busy")))
         assertFalse(Projects.isOff(ServerError(500, "projects_off")))

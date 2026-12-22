@@ -58,6 +58,7 @@ import app.localchat.Grant
 import app.localchat.Knowledge
 import app.localchat.Models
 import app.localchat.ServerConfig
+import app.localchat.optional
 
 /** The saved agents: list them, start one blank or from a template, chat with one (tap it) or edit it (its settings button). */
 @Composable
@@ -137,16 +138,16 @@ fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
     val choices = rememberRemote {
         AgentChoices(
             Models.installed(config),
-            if (access.can("connectors")) Connectors.list(config).associate { Connectors.ref(it) to it.name } else emptyMap(),
-            if (access.can("collections")) Knowledge.collections(config).associateWith { it } else emptyMap(),
-            runCatching { Agents.grants(config) }.getOrDefault(emptyList()),
+            if (access.can("connectors")) optional(emptyMap()) { Connectors.list(config).associate { Connectors.ref(it) to it.name } } else emptyMap(),
+            if (access.can("collections")) optional(emptyMap()) { Knowledge.collections(config).associateWith { it } } else emptyMap(),
+            optional(emptyList()) { Agents.grants(config) },
         )
     }
     val data = choices.data ?: AgentChoices()
     Section(original.name.ifBlank { "New agent" }, onDone, choices, edited = agent != original, actions = {
         if (original.id.isNotEmpty()) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Delete ${original.name}") }
     }, button = {
-        ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank() && !choices.busy) choices.act { Agents.save(config, agent); onDone() } }
+        ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(config, agent); onDone() } }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (agent.projectId.isNotEmpty()) Hint("A project agent: it works only in its project's files and memory. Its project can't change later.")

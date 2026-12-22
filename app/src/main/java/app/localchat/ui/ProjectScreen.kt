@@ -263,7 +263,7 @@ private fun MemoryTab(vm: AppViewModel, project: Project) {
     Status(memory)
     val data = memory.data ?: return
     val context = LocalContext.current
-    Block("index.md", link = "Edit", onLink = { editing = "index.md" to data.index }) {
+    Block(Projects.INDEX, link = "Edit", onLink = { editing = Projects.INDEX to data.index }) {
         if (data.index.isBlank()) Hint("The index is empty.") else Text(data.index, maxLines = 8, overflow = TextOverflow.Ellipsis)
     }
     Block("Topic files") {
@@ -276,12 +276,8 @@ private fun MemoryTab(vm: AppViewModel, project: Project) {
     }
     if (naming) NewMemoryFile(data, onDismiss = { naming = false }) { name -> naming = false; editing = name to "" }
     editing?.let { (file, text) ->
-        TextEditor(file, text, monospace = true, onDismiss = { editing = null }, onDone = { next ->
-            editing = null
-            memory.act {
-                check(next.encodeToByteArray().size <= Projects.MEMORY_MAX) { "$file is too large: a memory file holds at most 16 KB." }
-                Projects.saveMemory(config, project.id, file, next)
-            }
+        TextEditor(file, text, monospace = true, problem = memory.error, onDismiss = { editing = null }, onDone = { next ->
+            memory.act { Projects.saveMemory(config, project, file, text, next); editing = null }
         })
     }
 }
@@ -293,7 +289,7 @@ private fun NewMemoryFile(memory: ProjectMemory, onDismiss: () -> Unit, onName: 
     val file = name.trim().lowercase().let { if (it.isEmpty() || it.endsWith(".md")) it else "$it.md" }
     val problem = when {
         file.isEmpty() -> "Enter a file name."
-        !Projects.validMemoryName(file) || file == "index.md" -> "Use lowercase letters, digits, dots, dashes and underscores, ending in .md."
+        !Projects.validMemoryName(file) || file == Projects.INDEX -> "Use lowercase letters, digits, dots, dashes and underscores, ending in .md."
         memory.files.any { it.name == file } -> "A file with this name exists."
         else -> null
     }

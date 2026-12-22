@@ -160,12 +160,12 @@ val ListPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom =
 @Composable
 fun Status(remote: Remote<*>) {
     if (remote.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    remote.error?.let { ErrorBanner(it, onRetry = { remote.reload(); Unit }.takeIf { remote.data == null }) }
+    remote.error?.let { ErrorBanner(it, onAction = { remote.reload(); Unit }.takeIf { remote.data == null }) }
 }
 
-/** An error, in the theme's error colours with its icon; [onRetry] adds a button. */
+/** An error, in the theme's error colours with its icon; [onAction] adds a button, named [action]. */
 @Composable
-fun ErrorBanner(text: String, onRetry: (() -> Unit)? = null) = Surface(
+fun ErrorBanner(text: String, action: String = "Try again", onAction: (() -> Unit)? = null) = Surface(
     color = MaterialTheme.colorScheme.errorContainer,
     contentColor = MaterialTheme.colorScheme.onErrorContainer,
     shape = MaterialTheme.shapes.medium,
@@ -173,7 +173,7 @@ fun ErrorBanner(text: String, onRetry: (() -> Unit)? = null) = Surface(
 ) {
     ListItem(
         leadingContent = { Icon(Icons.Outlined.ErrorOutline, null) },
-        trailingContent = onRetry?.let { { TextButton(onClick = it) { Text("Try again", color = MaterialTheme.colorScheme.onErrorContainer) } } },
+        trailingContent = onAction?.let { { TextButton(onClick = it) { Text(action, color = MaterialTheme.colorScheme.onErrorContainer) } } },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
@@ -332,14 +332,15 @@ fun AskText(
     )
 }
 
-/** Chips to pick any number of [options] (value to label); [selected] holds the values picked now. */
+/** Chips to pick any number of [options] (value to label); [selected] holds the values picked now, also those the server doesn't offer (any more). */
 @Composable
 fun MultiPick(label: String, icon: ImageVector, options: Map<String, String>, selected: List<String>, onChange: (List<String>) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
+        val gone = selected.filter { it !in options }.associateWith { "$it (not on the server now)" }
         if (options.isEmpty()) Text("None on the server yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, text) ->
+            (options + gone).forEach { (value, text) ->
                 val picked = value in selected
                 FilterChip(
                     selected = picked,
