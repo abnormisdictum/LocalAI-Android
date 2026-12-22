@@ -1,5 +1,8 @@
 package app.localchat.core
 
+import app.localchat.Session
+import app.localchat.chat.Prefs
+import app.localchat.settings.Settings
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -50,7 +53,7 @@ class ServerTest {
     @Test fun noBrandingIsNoError() = runBlocking { assertNull(fake.http.branding()) }
 
     @Test fun aServerIsReadAllAtOnceAndKeepsWhatItKnew() {
-        val server = Server(fake.config)
+        val server = Session(Settings(Prefs()).apply { save(fake.config) })
         var trouble = false
         fake.on("/api/branding") { Thread.sleep(400); it.say("""{"instance_name":"Home"}""") }
         fake.on("/api/auth/status") { Thread.sleep(400); it.say("""{"authEnabled":false}""") }

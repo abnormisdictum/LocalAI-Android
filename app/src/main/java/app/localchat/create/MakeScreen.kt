@@ -124,7 +124,7 @@ fun MakeScreen(http: Http, page: Page, go: (Page) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(models) { if (models.isNotEmpty() && order.model !in models) change(order.copy(model = models.first())) }
     val makings by Workshop.makings.collectAsState()
     val area = remember { Area() }
-    val mine = makings.filter { it.server == http && it.order.craft == craft }.sortedByDescending(Making::started)
+    val mine = makings.filter { it.server.config.place == http.config.place && it.order.craft == craft }.sortedByDescending(Making::started)
     Section(craft.title, onBack, remote) {
         Stack {
             mine.filter(Making::going).forEach { BeingMade(it) }

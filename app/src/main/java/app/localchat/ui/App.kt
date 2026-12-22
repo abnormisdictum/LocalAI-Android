@@ -49,7 +49,11 @@ import app.localchat.server.ModelsScreen
 import app.localchat.server.ServerSettingsScreen
 import app.localchat.settings.ApiKeysScreen
 import app.localchat.settings.LicensesScreen
+import app.localchat.settings.PhoneScreen
+import app.localchat.settings.ServerScreen
+import app.localchat.settings.ServersScreen
 import app.localchat.settings.SettingsScreen
+import app.localchat.settings.WelcomeScreen
 import app.localchat.skills.SkillPage
 import app.localchat.skills.SkillsScreen
 
@@ -82,7 +86,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         LaunchedEffect(vm.goTo) { vm.goTo?.let { if (connected) walk(trail.to(it)); vm.goTo = null } }
         // Another server, key or proxy: every screen reads afresh, nothing of the last one is shown.
         key(vm.session.config.baseUrl, vm.session.config.apiKey, vm.session.config.headers) {
-            if (connected) Screen(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else SettingsScreen(vm, null) {}
+            if (connected) Screen(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else WelcomeScreen(vm)
         }
     }
 }
@@ -125,6 +129,9 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.RUN -> RunPage(vm, here, back)
             Place.MODELS -> ModelsScreen(http, back)
             Place.SETTINGS -> SettingsScreen(vm, back, go)
+            Place.SERVERS -> ServersScreen(vm, go, back)
+            Place.SERVER -> ServerScreen(vm, here, back)
+            Place.PHONE -> PhoneScreen(back)
             Place.SERVER_SETTINGS -> ServerSettingsScreen(http, back)
             Place.CONNECTORS -> ConnectorsScreen(http, back)
             Place.API_KEYS -> ApiKeysScreen(http, back)

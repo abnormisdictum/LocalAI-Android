@@ -35,6 +35,8 @@ import app.localchat.chat.pending
 import app.localchat.core.Errors
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.Route
+import app.localchat.core.ServerConfig
 import app.localchat.core.Trail
 import app.localchat.files.Files
 import app.localchat.files.Uploads
@@ -94,6 +96,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var visible = false
 
     init {
+        Route.watch(app)
         outbox(app.cacheDir).listFiles()?.forEach { it.delete() } // left over from a send the app didn't see finish
         Files.borrowed(app.cacheDir).deleteRecursively()
         refresh()
@@ -118,13 +121,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun readChats() = feedback.report { chatList.load() }
 
     /**
-     * Uses another server, or the same one with another key or headers, which may be another person's.
+     * Uses another server ([next]), or the same one with another key or headers, which may be another person's.
      * Nothing of the last one is left: its open chat, browsers (saved there first), uploads and lists go.
      */
-    fun connect(baseUrl: String, apiKey: String, headers: String) {
+    fun connect(next: ServerConfig, edited: Boolean = false) {
         val before = session.http
-        session.connect(baseUrl, apiKey, headers)
-        if (session.config != before) {
+        session.connect(next, edited)
+        if (session.config.place != before.config.place) {
             val closed = browser.closeAll()
             conversation.newChat()
             chatList.reset()

@@ -1,47 +1,12 @@
 package app.localchat.core
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.IOException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONException
 import org.json.JSONObject
-
-/**
- * One server, reached with one key: the way to it ([http]) and what it says about itself. Another
- * address, key or proxy is another Server. What works with this one runs in its [scope], so [close]
- * ends all of it and nothing of an old server can reach the screen.
- */
-class Server(config: ServerConfig) : AutoCloseable {
-    val http = Http(config)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    var access by mutableStateOf(Access.FULL); private set
-    var branding by mutableStateOf(Branding()); private set
-
-    /** The names of the models that are installed. */
-    var models by mutableStateOf(emptyList<String>()); private set
-
-    /** Reads all of it at the same time. A server in trouble is a failure, and leaves what was known. */
-    suspend fun load() = coroutineScope {
-        val branding = async { http.branding() }
-        val access = async { http.access() }
-        val models = async { http.models() }
-        branding.await()?.let { this@Server.branding = it }
-        this@Server.access = access.await()
-        this@Server.models = models.await()
-    }
-
-    override fun close() = scope.cancel()
-}
 
 suspend fun Http.models(): List<String> = get("/v1/models").objects("data").map { it.getString("id") }
 

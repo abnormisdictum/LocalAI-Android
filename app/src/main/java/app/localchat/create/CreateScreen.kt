@@ -86,7 +86,7 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
     val models = rememberRemote { Models.detailed(http) }
     val work = rememberRemote { Studio.work(http) }
     val makings by Workshop.makings.collectAsState()
-    val going = makings.filter { it.going && it.server == http }
+    val going = makings.filter { it.going && it.server.config.place == http.config.place }
     LaunchedEffect(going.size) { if (going.isEmpty() && work.data != null) work.reload() }
     val able = { flag: String -> models.data.orEmpty().any { !it.disabled && flag in it.capabilities } }
     Section("Create", dock = dock, remote = models) {
