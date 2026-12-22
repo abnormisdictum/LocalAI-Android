@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.localchat.browser.BrowserChats
 import app.localchat.browser.BrowserLink
 import app.localchat.browser.saveClosed
+import app.localchat.ui.Screens
 
 /**
  * Everything the screens show, in parts that each do one job: the [session] (server and this
@@ -41,6 +42,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** What "/" commands can name in the open chat. */
     val commands = CommandBook(session) { conversation.toolsOf }
 
+    /** The phone's notifications, and the server's inbox they are about. */
+    val alerts = Alerts.of(app)
+    val inbox = Inbox(session, viewModelScope, feedback, alerts::seen)
+
     /** Whether the app is on screen; browser chats are saved to the server when it leaves. */
     private var visible = false
 
@@ -71,21 +76,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             chatList.reset()
             projects.reset()
             setups.reset()
+            inbox.reset()
+            alerts.clear()
             if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
         }
+        inbox.follow()
+        NewsService.restart(getApplication())
         refresh()
     }
 
     /** What the search screen opens with: the words typed in the side panel's search. */
     var searchFor = ""
 
-    /** Set when something outside the chat screen (the "New chat" shortcut) asked for it; the app then shows the chat screen. */
-    var showChat by mutableStateOf(false)
+    /** The screen that something outside the app's screens (a shortcut, a notification) asked for; the app then shows it. */
+    var goTo by mutableStateOf<String?>(null)
 
     /** Shows an empty chat on the chat screen. */
     fun startChat() {
         conversation.newChat()
-        showChat = true
+        goTo = Screens.CHAT
+    }
+
+    /** A notification was tapped: shows [chat], or the inbox when it was about none. */
+    fun openNews(chat: String?) {
+        if (chat == null) goTo = Screens.INBOX else openChat(chat)
+    }
+
+    /** Opens the chat [id], which may not be in the side panel's list, on the chat screen. */
+    fun openChat(id: String) {
+        goTo = Screens.CHAT
+        feedback.attempt { open(Chats.get(session.config, id)) }
     }
 
     /** Opens [chat], at the line [at] when one was searched for. */
@@ -214,6 +234,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The app is on screen again. */
     fun shown() {
         visible = true
+        alerts.back()
+        inbox.follow()
     }
 
     /**
@@ -222,6 +244,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun hidden() {
         visible = false
+        inbox.rest()
+        alerts.left(chatList.chats.filter(::working).map(Chat::id).toSet() + setOfNotNull(conversation.current?.id?.takeIf { conversation.busy }) - browser.open)
         dictation.finish()
         projects.flush()
         browser.open.forEach { chat -> feedback.report { saveBrowser(chat) } }

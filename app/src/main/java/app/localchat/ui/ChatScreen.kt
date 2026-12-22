@@ -140,9 +140,9 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                         onTools = { tools = true },
                         onSend = vm::send,
                         onStop = vm::stop,
-                        trailing = { if (started) FoldedDock(Screens.CHAT, dockOpen, { dockOpen = it }, onGo) },
+                        trailing = { if (started) FoldedDock(Screens.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
                     )
-                    if (!started && !WindowInsets.isImeVisible) Dock(Screens.CHAT, onGo)
+                    if (!started && !WindowInsets.isImeVisible) Dock(Screens.CHAT, vm.inbox.mail.count, onGo)
                 }
             },
         ) { padding ->

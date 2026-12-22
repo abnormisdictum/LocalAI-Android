@@ -3,6 +3,7 @@ package app.localchat
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A server call that answers an [Ask]. */
@@ -14,7 +15,8 @@ data class Call(val method: String, val path: String, val json: String = "{}")
  * answered with [yes] or [no] (labelled [yesLabel], [noLabel]), or, for a question, with words sent
  * by [reply]. [web] when only LocalAI's own web page may answer it (the server accepts that answer
  * from a person's browser only). [voice] when a spoken yes or no may answer it; things only an
- * administrator may allow are tapped. Once answered, [outcome] says how.
+ * administrator may allow are tapped. Once answered, [outcome] says how. [chat] is the chat it came
+ * from, when it is shown outside of it.
  */
 data class Ask(
     val id: String,
@@ -30,6 +32,7 @@ data class Ask(
     val reply: Call? = null,
     val web: Boolean = false,
     val voice: Boolean = true,
+    val chat: String = "",
 ) {
     /** How it is said aloud: what it is, and how to answer. */
     val spoken
@@ -58,6 +61,42 @@ object Asks {
         val hosts = async { runCatching { hosts(config, id) }.getOrDefault(emptyList()) }
         val agents = async { runCatching { subAgents(config, id) }.getOrDefault(emptyList()) }
         fromLines.awaitAll().filterNotNull() + command.await() + hosts.await() + agents.await()
+    }
+
+    /**
+     * What waits for the person outside of any one chat: automations that ask before a step, then the
+     * changes models proposed. A server that has neither gives none.
+     */
+    suspend fun waiting(config: ServerConfig): List<Ask> = coroutineScope {
+        val approvals = async { list(config, "/api/chats/approvals", "approvals").map(::approval) }
+        val changes = async { list(config, "/api/chats/changes?status=pending", "changes").map { it.getString("id").let { id -> change(it, id, 0, "change_proposal:$id") } } }
+        approvals.await() + changes.await()
+    }
+
+    /** The objects under [name]; none when the server refuses, because the feature is off or not the person's. */
+    private suspend fun list(config: ServerConfig, path: String, name: String): List<JSONObject> {
+        val text = try { Api.get(config, path) } catch (refused: ServerError) { if (refused.code in REFUSED) return emptyList() else throw refused }
+        return if (text.trimStart().startsWith("[")) Json.objects(JSONArray(text)) else Json.objects(JSONObject(text).optJSONArray(name))
+    }
+
+    private val REFUSED = setOf(403, 404, 409)
+
+    /** A step of an automation that asks before it sends or deletes, with what it would do. */
+    fun approval(json: JSONObject): Ask {
+        val id = json.getString("id")
+        val step = listOf("step_title", "tool", "step_id").map(json::optString).firstOrNull(String::isNotBlank).orEmpty()
+        val inputs = json.optJSONObject("inputs")?.let { all -> all.keys().asSequence().map { "$it: ${all.get(it)}" }.toList() }.orEmpty()
+        val mine = json.optBoolean("can_answer", true)
+        val path = Api.path("/api/chats/approvals", id)
+        return Ask(
+            id = "approval:$id",
+            title = json.optString("workflow_name").ifBlank { "An automation" } + ": " + step,
+            text = (listOf(json.optString("message")) + inputs).filter(String::isNotBlank).joinToString("\n"),
+            yes = Call("POST", "$path/approve").takeIf { mine },
+            no = Call("POST", "$path/reject").takeIf { mine },
+            yesLabel = "Approve",
+            noLabel = "Reject",
+        )
     }
 
     /** Sends [call], the answer to an ask; [words] are the answer to a question. */
@@ -98,8 +137,9 @@ object Asks {
     }
 
     /** A change the model proposed: a note in memory, text for knowledge, a skill, a page... */
-    private suspend fun change(config: ServerConfig, id: String, seq: Long, key: String): Ask {
-        val json = JSONObject(Api.get(config, Api.path("/api/chats/changes", id)))
+    private suspend fun change(config: ServerConfig, id: String, seq: Long, key: String) = change(JSONObject(Api.get(config, Api.path("/api/chats/changes", id))), id, seq, key)
+
+    private fun change(json: JSONObject, id: String, seq: Long, key: String): Ask {
         val kind = json.optString("kind")
         val status = json.optString("status")
         val words = json.optString("summary").ifBlank { json.optString("content").take(400) }
@@ -116,6 +156,7 @@ object Asks {
             no = Call("POST", "$path/dismiss"),
             // A place replies go to is the person's own to confirm, and risky text is read whole there first.
             web = kind == "delivery" || json.optString("warning").isNotEmpty(),
+            chat = json.optJSONObject("source")?.optString("chat").orEmpty(),
         )
     }
 
