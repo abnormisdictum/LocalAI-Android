@@ -1,5 +1,7 @@
 package app.localchat.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -101,7 +103,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The frame every screen shares: a large title that shrinks on scroll, a back arrow or the [dock],
- * actions, an optional floating [button], progress and errors.
+ * actions, an optional floating [button], progress and errors. The arrow and Android's Back both do
+ * [onBack], after asking when there are [edited] fields that weren't saved.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,11 +113,16 @@ fun Section(
     onBack: (() -> Unit)? = null,
     remote: Remote<*>? = null,
     dock: (@Composable () -> Unit)? = null,
+    edited: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     button: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var leaving by remember { mutableStateOf(false) }
+    val back = onBack?.let { { if (edited) leaving = true else it() } }
+    BackHandler(enabled = back != null) { back?.invoke() }
+    if (leaving) Confirm("Discard your changes?", "You changed something here and haven't saved it.", "Discard", onConfirm = { leaving = false; onBack?.invoke() }, onDismiss = { leaving = false }, keep = "Keep editing")
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = button,
@@ -122,7 +130,7 @@ fun Section(
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { onBack?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } } },
+                navigationIcon = { back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } } },
                 actions = actions,
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -140,19 +148,24 @@ fun Section(
     }
 }
 
+/** A screen's main action, floating over its content. Material leaves its words out for screen readers, so they are given again. */
+@Composable
+fun ActionButton(label: String, icon: ImageVector, onClick: () -> Unit) =
+    ExtendedFloatingActionButton(onClick = onClick, icon = { Icon(icon, null) }, text = { Text(label) }, modifier = Modifier.semantics { contentDescription = label })
+
 /** Room left under a list so its last entry is not hidden by a floating button. */
 val ListPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
 
-/** The progress line and error of a [Remote]. */
+/** The progress line and error of a [Remote], with a way to try again when there is nothing to show without it. */
 @Composable
 fun Status(remote: Remote<*>) {
     if (remote.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    remote.error?.let { ErrorBanner(it) }
+    remote.error?.let { ErrorBanner(it, onRetry = { remote.reload(); Unit }.takeIf { remote.data == null }) }
 }
 
-/** An error, in the theme's error colours with its icon. */
+/** An error, in the theme's error colours with its icon; [onRetry] adds a button. */
 @Composable
-fun ErrorBanner(text: String) = Surface(
+fun ErrorBanner(text: String, onRetry: (() -> Unit)? = null) = Surface(
     color = MaterialTheme.colorScheme.errorContainer,
     contentColor = MaterialTheme.colorScheme.onErrorContainer,
     shape = MaterialTheme.shapes.medium,
@@ -160,6 +173,7 @@ fun ErrorBanner(text: String) = Surface(
 ) {
     ListItem(
         leadingContent = { Icon(Icons.Outlined.ErrorOutline, null) },
+        trailingContent = onRetry?.let { { TextButton(onClick = it) { Text("Try again", color = MaterialTheme.colorScheme.onErrorContainer) } } },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
@@ -255,15 +269,15 @@ fun DeleteButton(what: String, onConfirm: () -> Unit) {
     if (asking) Confirm("Delete $what?", "This removes it from the server.", "Delete", onConfirm = { asking = false; onConfirm() }, onDismiss = { asking = false })
 }
 
-/** Asks before a change that can't be undone. */
+/** Asks before a change that can't be undone; [keep] names the way out. */
 @Composable
-fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, keep: String = "Cancel") = AlertDialog(
     onDismissRequest = onDismiss,
     icon = { Icon(Icons.Outlined.ErrorOutline, null) },
     title = { Text(title) },
     text = { Text(text) },
     confirmButton = { TextButton(onClick = onConfirm) { Text(action) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(keep) } },
 )
 
 /** A search field that narrows a list as you type. */
@@ -292,7 +306,7 @@ fun AskText(
     title: String, label: String, icon: ImageVector, onDone: (String) -> Unit, onDismiss: () -> Unit,
     initial: String = "", action: String = "Create", lines: Int = 1, suggest: (suspend () -> String)? = null,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    var text by rememberSaveable { mutableStateOf(initial) }
     var thinking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     AlertDialog(

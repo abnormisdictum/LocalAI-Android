@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +63,8 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
     val list = vm.projects
     val talk = talkProject(LocalContext.current, vm.session.config)
     val remote = rememberRemote { list.load() }
-    var editing by remember { mutableStateOf<Project?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<Project?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     val close = { editing = null; creating = false }
     when {
         creating || editing != null -> return ProjectEditor(vm, editing, onDone = { saved -> close(); remote.reload(); saved?.let { list.opened = it.id } }, onBack = close)
@@ -76,7 +75,7 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
     val all = list.shown
     val shown = all.filter { (status == null || it.status == status) && (it.name + " " + it.description).contains(query.trim(), ignoreCase = true) }
     Section("Projects", onBack = onBack, remote = remote, button = {
-        if (!list.off) ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New project") })
+        if (!list.off) ActionButton("New project", Icons.Outlined.Add) { creating = true }
     }) {
         Box(Modifier.fillMaxSize()) {
             when {
@@ -150,11 +149,12 @@ fun UndoBar(text: String, onUndo: () -> Unit) = Surface(
 @Composable
 private fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project?) -> Unit, onBack: () -> Unit) {
     val config = vm.session.config
-    var name by remember { mutableStateOf(original?.name.orEmpty()) }
-    var description by remember { mutableStateOf(original?.description.orEmpty()) }
-    var attached by remember { mutableStateOf(original?.attached ?: ToolLists()) }
-    var limit by remember { mutableStateOf(original?.limit ?: ToolLists()) }
+    var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(original?.description.orEmpty()) }
+    var attached by rememberSaveable { mutableStateOf(original?.attached ?: ToolLists()) }
+    var limit by rememberSaveable { mutableStateOf(original?.limit ?: ToolLists()) }
     val choices = rememberRemote { Projects.choices(config, vm.session.models) }
+    val edited = name != original?.name.orEmpty() || description != original?.description.orEmpty() || attached != (original?.attached ?: ToolLists()) || limit != (original?.limit ?: ToolLists())
     val save = {
         if (name.isNotBlank() && !choices.busy) choices.act {
             val saved = original?.let { Projects.update(config, it.id, name, description, limit, attached) } ?: Projects.create(config, name, description, limit, attached)
@@ -162,8 +162,8 @@ private fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project
             onDone(saved)
         }
     }
-    Section(if (original == null) "New project" else "Edit project", onBack, choices, button = {
-        ExtendedFloatingActionButton(onClick = { save() }, icon = { Icon(Icons.Outlined.Save, null) }, text = { Text("Save") })
+    Section(if (original == null) "New project" else "Edit project", onBack, choices, edited = edited, button = {
+        ActionButton("Save", Icons.Outlined.Save) { save() }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Hint(if (original == null) "Name it and say what it is for. You can add memory and tools afterwards." else "Change the name, the description or the tools.")

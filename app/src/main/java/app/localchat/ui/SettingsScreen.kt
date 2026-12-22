@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -69,17 +68,13 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> 
     var thinkClose by rememberSaveable { mutableStateOf(vm.session.thinkTags.close) }
     val edited = url != vm.session.config.baseUrl || key.text.toString() != vm.session.config.apiKey || headers.text.toString() != vm.session.config.headers ||
         thinkOpen != vm.session.thinkTags.open || thinkClose != vm.session.thinkTags.close
-    Section(if (onBack == null) "Welcome" else "Settings", onBack = onBack, button = {
+    Section(if (onBack == null) "Welcome" else "Settings", onBack = onBack, edited = edited, button = {
         if (edited && url.isNotBlank()) {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    vm.session.saveThinkTags(thinkOpen, thinkClose)
-                    vm.connect(url, key.text.toString(), headers.text.toString())
-                    if (onBack == null) onOpen(Screens.CHAT)
-                },
-                icon = { Icon(Icons.Outlined.Link, null) },
-                text = { Text(if (onBack == null) "Connect" else "Save") },
-            )
+            ActionButton(if (onBack == null) "Connect" else "Save", Icons.Outlined.Link) {
+                vm.session.saveThinkTags(thinkOpen, thinkClose)
+                vm.connect(url, key.text.toString(), headers.text.toString())
+                if (onBack == null) onOpen(Screens.CHAT)
+            }
         }
     }) {
         Column(

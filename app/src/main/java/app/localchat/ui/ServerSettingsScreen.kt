@@ -21,14 +21,13 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -48,15 +47,11 @@ private val groupIcons = listOf(
 fun ServerSettingsScreen(config: ServerConfig, onBack: () -> Unit) {
     val dev = LocalDevMode.current
     val remote = rememberRemote { ServerSettings.load(config) }
-    var changed by remember { mutableStateOf(emptyMap<String, Any>()) }
+    var changed by rememberSaveable { mutableStateOf(emptyMap<String, Any>()) }
     val groups = SettingsCatalog.arrange(remote.data.orEmpty(), all = dev)
-    Section("Server settings", onBack, remote, button = {
+    Section("Server settings", onBack, remote, edited = changed.isNotEmpty(), button = {
         if (changed.isNotEmpty()) {
-            ExtendedFloatingActionButton(
-                onClick = { remote.act { ServerSettings.save(config, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } },
-                icon = { Icon(Icons.Outlined.Save, null) },
-                text = { Text("Save changes") },
-            )
+            ActionButton("Save changes", Icons.Outlined.Save) { remote.act { ServerSettings.save(config, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } }
         }
     }) {
         if (remote.data != null && groups.isEmpty()) EmptyState(Icons.Outlined.Tune, "There is nothing to change here. Turn on Developer mode in Settings to see every setting.")

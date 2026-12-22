@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -63,20 +63,20 @@ import app.localchat.ServerConfig
 @Composable
 fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
     val remote = rememberRemote { Agents.list(config) }
-    var editing by remember { mutableStateOf<Agent?>(null) }
+    var editing by rememberSaveable { mutableStateOf<Agent?>(null) }
     var starting by remember { mutableStateOf(false) }
     editing?.let { agent ->
         AgentEditor(config, agent, onDone = { editing = null; remote.reload() })
         return
     }
     Section("Agents", remote = remote, dock = dock, button = {
-        ExtendedFloatingActionButton(onClick = { starting = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New agent") })
+        ActionButton("New agent", Icons.Outlined.Add) { starting = true }
     }) {
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "Agents are assistants with their own instructions, tools and knowledge. Make one with New agent.")
         LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { agent ->
-                Item(agent.name, Icons.Outlined.SmartToy, agent.description.ifBlank { agent.model }, onClick = { onChat(agent) }, trailing = {
-                    FilledTonalIconButton(onClick = { editing = agent }) { Icon(Icons.Outlined.Settings, "Settings for ${agent.name}") }
+                Item(agent.name, Icons.Outlined.SmartToy, listOfNotNull(from(agent), agent.description.ifBlank { agent.model }).joinToString(" · "), onClick = { onChat(agent) }, trailing = {
+                    if (!agent.shared) FilledTonalIconButton(onClick = { editing = agent }) { Icon(Icons.Outlined.Settings, "Settings for ${agent.name}") }
                 })
             }
         }
@@ -88,6 +88,9 @@ fun AgentsScreen(config: ServerConfig, dock: @Composable () -> Unit, onChat: (Ag
         }, onDismiss = { starting = false })
     }
 }
+
+/** "From Alice", for an agent someone shared: it can be used, not changed. */
+private fun from(agent: Agent) = if (!agent.shared) null else if (agent.sharedBy.isBlank()) "Shared with you" else "From ${agent.sharedBy}"
 
 /** How to begin a new agent: blank, or one of the server's starters. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,7 +131,7 @@ private val saveChoices = listOf(
  */
 @Composable
 fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
-    var agent by remember { mutableStateOf(original) }
+    var agent by rememberSaveable { mutableStateOf(original) }
     var deleting by remember { mutableStateOf(false) }
     val access = LocalAccess.current
     val choices = rememberRemote {
@@ -140,17 +143,14 @@ fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
         )
     }
     val data = choices.data ?: AgentChoices()
-    Section(original.name.ifBlank { "New agent" }, onDone, choices, actions = {
+    Section(original.name.ifBlank { "New agent" }, onDone, choices, edited = agent != original, actions = {
         if (original.id.isNotEmpty()) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Delete ${original.name}") }
     }, button = {
-        ExtendedFloatingActionButton(
-            onClick = { if (agent.name.isNotBlank() && !choices.busy) choices.act { Agents.save(config, agent); onDone() } },
-            icon = { Icon(Icons.Outlined.Save, null) },
-            text = { Text("Save") },
-        )
+        ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank() && !choices.busy) choices.act { Agents.save(config, agent); onDone() } }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (agent.projectId.isNotEmpty()) Hint("A project agent: it works only in its project's files and memory. Its project can't change later.")
+            if (agent.extras.isNotEmpty()) Hint("Also set on LocalAI's web page: ${agent.extras}. Saving here keeps them.")
             Panel("About", Icons.Outlined.Badge, "Name, description and instructions") {
                 Field(agent.name, { agent = agent.copy(name = it) }, "Name", Icons.Outlined.Badge)
                 Field(agent.description, { agent = agent.copy(description = it) }, "Description", Icons.Outlined.Description)

@@ -3,7 +3,6 @@ package app.localchat.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,7 +85,6 @@ private fun LicenseChip(license: String) = Surface(
 /** One project: its facts and copyright, a way to its own notices if it has them, then its license texts. */
 @Composable
 private fun NoticePage(notice: Notice, onMore: () -> Unit, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val texts by produceState(emptyList<String>(), notice) { value = withContext(Dispatchers.IO) { notice.licenses.map { Notices.text(context, it) } } }
     Section(notice.name, onBack) {
@@ -136,7 +134,6 @@ private fun LicenseText(text: String) = OutlinedCard(shape = MaterialTheme.shape
 /** A further notices file of a project (such as ONNX Runtime's), shown whole. */
 @Composable
 private fun TextPage(title: String, name: String, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val text by produceState<String?>(null, name) { value = withContext(Dispatchers.IO) { Notices.text(context, name) } }
     Section(title, onBack) {
@@ -147,7 +144,6 @@ private fun TextPage(title: String, name: String, onBack: () -> Unit) {
 /** The browser engine's own notices page, one card per license, read from the engine inside the app. */
 @Composable
 private fun EngineNotices(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val pages by produceState(emptyList<AnnotatedString>()) {
         value = withContext(Dispatchers.IO) { Notices.engine(context).map { AnnotatedString.fromHtml(it) } }

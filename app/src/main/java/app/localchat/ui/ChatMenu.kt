@@ -38,9 +38,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,17 +92,19 @@ fun ChatMenu(vm: AppViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
-    var settings by remember { mutableStateOf<ChatSettings?>(null) }
-    LaunchedEffect(Unit) { settings = runCatching { vm.conversation.settings() }.getOrDefault(ChatSettings()) }
+    val remote = rememberRemote { vm.conversation.settings() }
+    var edits by rememberSaveable { mutableStateOf<ChatSettings?>(null) }
     val dev = LocalDevMode.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        val current = settings ?: return@ModalBottomSheet
-        val set = { next: ChatSettings -> settings = next }
+        val set = { next: ChatSettings -> edits = next }
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text("Chat settings", style = MaterialTheme.typography.titleLarge)
+            Status(remote)
+            // Without what the server has there is nothing to save: empty fields would replace it.
+            val current = edits ?: remote.data ?: return@Column
             if (!vm.projects.off) ChatProjects(vm)
             Hint("These apply to this chat only, from the next reply on.")
             Field(current.systemPrompt, { set(current.copy(systemPrompt = it)) }, "Extra instructions", Icons.AutoMirrored.Outlined.Notes, lines = 3)
@@ -113,7 +115,7 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 NumberField("Top K (empty for default)", current.topK) { set(current.copy(topK = it)) }
                 NumberField("Context size in tokens (empty for the model's)", current.contextSize.takeIf { it > 0 }) { set(current.copy(contextSize = it ?: 0)) }
             }
-            Button(onClick = { vm.conversation.saveSettings(current); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+            Button(onClick = { remote.act { vm.conversation.saveSettings(current); onDismiss() } }, enabled = !remote.busy, modifier = Modifier.fillMaxWidth()) { Text("Save") }
         }
     }
 }

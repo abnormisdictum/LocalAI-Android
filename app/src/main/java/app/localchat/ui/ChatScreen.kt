@@ -49,6 +49,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -192,7 +193,7 @@ private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
 
 @Composable
 private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues) {
-    var editing by remember { mutableStateOf<Line?>(null) }
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     val lines = vm.conversation.lines
     val shown = rows.map(ChatRow::turn)
     val busy = vm.conversation.busy
@@ -214,7 +215,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(rows) { index, row ->
-            val actions = actionsFor(vm, shown, index, onEdit = { editing = it }, onShow = { scope.launch { list.animateScrollToItem(it) } })
+            val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex)
                 row.asks.forEach { ask ->
@@ -229,7 +230,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         }
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
-    editing?.let { line ->
+    lines.firstOrNull { it.seq == editing }?.let { line ->
         AskText(
             "Edit message", "Message", Icons.Outlined.Edit, initial = Quotes.split(line.text).second, action = "Send", lines = 4,
             onDismiss = { editing = null }, onDone = { editing = null; vm.conversation.edit(line, it) },

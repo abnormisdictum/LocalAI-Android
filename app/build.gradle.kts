@@ -59,6 +59,9 @@ android {
 
     buildFeatures { compose = true }
 
+    // The screen tests run the real app in Robolectric, which reads its manifest and resources.
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     // Android's default skips asset folders whose names start with "_", which drops the browser
     // extensions' _locales folders and makes the engine reject them. Keep everything but hidden and VCS files.
     androidResources {
@@ -210,4 +213,8 @@ dependencies {
     // Tests only (never packaged): a real org.json for the JVM, since Android's copy is a stub off-device.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")
+    // The screen tests: Android simulated on the JVM, and Compose's own test tools.
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }

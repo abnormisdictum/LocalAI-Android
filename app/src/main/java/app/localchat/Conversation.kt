@@ -344,7 +344,7 @@ class Conversation(
 
     suspend fun settings() = current?.let { Chats.settings(session.config, it.id) } ?: ChatSettings()
 
-    fun saveSettings(settings: ChatSettings) = current?.let { chat -> attempt { Chats.saveSettings(session.config, chat.id, settings) } }
+    suspend fun saveSettings(settings: ChatSettings) = current?.let { Chats.saveSettings(session.config, it.id, settings) }
 
     /** Puts the open chat in [projectId] ("" takes it out of its project); the server allows it only while no reply runs. */
     fun moveTo(projectId: String) = current?.let { chat -> attempt { Projects.move(session.config, chat.id, projectId); list.load() } }

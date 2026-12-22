@@ -41,7 +41,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,15 +74,16 @@ import app.localchat.Passage
 import app.localchat.ServerConfig
 import app.localchat.SharedCollection
 import app.localchat.pending
+import java.io.Serializable
 
 /** An open collection: its address, the name to show, and whether you may change it (viewers of a shared one may not). */
-private data class Opened(val name: String, val title: String, val canEdit: Boolean)
+private data class Opened(val name: String, val title: String, val canEdit: Boolean) : Serializable
 
 /** The knowledge base: your collections and those shared with you, with search warnings from the server. */
 @Composable
 fun KnowledgeScreen(config: ServerConfig, onBack: () -> Unit) {
     val remote = rememberRemote { Knowledge.library(config) }
-    var open by remember { mutableStateOf<Opened?>(null) }
+    var open by rememberSaveable { mutableStateOf<Opened?>(null) }
     var naming by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("") }
     open?.let { opened ->
@@ -92,7 +92,7 @@ fun KnowledgeScreen(config: ServerConfig, onBack: () -> Unit) {
     }
     val library = remote.data ?: Library(emptyList())
     Section("Knowledge", onBack = onBack, remote = remote, button = {
-        ExtendedFloatingActionButton(onClick = { naming = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New collection") })
+        ActionButton("New collection", Icons.Outlined.Add) { naming = true }
     }) {
         if (remote.data != null && library.collections.isEmpty() && library.shared.isEmpty()) {
             EmptyState(Icons.AutoMirrored.Outlined.MenuBook, "Collections hold documents and web pages that chats and agents can search. Make one, then add files or web pages to it.")
@@ -176,7 +176,7 @@ private fun CollectionScreen(config: ServerConfig, opened: Opened, onBack: () ->
     }
     Section(opened.title, onBack, button = {
         if (tab == 0 && opened.canEdit) {
-            ExtendedFloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) }, icon = { Icon(Icons.Outlined.UploadFile, null) }, text = { Text("Add files") })
+            ActionButton("Add files", Icons.Outlined.UploadFile) { picker.launch(arrayOf("*/*")) }
         }
     }) {
         PrimaryTabRow(selectedTabIndex = tab) {

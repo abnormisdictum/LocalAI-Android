@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -39,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.localchat.Connector
@@ -51,13 +51,13 @@ import app.localchat.ServerConfig
 @Composable
 fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
     val remote = rememberRemote { Connectors.list(config) }
-    var editing by remember { mutableStateOf<Connector?>(null) }
+    var editing by rememberSaveable { mutableStateOf<Connector?>(null) }
     editing?.let { connector ->
         ConnectorEditor(config, connector, onDone = { editing = null; remote.reload() })
         return
     }
     Section("Tool connections", onBack, remote, button = {
-        ExtendedFloatingActionButton(onClick = { editing = Connector() }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New connection") })
+        ActionButton("New connection", Icons.Outlined.Add) { editing = Connector() }
     }) {
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Hub, "No tool connections yet. Add an MCP server to give chats and agents more tools.")
         LazyColumn(contentPadding = ListPadding) {
@@ -77,7 +77,7 @@ fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
 /** One connector: an http address, or a command the server starts (with one argument per line). */
 @Composable
 private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: () -> Unit) {
-    var connector by remember { mutableStateOf(original) }
+    var connector by rememberSaveable { mutableStateOf(original) }
     var test by remember { mutableStateOf<ConnectorTest?>(null) }
     val token = rememberTextFieldState()
     val headers = rememberTextFieldState()
@@ -86,20 +86,16 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
     val locked = connector.plugin.isNotEmpty()
     // A secret left empty keeps what the server has; a new connector sends what was typed.
     val secret = { state: androidx.compose.foundation.text.input.TextFieldState -> state.text.toString().takeIf { it.isNotBlank() || original.id.isEmpty() } }
-    Section(original.name.ifBlank { "New connection" }, onDone, remote, actions = {
+    Section(original.name.ifBlank { "New connection" }, onDone, remote, edited = connector != original || listOf(token, headers, env).any { it.text.isNotEmpty() }, actions = {
         if (original.id.isNotEmpty() && !locked) DeleteButton(original.name) { remote.act { Connectors.delete(config, original); onDone() } }
     }, button = {
         if (!locked) {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (connector.name.isNotBlank() && !remote.busy) remote.act {
-                        Connectors.save(config, connector.copy(args = connector.args.filter(String::isNotBlank)), ConnectorSecrets(secret(token), secret(headers), secret(env)))
-                        onDone()
-                    }
-                },
-                icon = { Icon(Icons.Outlined.Save, null) },
-                text = { Text("Save") },
-            )
+            ActionButton("Save", Icons.Outlined.Save) {
+                if (connector.name.isNotBlank() && !remote.busy) remote.act {
+                    Connectors.save(config, connector.copy(args = connector.args.filter(String::isNotBlank)), ConnectorSecrets(secret(token), secret(headers), secret(env)))
+                    onDone()
+                }
+            }
         }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
