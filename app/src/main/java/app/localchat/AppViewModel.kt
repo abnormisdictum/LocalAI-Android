@@ -116,6 +116,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         draft.write("Set up an automation for me: ")
     }
 
+    /** Starts a chat with the skill [name] called; the person adds what it is for. */
+    fun useSkill(name: String) {
+        startChat()
+        draft.write("/skill $name ")
+    }
+
+    /** Starts a chat that reads from [project], which someone else shares. */
+    fun chatReading(project: Project) = feedback.attempt {
+        val chat = Chats.create(session.config)
+        Projects.pull(session.config, chat.id, listOf(project.id))
+        chatList.load()
+        open(Chats.get(session.config, chat.id))
+        goTo = Screens.CHAT
+    }
+
     /** Shows an empty chat on the chat screen. */
     fun startChat() {
         viewing = null

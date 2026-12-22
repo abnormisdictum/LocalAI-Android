@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Inbox
@@ -22,12 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.localchat.Mail
 
-/** What your chats and agents work with: projects, files and knowledge. */
+/** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable
 fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (String) -> Unit) = Places("Library", dock) {
     Place(Screens.PROJECTS, "Projects", "Files, memory and tool choices that chats share.", Icons.Outlined.Layers, onOpen)
     Place(Screens.FILES, "Files", "Everything you and your chats keep on your server.", Icons.Outlined.Folder, onOpen)
     Place(Screens.KNOWLEDGE, "Knowledge", "Documents and web pages your chats can search.", Icons.AutoMirrored.Outlined.MenuBook, onOpen)
+    Place(Screens.SKILLS, "Skills", "Instructions your chats and agents open when they fit.", Icons.Outlined.AutoStories, onOpen)
 }
 
 /** Every place that isn't in the dock itself: what is for the person, this phone's settings, and the server's for administrators. */

@@ -93,10 +93,16 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - Files you sent, and files a reply made, open with a tap in the chat.
 - To show or share a file, the app keeps a copy for as long as that takes, and clears any that is left when it next starts. Sharing a folder with other people is done on LocalAI's web page.
 
+### Skills
+- Open **Skills** in **Library**: instructions the model opens when a task fits them, by where they come from (yours, your agents', your server's).
+- Read one, use it in a new chat, write your own, or import a `.md` or `.zip` file from this phone. Your own can be saved to the phone as a `.zip`. Scripts in a skill are only stored on the server; the app runs nothing.
+- Deleted skills go to the Trash of your files. Plugins are added on LocalAI's web page.
+
 ### Projects
 - Open **Projects** at the top of the side panel: filter by active, archived or broken, make a new one, or open one.
-- A project page shows an overview, its chats, its memory (the index every chat reads and topic files), its tool defaults (always-on tools and an optional limit) and its agents.
+- A project page shows an overview, its chats, its memory (the index every chat reads and topic files), its tool defaults (always-on tools and an optional limit) and its agents, with tabs for its files, its own skills, what runs by itself in it, and the chat apps its agents answer in.
 - Start a chat in a project from its page or from the chip on a new chat. Move a chat, or let it read from up to eight other projects, in its chat settings.
+- Projects others share with you are listed below your own: read their memory, or start a chat that reads from one.
 - Archive, restore or delete a project. A delete waits 8 seconds so you can undo it. The Talk assistant's Voice project is listed too; Talk keeps working if you rename, archive or delete it.
 
 ### Inbox and notifications
@@ -153,7 +159,7 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **A floating dock** for Chat, Library (projects, files and knowledge), Agents and More (inbox, app settings, and for administrators models and server settings), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room.
+- **A floating dock** for Chat, Library (projects, files, knowledge and skills), Agents and More (inbox, app settings, and for administrators models and server settings), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.
 - **Developer mode** (More > App settings > This phone) shows the technical extras when you want them: every server setting with its real name, tool connections, voice models, reverse-proxy headers, custom thinking tags, and the technical detail behind each message. It is kept on the phone only.

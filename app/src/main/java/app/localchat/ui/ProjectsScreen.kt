@@ -65,8 +65,10 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
     val remote = rememberRemote { list.load() }
     var editing by rememberSaveable { mutableStateOf<Project?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf<Project?>(null) }
     val close = { editing = null; creating = false }
     when {
+        reading != null -> return SharedProjectScreen(vm, reading!!, onBack = { reading = null })
         creating || editing != null -> return ProjectEditor(vm, editing, onDone = { saved -> close(); remote.reload(); saved?.let { list.opened = it.id } }, onBack = close)
         list.opened != null -> return key(list.opened) { ProjectScreen(vm, list.opened!!, talk, go, onEdit = { editing = it }, onBack = { list.opened = null; remote.reload() }) }
     }
@@ -80,7 +82,7 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             when {
                 list.off -> EmptyState(Icons.Outlined.Layers, "Projects are not available on this server.")
-                remote.data != null && all.isEmpty() -> EmptyState(Icons.Outlined.Layers, "A project keeps the files, memory, tool choices and chats of one stream together. Start one with New project, then put chats in it.")
+                remote.data != null && all.isEmpty() && list.shared.isEmpty() -> EmptyState(Icons.Outlined.Layers, "A project keeps the files, memory, tool choices and chats of one stream together. Start one with New project, then put chats in it.")
                 else -> LazyColumn(contentPadding = ListPadding) {
                     item { Hint("A project keeps the files, memory, tool choices and chats of one stream together.") }
                     item { FilterField(query, { query = it }, "Search projects") }
@@ -92,8 +94,13 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
                             }
                         }
                     }
-                    if (shown.isEmpty()) item { Hint("No projects match. Clear the search or the filter.") }
+                    if (shown.isEmpty() && all.isNotEmpty()) item { Hint("No projects match. Clear the search or the filter.") }
                     items(shown, key = { it.id }) { project -> ProjectCard(project, usedByTalk = project.id == talk) { list.opened = project.id } }
+                    if (list.shared.isNotEmpty()) item { ListHeader("Shared with you") }
+                    items(list.shared, key = { it.id }) { project ->
+                        val state = if (project.active) "" else if (project.archived) "Archived by its owner" else "It needs repair by its owner"
+                        Item(project.name, Icons.Outlined.Layers, listOf(state, "From ${project.owner}", project.description).filter(String::isNotBlank).joinToString(" · "), onClick = { reading = project }.takeIf { project.active })
+                    }
                 }
             }
             Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp)) {

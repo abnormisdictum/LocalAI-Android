@@ -381,6 +381,55 @@ class ScreensTest {
         assertEquals("event webhook llama-3 true", listOf("kind", "source", "model", "enabled").joinToString(" ") { made.get(it).toString() })
     }
 
+    @Test fun aSkillIsWrittenAndThenUsedInAChat() {
+        answers["GET /api/chats/skills"] = """{"skills":[]}"""
+        answers["POST /api/chats/skills"] = "{}"
+        val app = launch()
+        tap(hasText("Library"))
+        tap(hasText("Skills"))
+        tap(hasContentDescription("Add"))
+        tap(hasText("Write a skill"))
+        tap(hasContentDescription("Save"))
+        see(hasText("A name has small letters", substring = true))
+        write(0, "Weekly Review")
+        write(1, "At the end of a week")
+        write(2, "List what was done")
+        app.recreate()
+        see(hasText("List what was done"))
+        answers["GET /api/chats/skills"] = """{"skills":[$REVIEW]}"""
+        answers["GET /api/chats/skills/personal/weekly-review"] = """{"name":"weekly-review","description":"At the end of a week","body":"List what was done","editable":true}"""
+        tap(hasContentDescription("Save"))
+        tap(hasText("weekly-review"))
+        assertEquals("personal weekly-review", JSONObject(sent.getValue("POST /api/chats/skills")).let { it.getString("layer") + " " + it.getString("name") })
+        see(hasText("List what was done"))
+        tap(hasContentDescription("Use in a chat"))
+        see(hasText("/skill weekly-review "))
+    }
+
+    @Test fun aProjectShowsItsFilesSkillsAndAutomations() {
+        answers["GET /api/chats/projects"] = """{"projects":[$GARDEN]}"""
+        answers["GET /api/chats/projects/shared"] = """{"projects":[{"ref":"s:12","name":"Boat","status":"active","mode":"read","owner_name":"Alice"}]}"""
+        answers["GET /api/chats/projects/p1"] = GARDEN
+        answers["GET /api/chats/projects/p1/agents"] = """{"agents":[{"id":"a1","name":"Helper"}]}"""
+        answers["GET /api/chats/projects/p1/triggers"] = """{"triggers":[{"id":"t1","name":"Water","enabled":true,"agent_name":"Helper"}],"workflows":[]}"""
+        answers["GET /api/chats/projects/p1/loops"] = """{"loops":[]}"""
+        answers["GET /api/chats/projects/p1/connections"] = """{"connections":[]}"""
+        answers["GET /api/chats/skills"] = """{"skills":[{"name":"prune","layer":"project","description":"Cutting back","editable":true}]}"""
+        launch()
+        tap(hasText("Library"))
+        tap(hasText("Projects"))
+        see(hasText("From Alice", substring = true))
+        tap(hasText("Garden"))
+        tap(hasText("Files"))
+        see(hasText("No files yet."))
+        tap(hasText("Skills"))
+        see(hasText("prune"))
+        tap(hasText("Automations"))
+        see(hasText("Water"))
+        tap(hasText("Connections"))
+        see(hasText("No chat app is connected", substring = true))
+    }
+
     /** Opens the app on this test's server, on chat [chat] when given. */
     private fun launch(chat: String? = null): ActivityScenario<MainActivity> {
         Settings(ApplicationProvider.getApplicationContext<Context>()).apply {
@@ -400,6 +449,9 @@ class ScreensTest {
         see(hasText("New words"))
     }
 
+    /** Fills the text field at place [index] on the page. */
+    private fun write(index: Int, text: String) = rule.onAllNodes(hasSetTextAction())[index].performTextReplacement(text)
+
     private fun shown(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
 
     private fun see(what: SemanticsMatcher) = rule.waitUntil(WAIT) { shown(what) }
@@ -412,6 +464,8 @@ class ScreensTest {
 
     private companion object {
         const val WAIT = 10_000L
+        const val GARDEN = """{"id":"p1","slug":"garden","name":"Garden","status":"active"}"""
+        const val REVIEW = """{"name":"weekly-review","layer":"personal","description":"At the end of a week","editable":true}"""
         const val PLAN = """{"id":"t1","name":"Morning plan","prompt":"Plan my day","kind":"schedule","schedule":"daily 08:00","enabled":true,"agent_id":"a1","source_chat_id":"c7","acts":["act.files"],"summary":"Every day at 08:00"}"""
         const val HELPER = """{"id":"a1","name":"Helper","model":"llama-3","instructions":"Old words","addons":["cal","mail"],"skills":["s1"],"network":"open","connections":{"mail":["x"]}}"""
     }

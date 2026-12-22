@@ -46,6 +46,7 @@ object Screens {
     const val INBOX = "inbox"
     const val FILES = "files"
     const val KNOWLEDGE = "knowledge"
+    const val SKILLS = "skills"
     const val MODELS = "models"
     const val SETTINGS = "settings"
     const val SERVER_SETTINGS = "server_settings"
@@ -99,6 +100,7 @@ private fun Screen(vm: AppViewModel, screen: String, go: (String) -> Unit, back:
         Screens.FILES -> FilesScreen(config, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
         Screens.AGENTS -> AgentsScreen(vm, dock, onChat = { vm.conversation.newChat(it); go(Screens.CHAT) })
         Screens.KNOWLEDGE -> KnowledgeScreen(config, vm.uploads, back)
+        Screens.SKILLS -> SkillsScreen(vm, back)
         Screens.MODELS -> ModelsScreen(config, back)
         Screens.SETTINGS -> SettingsScreen(vm, back.takeIf { vm.session.connected }, go)
         Screens.SERVER_SETTINGS -> ServerSettingsScreen(config, back)

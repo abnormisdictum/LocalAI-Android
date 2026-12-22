@@ -20,6 +20,9 @@ const val UNDO_MS = 8_000L
 class ProjectList(private val session: Session, private val scope: CoroutineScope, private val feedback: Feedback) {
     var projects by mutableStateOf(emptyList<Project>()); private set
 
+    /** Projects other people share: a chat can read from them. */
+    var shared by mutableStateOf(emptyList<Project>()); private set
+
     /** True when the server has projects switched off, or not for this person: projects are then not offered anywhere. */
     var off by mutableStateOf(false); private set
 
@@ -35,16 +38,21 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
     /** Active projects a chat can be in or pull in. */
     val usable get() = shown.filter(Project::active)
 
-    fun named(id: String) = projects.firstOrNull { it.id == id }
+    /** Every project a chat can read from. */
+    val readable get() = usable + shared.filter(Project::active)
+
+    fun named(id: String) = (projects + shared).firstOrNull { it.id == id }
 
     /** Reads the list; a server without projects, or that refuses them to this person, turns them off without an error. */
     suspend fun load() {
         try {
             projects = Projects.list(session.config)
+            shared = Projects.shared(session.config)
             off = false
         } catch (failure: ServerError) {
             if (!Projects.isOff(failure)) throw failure
             projects = emptyList()
+            shared = emptyList()
             off = true
         }
     }
@@ -53,6 +61,7 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
     fun reset() {
         flush()
         projects = emptyList()
+        shared = emptyList()
         off = false
         opened = null
     }

@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
+import java.io.Serializable
 import java.util.UUID
 
 /**
@@ -33,6 +34,9 @@ data class Listing(val entries: List<Entry> = emptyList(), val limit: Long = 0) 
     /** Whether something here has this [name] already; the server may not tell capitals apart. */
     fun has(name: String) = entries.any { it.name.equals(name, ignoreCase = true) }
 }
+
+/** Something the server gives as a file called [name], at its address [route]. */
+data class Parcel(val name: String, val route: String) : Serializable
 
 /** One thing that was done to a file: [kind] is create, write, move (from [from]) or delete. */
 data class FileOp(val kind: String, val path: String, val from: String = "")
@@ -244,13 +248,18 @@ object Files {
     }
 
     /** Copies a file to [out], such as a place on the phone the person picked. */
-    suspend fun save(config: ServerConfig, path: String, out: () -> OutputStream) = Api.download(config, at("/content", path), Long.MAX_VALUE, out)
+    suspend fun save(config: ServerConfig, parcel: Parcel, out: () -> OutputStream) = Api.download(config, parcel.route, Long.MAX_VALUE, out)
+
+    /** The file at [path], to take out. */
+    fun parcel(path: String) = Parcel(name(path), at("/content", path))
 
     /** Copies a file into the app's own [cache], to show it or hand it to another app; gone when the app next starts at the latest. */
-    suspend fun borrow(config: ServerConfig, path: String, cache: File): File {
-        val copy = File(File(borrowed(cache), UUID.randomUUID().toString()).apply { mkdirs() }, name(path))
+    suspend fun borrow(config: ServerConfig, path: String, cache: File) = borrow(config, parcel(path), cache)
+
+    suspend fun borrow(config: ServerConfig, parcel: Parcel, cache: File): File {
+        val copy = File(File(borrowed(cache), UUID.randomUUID().toString()).apply { mkdirs() }, name(parcel.name))
         try {
-            Api.download(config, at("/content", path), COPY_LIMIT, copy::outputStream)
+            Api.download(config, parcel.route, COPY_LIMIT, copy::outputStream)
         } catch (failure: Throwable) {
             giveBack(copy)
             throw failure
