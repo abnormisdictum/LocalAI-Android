@@ -26,7 +26,11 @@ enum class Place(val web: String = "", val needs: String = "") {
 
     API_KEYS("/app/account"), CONNECTIONS("/app/chats/connectors"), CONNECTION(needs = "connectors"), SENDERS(needs = "connectors"),
     ADDONS("/app/addons", "addons"), ADDON("/app/addons/{}", "addons"),
-    MODELS("/app/manage", ADMIN), SERVER_SETTINGS("/app/settings", ADMIN),
+
+    // The server itself.
+    OVERVIEW("/app/operate", ADMIN), UPDATES("/app/updates", ADMIN), SERVER_SETTINGS("/app/settings", ADMIN), CLUSTER("/app/nodes", ADMIN), NODE_LOG(needs = ADMIN),
+    MODELS("/app/manage", ADMIN), MODEL(needs = ADMIN), ADD_MODEL("/app/models", ADMIN), ADD_BY_LINK(needs = ADMIN), FAR_SERVERS(needs = ADMIN),
+    PEOPLE("/app/users", ADMIN), PERSON(needs = ADMIN), INVITE(needs = ADMIN), USAGE("/app/usage"), REQUEST("/app/traces/{}", ADMIN),
     ;
 
     /** Whether someone with [access] may open it. */

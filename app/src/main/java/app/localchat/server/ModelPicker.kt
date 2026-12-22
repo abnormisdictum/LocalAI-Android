@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
+import app.localchat.core.models
+import app.localchat.core.text
 
 /** Title-bar button showing the current model; tapping lists the models the server offers. */
 @Composable

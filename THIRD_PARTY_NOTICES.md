@@ -19,6 +19,7 @@ This app is not made by, affiliated with or endorsed by the LocalAI project. "Lo
 | [Guava](https://github.com/google/guava) (failureaccess, listenablefuture; used by media3) | 33.3.1 | Apache-2.0 | The Guava Authors |
 | [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml) (used by GeckoView) | 2.2 | Apache-2.0 | SnakeYAML contributors |
 | [JSpecify](https://github.com/jspecify/jspecify) annotations | 1.0.0 | Apache-2.0 | The JSpecify Authors |
+| [ZXing](https://github.com/zxing/zxing) core (draws QR codes) | 3.6.0 | Apache-2.0 | ZXing authors |
 | [commonmark-java](https://github.com/commonmark/commonmark-java), with its GFM tables and strikethrough extensions | 0.33.0 | BSD-2-Clause | Copyright (c) 2015, Atlassian Pty Ltd; Copyright (c) 2015, Robin Stocker |
 
 None of these libraries ship a NOTICE file (checked in each published package).
