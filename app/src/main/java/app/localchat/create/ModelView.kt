@@ -62,6 +62,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.localchat.chat.Part
+import app.localchat.core.tr
 import app.localchat.files.what
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -86,7 +87,7 @@ fun ModelView(glb: Glb, modifier: Modifier = Modifier) {
                 view = this
             }
         },
-        modifier = modifier.semantics { contentDescription = "3D object" }.pointerInput(painter) {
+        modifier = modifier.semantics { contentDescription = tr("3D object") }.pointerInput(painter) {
             detectTransformGestures { _, pan, zoom, _ ->
                 painter.turn(pan.x / size.width * 180, pan.y / size.height * 180, zoom)
                 view?.requestRender()

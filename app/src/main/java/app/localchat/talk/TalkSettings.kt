@@ -5,21 +5,24 @@ import app.localchat.chat.ThinkTags
 import app.localchat.core.Http
 import app.localchat.core.ServerConfig
 import app.localchat.core.text
+import app.localchat.core.tr
 import org.json.JSONObject
 
 /** The models the Talk assistant runs on the phone, each in its own folder (assets/voice/<folder> when built in). */
-enum class Stage(val folder: String, val label: String) {
+enum class Stage(val folder: String, private val words: String) {
     WAKE("wake", "Wake phrase model"),
     VAD("vad", "Voice detection model"),
     STT("stt", "Speech to text model"),
     TTS("tts", "Voice model"),
-    SPEAKER("speaker", "Your-voice model"),
+    SPEAKER("speaker", "Your-voice model");
+
+    val label get() = tr(words)
 }
 
 /** Who answers a talk: a saved agent (by [agentId], called [agentName]), or else [model] ("" until one is picked: the server's first). */
 data class Target(val model: String, val agentId: String = "", val agentName: String = "") {
     val isAgent get() = agentId.isNotEmpty()
-    val label get() = agentName.ifBlank { model.ifBlank { "First model" } }
+    val label get() = agentName.ifBlank { model.ifBlank { tr("First model") } }
 }
 
 /**
@@ -102,9 +105,7 @@ data class TalkSettings(
 
     companion object {
         /** That replies are heard, not read: plain spoken sentences in one short paragraph, and a marked goodbye. */
-        const val DEFAULT_INSTRUCTIONS = "Your replies are read aloud by a text-to-speech voice. Answer in plain spoken sentences, as one short paragraph. " +
-            "Use no Markdown, lists, headings, tables, code, links or emoji. Write numbers, symbols and units so they read naturally aloud. " +
-            "When the user is ending the conversation, say a short goodbye and end your reply with ${Spoken.END}"
+        const val DEFAULT_INSTRUCTIONS = "Your replies are read aloud by a text-to-speech voice. Answer in plain spoken sentences, as one short paragraph. Use no Markdown, lists, headings, tables, code, links or emoji. Write numbers, symbols and units so they read naturally aloud. When the user is ending the conversation, say a short goodbye and end your reply with ${Spoken.END}"
 
         /** The reading speeds offered. */
         val SPEEDS = 0.5f..2f

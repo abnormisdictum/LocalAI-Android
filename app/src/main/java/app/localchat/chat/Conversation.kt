@@ -11,6 +11,7 @@ import app.localchat.browser.await
 import app.localchat.core.ServerError
 import app.localchat.core.Upload
 import app.localchat.core.models
+import app.localchat.core.tr
 import app.localchat.inbox.Ask
 import app.localchat.inbox.answer
 import app.localchat.inbox.asks
@@ -40,8 +41,8 @@ private const val DROPS_SHOWN = 3
 /** Replies meaning the server has no such chat for this user any more. */
 private val GONE = setOf(403, 404)
 
-private const val FORKED = "This is a copy of the chat up to that message. The original is unchanged."
-private const val BRANCHED = "This new chat goes on from the message you replied to, leaving out what came after. The original is unchanged."
+private val FORKED get() = tr("This is a copy of the chat up to that message. The original is unchanged.")
+private val BRANCHED get() = tr("This new chat goes on from the message you replied to, leaving out what came after. The original is unchanged.")
 
 /**
  * The chat on screen: its transcript, whether a reply is being written, and everything the person can
@@ -285,7 +286,7 @@ class Conversation(
         try {
             Standing.setGoal(session.http, chat.id, text)
         } catch (refused: ServerError) {
-            throw if (refused.code == 409) IllegalStateException("Only a chat you started yourself can have a goal.", refused) else refused
+            throw if (refused.code == 409) IllegalStateException(tr("Only a chat you started yourself can have a goal."), refused) else refused
         }
     }
 
@@ -301,7 +302,7 @@ class Conversation(
         try {
             Standing.startLoop(session.http, chat.id, interval, prompt)
         } catch (refused: ServerError) {
-            throw if (refused.code == 400) IllegalStateException("The server doesn't take that interval. Try a longer one, such as 5m or 2h.", refused) else refused
+            throw if (refused.code == 400) IllegalStateException(tr("The server doesn't take that interval. Try a longer one, such as 5m or 2h."), refused) else refused
         }
     }
 
@@ -356,7 +357,7 @@ class Conversation(
             val (before, after) = Chats.compact(session.http, chat.id)
             stats = stats.copy(used = after)
             compacting = false
-            feedback.notice = "The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.".format(before, after)
+            feedback.notice = tr("The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.").format(before, after)
         }
     }
 

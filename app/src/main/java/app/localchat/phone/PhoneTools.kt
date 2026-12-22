@@ -26,6 +26,7 @@ import app.localchat.browser.describedAs
 import app.localchat.browser.tool
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -43,11 +44,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What a chat may ask this phone for: each a switch of its own, with the [permissions] Android wants for it. */
-enum class PhoneTool(val label: String, val detail: String, vararg val permissions: String) {
+enum class PhoneTool(private val words: String, private val more: String, vararg val permissions: String) {
     ALARMS("Alarms and timers", ""),
     CALENDAR("Calendar", "Read and add", Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
     CONTACTS("Contacts", "Look up only", Manifest.permission.READ_CONTACTS),
-    LOCATION("Location", "Only while you ask", Manifest.permission.ACCESS_COARSE_LOCATION),
+    LOCATION("Location", "Only while you ask", Manifest.permission.ACCESS_COARSE_LOCATION);
+
+    val label get() = tr(words)
+    val detail get() = tr(more)
 }
 
 /** Something done on this phone for a chat: [what], and the [chat] and time it was for. */
@@ -79,20 +83,20 @@ class PhoneRules(private val context: Context) {
 /** One thing the model asks of the phone, in the words of its card: [title], [detail] and the button's [yes]. [edits] are the parts the person may change. */
 class PhoneAction(val tool: PhoneTool, val name: String, val args: JSONObject) {
     val title get() = when (name) {
-        ALARM -> "Set an alarm"
-        TIMER -> "Set a timer"
-        ADD -> "Add to phone calendar"
-        READ -> "Read your phone calendar"
-        CONTACT -> "Look up a contact"
-        else -> "Share where you are"
+        ALARM -> tr("Set an alarm")
+        TIMER -> tr("Set a timer")
+        ADD -> tr("Add to phone calendar")
+        READ -> tr("Read your phone calendar")
+        CONTACT -> tr("Look up a contact")
+        else -> tr("Share where you are")
     }
 
     val yes get() = when (name) {
-        ALARM, TIMER -> "Set it"
-        ADD -> "Add"
-        READ -> "Read"
-        CONTACT -> "Look up"
-        else -> "Share"
+        ALARM, TIMER -> tr("Set it")
+        ADD -> tr("Add")
+        READ -> tr("Read")
+        CONTACT -> tr("Look up")
+        else -> tr("Share")
     }
 
     val detail get() = when (name) {
@@ -101,14 +105,14 @@ class PhoneAction(val tool: PhoneTool, val name: String, val args: JSONObject) {
         ADD -> listOf(args.text("title"), span(time("start"), time("end")), args.text("location"))
         READ -> listOf(span(time("from"), time("to")))
         CONTACT -> listOf(args.text("name"))
-        else -> listOf("Your approximate location goes to your server.")
+        else -> listOf(tr("Your approximate location goes to your server."))
     }.filter(String::isNotBlank).joinToString(" · ")
 
     /** The arguments the person can change before saying yes, each with its label; none for one that only looks something up. */
     val edits get() = when (name) {
-        ALARM -> listOf("time" to "Time (hours:minutes)", "label" to "Label")
-        TIMER -> listOf("seconds" to "Seconds", "label" to "Label")
-        ADD -> listOf("title" to "Title", "start" to "Starts", "end" to "Ends", "location" to "Place")
+        ALARM -> listOf("time" to tr("Time (hours:minutes)"), "label" to tr("Label"))
+        TIMER -> listOf("seconds" to tr("Seconds"), "label" to tr("Label"))
+        ADD -> listOf("title" to tr("Title"), "start" to tr("Starts"), "end" to tr("Ends"), "location" to tr("Place"))
         else -> emptyList()
     }
 
@@ -144,7 +148,7 @@ class PhoneAction(val tool: PhoneTool, val name: String, val args: JSONObject) {
         private fun span(from: LocalDateTime, to: LocalDateTime): String {
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
             val day = DateTimeFormatter.ofPattern("EEE d MMM")
-            return "${day.format(from)}, ${time.format(from)} to " + if (from.toLocalDate() == to.toLocalDate()) time.format(to) else "${day.format(to)}, ${time.format(to)}"
+            return "${day.format(from)}, ${time.format(from)} – " + if (from.toLocalDate() == to.toLocalDate()) time.format(to) else "${day.format(to)}, ${time.format(to)}"
         }
 
         /** What the model may be told it can do with [allowed]. */
@@ -170,9 +174,9 @@ class PhoneHands(private val context: Context) {
     suspend fun act(action: PhoneAction): JSONObject = when (action.name) {
         PhoneAction.ALARM -> {
             val time = LocalTime.parse(action.args.text("time"))
-            clock(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, time.hour).putExtra(AlarmClock.EXTRA_MINUTES, time.minute), action, "Set an alarm for $time")
+            clock(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, time.hour).putExtra(AlarmClock.EXTRA_MINUTES, time.minute), action, tr("Set an alarm for {}", time))
         }
-        PhoneAction.TIMER -> clock(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, action.args.text("seconds").toInt()), action, "Set a timer for ${DateUtils.formatElapsedTime(action.args.text("seconds").toLong())}")
+        PhoneAction.TIMER -> clock(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, action.args.text("seconds").toInt()), action, tr("Set a timer for {}", DateUtils.formatElapsedTime(action.args.text("seconds").toLong())))
         PhoneAction.ADD -> withContext(Dispatchers.IO) { add(action) }
         PhoneAction.READ -> withContext(Dispatchers.IO) { read(action) }
         PhoneAction.CONTACT -> withContext(Dispatchers.IO) { contact(action.args.text("name").trim()) }
@@ -188,7 +192,7 @@ class PhoneHands(private val context: Context) {
         context.startActivity(intent.putExtra(AlarmClock.EXTRA_MESSAGE, action.args.text("label")).putExtra(AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         done(words)
     } catch (_: ActivityNotFoundException) {
-        failed("This phone has no clock app that can do that.")
+        failed(tr("This phone has no clock app that can do that."))
     }
 
     private fun millis(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -196,7 +200,7 @@ class PhoneHands(private val context: Context) {
     private fun add(action: PhoneAction): JSONObject {
         val mayWrite = "${Calendars.CALENDAR_ACCESS_LEVEL} >= ${Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${Calendars.VISIBLE} = 1"
         val calendar = context.contentResolver.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME), mayWrite, null, "${Calendars.IS_PRIMARY} DESC, ${Calendars._ID}")
-            ?.use { if (it.moveToFirst()) it.getLong(0) to it.getString(1).orEmpty() else null } ?: return failed("This phone has no calendar that can be written to.")
+            ?.use { if (it.moveToFirst()) it.getLong(0) to it.getString(1).orEmpty() else null } ?: return failed(tr("This phone has no calendar that can be written to."))
         val entry = ContentValues().apply {
             put(Events.CALENDAR_ID, calendar.first)
             put(Events.TITLE, action.args.text("title"))
@@ -205,8 +209,8 @@ class PhoneHands(private val context: Context) {
             put(Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
             put(Events.EVENT_LOCATION, action.args.text("location"))
         }
-        context.contentResolver.insert(Events.CONTENT_URI, entry) ?: return failed("The phone calendar didn't take it.")
-        return done("Added “${action.args.text("title")}”").put("when", action.detail).put("calendar", calendar.second)
+        context.contentResolver.insert(Events.CONTENT_URI, entry) ?: return failed(tr("The phone calendar didn't take it."))
+        return done(tr("Added “{}”", action.args.text("title"))).put("when", action.detail).put("calendar", calendar.second)
     }
 
     private fun read(action: PhoneAction): JSONObject {
@@ -222,7 +226,7 @@ class PhoneHands(private val context: Context) {
                 found.put(entry.putOpt("location", row.getString(4)?.ifBlank { null }))
             }
         }
-        return done("Read ${found.length()} calendar entries").put("entries", found)
+        return done(tr("Read {} calendar entries", found.length())).put("entries", found)
     }
 
     private fun contact(name: String): JSONObject {
@@ -232,21 +236,21 @@ class PhoneHands(private val context: Context) {
         }
         look(Phone.CONTENT_FILTER_URI, Phone.DISPLAY_NAME, Phone.NUMBER, "phone")
         look(Email.CONTENT_FILTER_URI, Email.DISPLAY_NAME, Email.ADDRESS, "email")
-        return done(if (found.isEmpty()) "Found no contact called “$name”" else "Looked up “$name” in contacts").put("contacts", JSONArray(found.values))
+        return done(if (found.isEmpty()) tr("Found no contact called “{}”", name) else tr("Looked up “{}” in contacts", name)).put("contacts", JSONArray(found.values))
     }
 
     @SuppressLint("MissingPermission") // The tool is only offered while Android permits it; a refusal in between is caught by who called.
     private suspend fun where(): JSONObject {
         val manager = context.getSystemService(LocationManager::class.java)
-        val from = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in manager.allProviders && manager.isProviderEnabled(it) } ?: return failed("Location is switched off on this phone.")
+        val from = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in manager.allProviders && manager.isProviderEnabled(it) } ?: return failed(tr("Location is switched off on this phone."))
         val place = withTimeoutOrNull(LOOK_MS) {
             suspendCancellableCoroutine<Location?> { waiting ->
                 val stop = CancellationSignal()
                 waiting.invokeOnCancellation { stop.cancel() }
                 LocationManagerCompat.getCurrentLocation(manager, from, stop, ContextCompat.getMainExecutor(context)) { waiting.resume(it) }
             }
-        } ?: return failed("The phone couldn't tell where it is.")
-        return done("Shared the approximate location").put("latitude", place.latitude).put("longitude", place.longitude).put("accuracy_metres", place.accuracy.toInt())
+        } ?: return failed(tr("The phone couldn't tell where it is."))
+        return done(tr("Shared the approximate location")).put("latitude", place.latitude).put("longitude", place.longitude).put("accuracy_metres", place.accuracy.toInt())
     }
 
     private companion object {

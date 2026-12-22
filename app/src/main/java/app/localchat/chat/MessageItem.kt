@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.core.Http
+import app.localchat.core.tr
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.LocalDevMode
 import app.localchat.ui.Markdown
@@ -99,7 +100,7 @@ private fun Posted(line: Line) = Surface(shape = MaterialTheme.shapes.medium, co
     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.Extension, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text("From " + (line.post?.from?.ifBlank { null } ?: "an add-on"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(tr("From {}", line.post?.from?.ifBlank { null } ?: tr("an add-on")), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         SelectionContainer { Text(line.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer) }
     }
@@ -119,18 +120,18 @@ private fun UserBubble(line: Line, http: Http, actions: MessageActions?, onFile:
     Surface(
         shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.widthIn(max = 300.dp).combinedClickable(enabled = actions != null, onLongClick = { menu = true }, onClickLabel = "Message options") { menu = true },
+        modifier = Modifier.widthIn(max = 300.dp).combinedClickable(enabled = actions != null, onLongClick = { menu = true }, onClickLabel = tr("Message options")) { menu = true },
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             quote?.let { QuoteCard(it, actions?.showQuoted) }
             // A message of files alone still gets a small bubble, so its options stay in reach.
-            Text(words.ifBlank { "Sent ${line.files.size} " + if (line.files.size == 1) "file" else "files" }, style = MaterialTheme.typography.bodyLarge)
+            Text(words.ifBlank { if (line.files.size == 1) tr("Sent 1 file") else tr("Sent {} files", line.files.size) }, style = MaterialTheme.typography.bodyLarge)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            actions?.reply?.let { reply -> DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Reply, null) }, onClick = { menu = false; reply() }) }
-            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; copy(words) })
-            actions?.edit?.let { edit -> DropdownMenuItem(text = { Text("Edit and send again") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; edit() }) }
-            actions?.fork?.let { fork -> DropdownMenuItem(text = { Text("Fork from here") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, null) }, onClick = { menu = false; fork() }) }
+            actions?.reply?.let { reply -> DropdownMenuItem(text = { Text(tr("Reply")) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Reply, null) }, onClick = { menu = false; reply() }) }
+            DropdownMenuItem(text = { Text(tr("Copy")) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; copy(words) })
+            actions?.edit?.let { edit -> DropdownMenuItem(text = { Text(tr("Edit and send again")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; edit() }) }
+            actions?.fork?.let { fork -> DropdownMenuItem(text = { Text(tr("Fork from here")) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, null) }, onClick = { menu = false; fork() }) }
         }
     }
 }
@@ -141,7 +142,7 @@ private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean,
     if (live || reply.steps.isNotEmpty()) Steps(reply.steps, live)
     reply.answer?.let { SelectionContainer { Markdown(it.text.trim(), Modifier.fillMaxWidth()) } }
     reply.made.takeIf { it.isNotEmpty() }?.let { MadeFiles(it, onFile) }
-    reply.failures.forEach { ErrorBanner(it.text.ifBlank { "The turn failed." }, "Go on", actions?.goOn) }
+    reply.failures.forEach { ErrorBanner(it.text.ifBlank { tr("The turn failed.") }, tr("Go on"), actions?.goOn) }
     actions?.let { ReplyActions(reply.text.trim(), it) }
 }
 
@@ -151,12 +152,12 @@ private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier
     val copy = rememberCopy()
     val share = rememberShare()
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = tint) }
-    actions.readAloud?.takeIf { answer.isNotEmpty() }?.let { IconButton(onClick = it) { Icon(if (actions.reading) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (actions.reading) "Stop reading aloud" else "Read aloud", Modifier.size(20.dp), tint = if (actions.reading) MaterialTheme.colorScheme.primary else tint) } }
-    actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, "Write this reply again", Modifier.size(20.dp), tint = tint) } }
-    actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, "Fork from here", Modifier.size(20.dp), tint = tint) } }
-    actions.reply?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.Reply, "Reply to this", Modifier.size(20.dp), tint = tint) } }
-    if (answer.isNotEmpty()) IconButton(onClick = { share(answer) }) { Icon(Icons.Outlined.Share, "Share", Modifier.size(20.dp), tint = tint) }
+    if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, tr("Copy"), Modifier.size(20.dp), tint = tint) }
+    actions.readAloud?.takeIf { answer.isNotEmpty() }?.let { IconButton(onClick = it) { Icon(if (actions.reading) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (actions.reading) tr("Stop reading aloud") else tr("Read aloud"), Modifier.size(20.dp), tint = if (actions.reading) MaterialTheme.colorScheme.primary else tint) } }
+    actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, tr("Write this reply again"), Modifier.size(20.dp), tint = tint) } }
+    actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, tr("Fork from here"), Modifier.size(20.dp), tint = tint) } }
+    actions.reply?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.Reply, tr("Reply to this"), Modifier.size(20.dp), tint = tint) } }
+    if (answer.isNotEmpty()) IconButton(onClick = { share(answer) }) { Icon(Icons.Outlined.Share, tr("Share"), Modifier.size(20.dp), tint = tint) }
 }
 
 /** Every step of a reply under one heading, folded until tapped; while [live], the heading follows the latest step. */
@@ -167,7 +168,7 @@ private fun Steps(steps: List<Line>, live: Boolean) {
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) "Fold the steps" else "Show the steps") { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) tr("Fold the steps") else tr("Show the steps")) { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -193,7 +194,7 @@ private fun Step(step: Line, raw: Boolean) {
     val tool = ToolCall.of(step.text).takeIf { step.role == "tool" }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClickLabel = if (open) "Fold" else "Show all") { open = !open }.padding(horizontal = 4.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClickLabel = if (open) tr("Fold") else tr("Show all")) { open = !open }.padding(horizontal = 4.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(stepIcon(step.role, tool?.name), null, Modifier.size(18.dp), tint = if (step.role == "reasoning") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,7 +205,7 @@ private fun Step(step: Line, raw: Boolean) {
                         if (!open && tool.input.isNotEmpty()) Faint(tool.input, TextOverflow.Ellipsis, FontFamily.Monospace)
                     }
                     step.role == "reasoning" -> {
-                        Text("Thinking", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(tr("Thinking"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         if (!open) Faint(step.text.trim(), TextOverflow.Ellipsis)
                     }
                     open -> SelectionContainer { Markdown(step.text.trim()) } // words written on the way
@@ -216,8 +217,8 @@ private fun Step(step: Line, raw: Boolean) {
         if (open && step.role != "assistant") Column(Modifier.padding(start = 32.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (tool == null) SelectionContainer { Markdown(step.text.trim()) }
             else {
-                if (tool.input.isNotEmpty()) Detail("Asked with", tool.input)
-                Detail("Result", tool.output.ifEmpty { "Nothing came back yet." })
+                if (tool.input.isNotEmpty()) Detail(tr("Asked with"), tool.input)
+                Detail(tr("Result"), tool.output.ifEmpty { tr("Nothing came back yet.") })
             }
         }
     }
@@ -247,6 +248,6 @@ private fun Faint(text: String, cut: TextOverflow, family: FontFamily? = null, s
 private fun stepIcon(role: String, tool: String?): ImageVector = when {
     role == "reasoning" -> Icons.Outlined.Lightbulb
     tool == null -> Icons.Outlined.ChatBubbleOutline
-    tool.startsWith("Browser", ignoreCase = true) -> Icons.Outlined.Language
+    tool.startsWith(tr("Browser"), ignoreCase = true) -> Icons.Outlined.Language
     else -> Icons.Outlined.Build
 }

@@ -7,6 +7,7 @@ import app.localchat.chat.Line
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -43,8 +44,7 @@ object BrowserAgent {
             ),
             tool(
                 "browser_scroll",
-                "Scroll. To scroll the whole page, give only direction. To bring one element into view, give only element. " +
-                    "To scroll inside a \"scrollable area\" from the page description, give that area's element and a direction.",
+                "Scroll. To scroll the whole page, give only direction. To bring one element into view, give only element. To scroll inside a \"scrollable area\" from the page description, give that area's element and a direction.",
                 "direction" to "string" describedAs "up, down, top or bottom",
                 "element" to "integer" describedAs "Optional: an element's number from the newest page description",
                 optional = setOf("direction", "element"),
@@ -95,29 +95,29 @@ object BrowserAgent {
                 if (vision && result.text("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
             }
         }
-        return "I stopped after $MAX_STEPS steps. Tell me if I should carry on."
+        return tr("I stopped after {} steps. Tell me if I should carry on.", MAX_STEPS)
     }
 
     /** What the browser is about to do, for the bubble. */
     fun doing(tool: String, args: JSONObject) = when (tool) {
-        "browser_open" -> "Opening ${args.text("url").substringAfter("://").substringBefore('/')}"
-        "browser_click" -> "Clicking"
-        "browser_type" -> "Typing"
+        "browser_open" -> tr("Opening {}", args.text("url").substringAfter("://").substringBefore('/'))
+        "browser_click" -> tr("Clicking")
+        "browser_type" -> tr("Typing")
         "browser_scroll" -> when (args.text("direction")) {
-            "up" -> "Scrolling up"
-            "down" -> "Scrolling down"
-            "top" -> "Scrolling to the top"
-            "bottom" -> "Scrolling to the bottom"
-            else -> "Scrolling to a part of the page"
+            "up" -> tr("Scrolling up")
+            "down" -> tr("Scrolling down")
+            "top" -> tr("Scrolling to the top")
+            "bottom" -> tr("Scrolling to the bottom")
+            else -> tr("Scrolling to a part of the page")
         }
-        "browser_back" -> "Going back"
-        "browser_look" -> "Reading the page"
-        else -> "Using the phone"
+        "browser_back" -> tr("Going back")
+        "browser_look" -> tr("Reading the page")
+        else -> tr("Using the phone")
     }
 
     /** What happened, in plain words, for the chat. */
-    fun done(result: JSONObject) = result.text("error").takeIf(String::isNotEmpty)?.let { "Couldn't do that: $it" }
-        ?: result.text("done").ifEmpty { "Looked at the page" }
+    fun done(result: JSONObject) = result.text("error").takeIf(String::isNotEmpty)?.let { tr("Couldn't do that: {}", it) }
+        ?: result.text("done").ifEmpty { tr("Looked at the page") }
 
     /** The tool result as the model reads it: everything but the picture, which goes separately. */
     fun withoutPicture(result: JSONObject) = JSONObject(result.toString()).apply { remove("screenshot") }.toString()

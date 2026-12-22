@@ -24,13 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.localchat.core.tr
 import app.localchat.ui.Hint
 import app.localchat.ui.Panel
 import app.localchat.ui.PanelRow
 import app.localchat.ui.SwitchRow
 
 /** What having notifications on means, said before they are turned on. */
-const val ALERTS_COST = "The app keeps one connection to your server open, so everything arrives at once and no Google service is used. Android shows a permanent, silent notification for it, and it uses some battery."
+val ALERTS_COST get() = tr("The app keeps one connection to your server open, so everything arrives at once and no Google service is used. Android shows a permanent, silent notification for it, and it uses some battery.")
 
 /** Turns notifications on and off; [refused] while Android itself blocks them. */
 class AlertSwitch(val refused: Boolean, val set: (Boolean) -> Unit)
@@ -62,13 +63,13 @@ fun rememberAlertSwitch(alerts: Alerts): AlertSwitch {
 
 /** The phone's notifications: on or off, what the lock screen shows, and what may hold them back. */
 @Composable
-fun AlertsPanel(alerts: Alerts) = Panel("Notifications", Icons.Outlined.Notifications, "News, approvals and replies, from your own server.") {
+fun AlertsPanel(alerts: Alerts) = Panel(tr("Notifications"), Icons.Outlined.Notifications, tr("News, approvals and replies, from your own server.")) {
     val switch = rememberAlertSwitch(alerts)
-    SwitchRow("Notify me on this phone", "Also while the app is closed.", on = alerts.on, onSet = switch.set)
+    SwitchRow(tr("Notify me on this phone"), tr("Also while the app is closed."), on = alerts.on, onSet = switch.set)
     Hint(ALERTS_COST)
     if (switch.refused) BlockedByAndroid()
     if (alerts.on) {
-        Text("On the lock screen, show", style = MaterialTheme.typography.titleSmall)
+        Text(tr("On the lock screen, show"), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LockScreen.entries.forEach { FilterChip(selected = alerts.lockScreen == it, onClick = { alerts.show(it) }, label = { Text(it.label) }) }
         }
@@ -80,7 +81,7 @@ fun AlertsPanel(alerts: Alerts) = Panel("Notifications", Icons.Outlined.Notifica
 @Composable
 fun BlockedByAndroid() {
     val context = LocalContext.current
-    PanelRow("Blocked by Android", "Allow notifications for this app in Android's settings.", Icons.Outlined.NotificationsOff, onClick = {
+    PanelRow(tr("Blocked by Android"), tr("Allow notifications for this app in Android's settings."), Icons.Outlined.NotificationsOff, onClick = {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     })
 }
@@ -94,7 +95,7 @@ private fun SleepingPhone() {
         saving = !context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         onPauseOrDispose {}
     }
-    if (saving) PanelRow("Late when the phone sleeps?", "Set LocalAI to “Not optimised” in Android's battery list.", Icons.Outlined.BatteryAlert, onClick = {
+    if (saving) PanelRow(tr("Late when the phone sleeps?"), tr("Set LocalAI to “Not optimised” in Android's battery list."), Icons.Outlined.BatteryAlert, onClick = {
         runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } // a few phones have no such list
     })
 }

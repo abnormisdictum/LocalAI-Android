@@ -39,6 +39,7 @@ import app.localchat.core.Upload
 import app.localchat.core.optional
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.projects.ago
 import app.localchat.ui.Choice
 import app.localchat.ui.DeleteButton
@@ -73,22 +74,22 @@ fun TrainScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
     val remote = rememberRemote { Training.trainings(http) }
     val engines = rememberRemote { Training.engines(http, shrink = false) }
     WhileSeen(remote, { PACE_MS }) { if (remote.data.orEmpty().any(Work::going)) remote.renew() }
-    Section("Train a model", onBack, remote) {
+    Section(tr("Train a model"), onBack, remote) {
         Stack {
             Status(engines)
-            if (engines.data?.isEmpty() == true) Hint("Your server has no engine that can train yet. An administrator can install one, such as “trl”.")
+            if (engines.data?.isEmpty() == true) Hint(tr("Your server has no engine that can train yet. An administrator can install one, such as “trl”."))
             engines.data?.firstOrNull()?.let { engine -> NewTraining(http, !remote.busy) { remote.act { Training.start(http, it.copy(engine = engine)) } } }
-            if (remote.data.orEmpty().isNotEmpty()) ListHeader("Trainings")
+            if (remote.data.orEmpty().isNotEmpty()) ListHeader(tr("Trainings"))
             remote.data.orEmpty().forEach { work ->
                 Item(work.name, if (work.failed) Icons.Outlined.ErrorOutline else Icons.Outlined.School, listOf(work.shown, ago(work.since)).filter(String::isNotEmpty).joinToString(" · "), onClick = { onOpen(Page(Place.TRAINING, work.id)) })
             }
-            if (access.can("quantization")) Item("Make a model smaller", Icons.Outlined.Compress, "For less memory, a little less exact", onClick = { onOpen(Page(Place.SHRINK)) })
+            if (access.can("quantization")) Item(tr("Make a model smaller"), Icons.Outlined.Compress, tr("For less memory, a little less exact"), onClick = { onOpen(Page(Place.SHRINK)) })
         }
     }
 }
 
 @Composable
-private fun NewTraining(http: Http, free: Boolean, onStart: (Lesson) -> Unit) = Tray("New training") {
+private fun NewTraining(http: Http, free: Boolean, onStart: (Lesson) -> Unit) = Tray(tr("New training")) {
     val context = LocalContext.current
     val sending = rememberRemote {}
     var name by rememberSaveable { mutableStateOf("") }
@@ -108,20 +109,20 @@ private fun NewTraining(http: Http, free: Boolean, onStart: (Lesson) -> Unit) = 
         }
     }
     Status(sending)
-    Field(name, { name = it }, "Its name", Icons.Outlined.Badge)
-    Field(model, { model = it.trim() }, "Start from, such as Qwen/Qwen3-1.7B", Icons.Outlined.Memory)
-    Item(file.ifEmpty { "Learn from" }, Icons.Outlined.Description, if (file.isEmpty()) "Pick a file with examples (JSON, JSONL or CSV)" else "Sent to your server", onClick = { picker.launch(arrayOf("*/*")) })
-    Choice("How", listOf(false to "Add-on to the model", true to "Whole model"), whole, { whole = it })
-    Hint("An add-on (LoRA) is small and quick. The whole model needs far more memory.")
-    NumberField("Rounds", rounds) { rounds = it }
-    Panel("More settings", Icons.Outlined.Tune, "Learning rate, batch size, method", startOpen = false) {
-        Field(rate, { rate = it }, "Learning rate", Icons.Outlined.Speed)
-        NumberField("Batch size", batch) { batch = it }
-        Choice("Method", listOf("sft" to "Examples", "dpo" to "Better and worse answers", "orpo" to "Both at once"), method, { method = it })
-        Hint("The method must fit the file: examples of good answers, or pairs of a better and a worse one.")
+    Field(name, { name = it }, tr("Its name"), Icons.Outlined.Badge)
+    Field(model, { model = it.trim() }, tr("Start from, such as Qwen/Qwen3-1.7B"), Icons.Outlined.Memory)
+    Item(file.ifEmpty { tr("Learn from") }, Icons.Outlined.Description, if (file.isEmpty()) tr("Pick a file with examples (JSON, JSONL or CSV)") else tr("Sent to your server"), onClick = { picker.launch(arrayOf("*/*")) })
+    Choice(tr("How"), listOf(false to tr("Add-on to the model"), true to tr("Whole model")), whole, { whole = it })
+    Hint(tr("An add-on (LoRA) is small and quick. The whole model needs far more memory."))
+    NumberField(tr("Rounds"), rounds) { rounds = it }
+    Panel(tr("More settings"), Icons.Outlined.Tune, tr("Learning rate, batch size, method"), startOpen = false) {
+        Field(rate, { rate = it }, tr("Learning rate"), Icons.Outlined.Speed)
+        NumberField(tr("Batch size"), batch) { batch = it }
+        Choice(tr("Method"), listOf("sft" to tr("Examples"), "dpo" to tr("Better and worse answers"), "orpo" to tr("Both at once")), method, { method = it })
+        Hint(tr("The method must fit the file: examples of good answers, or pairs of a better and a worse one."))
     }
     val speed = rate.trim().toDoubleOrNull()?.takeIf { it > 0 }
-    MainButton("Start training", Icons.Outlined.School, enabled = free && !sending.busy && name.isNotBlank() && model.isNotEmpty() && data.isNotEmpty() && speed != null && (rounds ?: 0) > 0 && (batch ?: 0) > 0) {
+    MainButton(tr("Start training"), Icons.Outlined.School, enabled = free && !sending.busy && name.isNotBlank() && model.isNotEmpty() && data.isNotEmpty() && speed != null && (rounds ?: 0) > 0 && (batch ?: 0) > 0) {
         onStart(Lesson(name.trim(), model, data, whole, rounds ?: 3, speed ?: 0.0, batch ?: 2, method))
     }
 }
@@ -135,17 +136,17 @@ fun TrainingScreen(http: Http, id: String, onBack: () -> Unit) {
     var using by remember { mutableStateOf<Copy?>(null) }
     WhileSeen(remote, { PACE_MS }) { if (work == null || work.going || work.use == "exporting") remote.renew() }
     LaunchedEffect(work?.going) { if (work?.going == true) Training.follow(http, id).catch { }.collect { progress = it } }
-    Section(work?.name ?: "Training", onBack, remote, actions = { if (work?.going == false) DeleteButton(work.name) { remote.finish { Training.remove(http, id); onBack() } } }) {
+    Section(work?.name ?: tr("Training"), onBack, remote, actions = { if (work?.going == false) DeleteButton(work.name) { remote.finish { Training.remove(http, id); onBack() } } }) {
         if (work == null) return@Section
         Stack {
             val now = progress
             if (work.going && now != null) Tray { Going(now) } else Hint(work.shown)
-            if (work.going) SideButton("Stop and keep what it has", Icons.Outlined.Stop, enabled = !remote.busy) { remote.act { Training.stop(http, id) } }
+            if (work.going) SideButton(tr("Stop and keep what it has"), Icons.Outlined.Stop, enabled = !remote.busy) { remote.act { Training.stop(http, id) } }
             val copies = remote.data?.second.orEmpty()
-            if (copies.isNotEmpty()) ListHeader("Saved copies")
+            if (copies.isNotEmpty()) ListHeader(tr("Saved copies"))
             copies.forEach { copy ->
-                Item("Step ${copy.step}", Icons.Outlined.Save, "Saved copy" + if (copy.error > 0) " · error %.2g".format(copy.error) else "") {
-                    TextButton(onClick = { using = copy }, enabled = work.use != "exporting" && !remote.busy) { Text("Use") }
+                Item(tr("Step {}", copy.step), Icons.Outlined.Save, if (copy.error > 0) tr("Saved copy · error %.2g").format(copy.error) else tr("Saved copy")) {
+                    TextButton(onClick = { using = copy }, enabled = work.use != "exporting" && !remote.busy) { Text(tr("Use")) }
                 }
             }
         }
@@ -155,10 +156,10 @@ fun TrainingScreen(http: Http, id: String, onBack: () -> Unit) {
 
 @Composable
 private fun Going(progress: Progress) {
-    val title = if (progress.rounds > 0) "Round ${(progress.round.toInt() + 1).coerceAtMost(progress.rounds.toInt())} of ${progress.rounds.toInt()}" else progress.message.ifEmpty { "Getting ready" }
+    val title = if (progress.rounds > 0) tr("Round {} of {}", (progress.round.toInt() + 1).coerceAtMost(progress.rounds.toInt()), progress.rounds.toInt()) else progress.message.ifEmpty { tr("Getting ready") }
     Meter(title, "%.0f%%".format(progress.percent), progress.percent / 100)
     val left = (progress.left / 60).toInt()
-    Hint(listOf(if (progress.left > 0) (if (left > 0) "about $left min left" else "less than a minute left") else "", if (progress.error > 0) "error %.2g, which should fall".format(progress.error) else "").filter(String::isNotEmpty).joinToString(" · "))
+    Hint(listOf(if (progress.left > 0) (if (left > 0) tr("about {} min left", left) else tr("less than a minute left")) else "", if (progress.error > 0) tr("error %.2g, which should fall").format(progress.error) else "").filter(String::isNotEmpty).joinToString(" · "))
 }
 
 @Composable
@@ -167,16 +168,16 @@ private fun UseDialog(name: String, onDismiss: () -> Unit, onUse: (String, Boole
     var whole by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Use this copy") },
+        title = { Text(tr("Use this copy")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field(title, { title = it }, "Name of the model", Icons.Outlined.Badge)
-                OneOf(listOf(false to "Add-on to its base", true to "A model of its own"), whole, { whole = it })
-                Hint("Your server then makes it ready. You can pick it in chats once that is done.")
+                Field(title, { title = it }, tr("Name of the model"), Icons.Outlined.Badge)
+                OneOf(listOf(false to tr("Add-on to its base"), true to tr("A model of its own")), whole, { whole = it })
+                Hint(tr("Your server then makes it ready. You can pick it in chats once that is done."))
             }
         },
-        confirmButton = { TextButton(onClick = { onUse(title.trim(), whole) }, enabled = title.isNotBlank()) { Text("Use") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onUse(title.trim(), whole) }, enabled = title.isNotBlank()) { Text(tr("Use")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -188,22 +189,22 @@ fun ShrinkScreen(http: Http, onBack: () -> Unit) {
     var model by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("q4_k_m") }
     WhileSeen(remote, { PACE_MS }) { if (remote.data.orEmpty().any { it.going || it.use == "importing" }) remote.renew() }
-    Section("Make a model smaller", onBack, remote) {
+    Section(tr("Make a model smaller"), onBack, remote) {
         Stack {
             Status(engines)
-            if (engines.data?.isEmpty() == true) Hint("Your server has no engine for this yet. An administrator can install one, such as “llama-cpp-quantization”.")
+            if (engines.data?.isEmpty() == true) Hint(tr("Your server has no engine for this yet. An administrator can install one, such as “llama-cpp-quantization”."))
             engines.data?.firstOrNull()?.let { engine ->
                 Tray {
-                    Field(model, { model = it.trim() }, "Model on Hugging Face, or a folder on the server", Icons.Outlined.Memory)
-                    OneOf(listOf("q4_k_m" to "Q4 · smallest", "q5_k_m" to "Q5", "q8_0" to "Q8 · closest"), type, { type = it })
-                    MainButton("Make it smaller", Icons.Outlined.Compress, enabled = model.isNotEmpty() && !remote.busy) { remote.act { Training.shrink(http, model, type, engine) } }
+                    Field(model, { model = it.trim() }, tr("Model on Hugging Face, or a folder on the server"), Icons.Outlined.Memory)
+                    OneOf(listOf("q4_k_m" to tr("Q4 · smallest"), "q5_k_m" to "Q5", "q8_0" to tr("Q8 · closest")), type, { type = it })
+                    MainButton(tr("Make it smaller"), Icons.Outlined.Compress, enabled = model.isNotEmpty() && !remote.busy) { remote.act { Training.shrink(http, model, type, engine) } }
                 }
             }
             remote.data.orEmpty().forEach { work ->
                 Item(work.name, if (work.failed) Icons.Outlined.ErrorOutline else Icons.Outlined.Compress, work.shown) {
                     Row {
-                        if (work.done && work.model.isEmpty() && work.use != "importing") TextButton(onClick = { remote.act { Training.useShrunk(http, work.id, "") } }) { Text("Use") }
-                        if (work.going) TextButton(onClick = { remote.act { Training.stopShrink(http, work.id) } }) { Text("Stop") } else DeleteButton(work.name) { remote.act { Training.removeShrunk(http, work.id) } }
+                        if (work.done && work.model.isEmpty() && work.use != "importing") TextButton(onClick = { remote.act { Training.useShrunk(http, work.id, "") } }) { Text(tr("Use")) }
+                        if (work.going) TextButton(onClick = { remote.act { Training.stopShrink(http, work.id) } }) { Text(tr("Stop")) } else DeleteButton(work.name) { remote.act { Training.removeShrunk(http, work.id) } }
                     }
                 }
             }

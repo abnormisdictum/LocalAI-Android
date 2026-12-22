@@ -7,6 +7,7 @@ import app.localchat.core.ServerError
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.inbox.answer
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filter
@@ -24,7 +25,7 @@ data class Variant(val keep: String, val label: String, val bytes: Long, val bes
 data class Offered(val link: String, val title: String, val about: String, val engine: String, val license: String, val gated: Boolean, val variants: List<Variant>, val memory: Long, val installed: Boolean, val trouble: String)
 
 /** Which engine should run a model that several can run. */
-class ManyEngines(val engines: List<String>) : Exception("Several engines can run this model. Pick one under More settings.")
+class ManyEngines(val engines: List<String>) : Exception(tr("Several engines can run this model. Pick one under More settings."))
 
 /** Adding models from outside the gallery. The server does the asking and the downloading, never the phone. */
 object Adding {
@@ -85,10 +86,10 @@ data class FarModel(val id: String, val uses: List<String>) {
 data class FarServer(val id: String, val name: String, val kind: String, val status: String, val error: String, val entries: List<String>, val fresh: List<FarModel>) {
     val shown
         get() = when (status) {
-            "ok" -> "Online"
-            "never" -> "Not asked yet"
-            "auth_failed" -> "Key refused"
-            else -> "Not reachable"
+            "ok" -> tr("Online")
+            "never" -> tr("Not asked yet")
+            "auth_failed" -> tr("Key refused")
+            else -> tr("Not reachable")
         }
 }
 
@@ -106,11 +107,11 @@ object FarServers {
     suspend fun test(http: Http, kind: String, url: String, key: String): List<FarModel> = http.post("$BASE/test", body(kind, url, key)).let { answer ->
         check(answer.optBoolean("ok")) {
             when (answer.text("step")) {
-                "invalid_url" -> "That isn't an address of a server."
-                "unreachable" -> "Your server can't reach it."
-                "auth" -> "It refused the key."
-                "no_models" -> "It offers no models."
-                else -> answer.text("message").ifEmpty { "Your server can't use it." }
+                "invalid_url" -> tr("That isn't an address of a server.")
+                "unreachable" -> tr("Your server can't reach it.")
+                "auth" -> tr("It refused the key.")
+                "no_models" -> tr("It offers no models.")
+                else -> answer.text("message").ifEmpty { tr("Your server can't use it.") }
             }
         }
         models(answer, "models")

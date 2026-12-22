@@ -62,6 +62,7 @@ import app.localchat.core.Http
 import app.localchat.core.Upload
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.knowledge.Knowledge
 import app.localchat.settings.Locked
 import app.localchat.settings.Settings
@@ -88,13 +89,15 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 
 /** What to do with something that was shared, and what the model is then asked. */
-enum class Wish(val label: String, private val ask: String) {
+enum class Wish(private val words: String, private val asks: String) {
     SUMMARISE("Summarise", "Summarise this."),
     TRANSLATE("Translate", "Translate this into %s."),
     EXPLAIN("Explain", "Explain this in simple words."),
     CHECK("Fact-check", "Check the claims in this: which are true, which are not, and how do you know?"),
-    ATTACH("Just attach", ""),
-    ;
+    ATTACH("Just attach", "");
+
+    val label get() = tr(words)
+    private val ask get() = tr(asks)
 
     /** The message for [words] that were shared, in the person's [language]. */
     fun message(words: String, language: String) = listOf(ask.format(language), words).filter(String::isNotBlank).joinToString("\n\n")
@@ -128,7 +131,7 @@ data class Goal(val label: String, val detail: String, val chat: String = "", va
 class ShareModel(app: Application) : AndroidViewModel(app) {
     private val http = Http(Settings(app).load())
     val connected get() = http.config.baseUrl.isNotBlank()
-    val new = Goal("New chat", http.config.model)
+    val new = Goal(tr("New chat"), http.config.model)
     var goals by mutableStateOf(listOf(new)); private set
     var sending by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
@@ -139,9 +142,9 @@ class ShareModel(app: Application) : AndroidViewModel(app) {
             suspend fun offered(read: suspend () -> List<Goal>) = try { read() } catch (_: IOException) { emptyList() } catch (_: JSONException) { emptyList() }
             goals = coroutineScope {
                 listOf(
-                    async { offered { Chats.list(http).filterNot(Chat::automated).take(MOST).map { Goal(it.title.ifBlank { "Untitled chat" }, "Continue this chat", chat = it.id) } } },
-                    async { offered { Agents.list(http).take(MOST).map { Goal(it.name, "Agent", agent = it.id) } } },
-                    async { offered { Knowledge.collections(http).take(MOST).map { Goal("Knowledge: $it", "Keep it for later searches", collection = it) } } },
+                    async { offered { Chats.list(http).filterNot(Chat::automated).take(MOST).map { Goal(it.title.ifBlank { tr("Untitled chat") }, tr("Continue this chat"), chat = it.id) } } },
+                    async { offered { Agents.list(http).take(MOST).map { Goal(it.name, tr("Agent"), agent = it.id) } } },
+                    async { offered { Knowledge.collections(http).take(MOST).map { Goal(tr("Knowledge: {}", it), tr("Keep it for later searches"), collection = it) } } },
                 ).awaitAll().flatten().let { listOf(new) + it }
             }
         }
@@ -199,7 +202,7 @@ class ShareActivity : ComponentActivity() {
         enableEdgeToEdge()
         val shared = Shared.of(intent, packageName)
         if (shared.isEmpty || !model.connected) {
-            Toast.makeText(this, if (shared.isEmpty) "There is nothing here LocalAI can take." else "Connect the app to your server first.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, if (shared.isEmpty) tr("There is nothing here LocalAI can take.") else tr("Connect the app to your server first."), Toast.LENGTH_LONG).show()
             return finish()
         }
         setContent { AppTheme { Locked { ShareSheet(model, shared, onClose = ::finish) } } }
@@ -214,10 +217,10 @@ private fun ShareSheet(model: ShareModel, shared: Shared, onClose: () -> Unit) =
     var goal by remember { mutableStateOf(model.new) }
     val names = remember { shared.files.map { context.contentResolver.pending(it).name } }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Send to LocalAI", style = MaterialTheme.typography.titleLarge)
+        Text(tr("Send to LocalAI"), style = MaterialTheme.typography.titleLarge)
         Item(
             names.firstOrNull() ?: shared.title.ifBlank { shared.words.trim() }, if (names.isEmpty()) Icons.Outlined.Link else Icons.Outlined.AttachFile,
-            if (names.size > 1) "and ${names.size - 1} more" else shared.link?.toUri()?.host ?: if (shared.title.isBlank()) "" else shared.words.trim(),
+            if (names.size > 1) tr("and {} more", names.size - 1) else shared.link?.toUri()?.host ?: if (shared.title.isBlank()) "" else shared.words.trim(),
         )
         if (goal.collection.isEmpty()) OneOf(Wish.entries.map { it to it.label }, wish, { wish = it })
         Tray {
@@ -234,14 +237,14 @@ private fun ShareSheet(model: ShareModel, shared: Shared, onClose: () -> Unit) =
         }
         model.error?.let { ErrorBanner(it) }
         if (model.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
-        MainButton("Send", Icons.Outlined.ArrowUpward, enabled = !model.sending, modifier = Modifier.fillMaxWidth()) {
+        MainButton(tr("Send"), Icons.Outlined.ArrowUpward, enabled = !model.sending, modifier = Modifier.fillMaxWidth()) {
             model.send(shared, wish, goal) { chat ->
-                if (chat == null) Toast.makeText(context, "Kept in ${goal.label}.", Toast.LENGTH_LONG).show()
+                if (chat == null) Toast.makeText(context, tr("Kept in {}.", goal.label), Toast.LENGTH_LONG).show()
                 else context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN).putExtra(MainActivity.CHAT, chat).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 onClose()
             }
         }
-        Hint("Selecting text in any app also offers “Ask LocalAI”.")
+        Hint(tr("Selecting text in any app also offers “Ask LocalAI”."))
     }
 }
 

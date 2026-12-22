@@ -21,6 +21,7 @@ import app.localchat.chat.Chat
 import app.localchat.chat.Line
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.phone.Widget
 import app.localchat.settings.AppLock
 import app.localchat.talk.Spoken
@@ -28,10 +29,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** What a notification shows on the lock screen; opened, the phone always shows all of it. */
-enum class LockScreen(val label: String) {
+enum class LockScreen(private val words: String) {
     HIDDEN("Only that something is there"),
     TITLE("The title"),
-    FULL("Everything"),
+    FULL("Everything");
+
+    val label get() = tr(words)
 }
 
 /** What the person was told of already: the newest item of the inbox ([last]) and the ids of the [asks]. */
@@ -137,7 +140,7 @@ class Alerts private constructor(val context: Context) {
         if (!onScreen) lines.lastOrNull { it.role == "assistant" }?.let { tell(chat, Spoken.text(it.text)) }
     }
 
-    private fun tell(ask: Ask) = post(ASK + ask.id, NEEDS_YOU, "Needs your approval", ask.title, ask.text, Opened(inbox = true)) {
+    private fun tell(ask: Ask) = post(ASK + ask.id, NEEDS_YOU, tr("Needs your approval"), ask.title, ask.text, Opened(inbox = true)) {
         // Before Android 12 a button also works on a locked phone that shows it, and approving there would need no unlocking.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || lockScreen != LockScreen.FULL) {
             ask.yes?.takeIf { !ask.web }?.let { addAction(button(ask.yesLabel, AlertReceiver.answer(context, ASK + ask.id, it), locked = true)) }
@@ -145,21 +148,21 @@ class Alerts private constructor(val context: Context) {
         }
     }
 
-    private fun tell(news: News) = post(NEWS + news.id, if (news.needsYou) NEEDS_YOU else UPDATES, if (news.needsYou) "Needs you" else "News", news.title, news.body, Opened(chat = news.chat, inbox = true)) {
-        addAction(button("Mark read", AlertReceiver.read(context, NEWS + news.id, news.id), locked = false))
+    private fun tell(news: News) = post(NEWS + news.id, if (news.needsYou) NEEDS_YOU else UPDATES, if (news.needsYou) tr("Needs you") else tr("News"), news.title, news.body, Opened(chat = news.chat, inbox = true)) {
+        addAction(button(tr("Mark read"), AlertReceiver.read(context, NEWS + news.id, news.id), locked = false))
     }
 
-    private fun tell(chat: Chat, answer: String) = post(CHAT + chat.id, REPLIES, "Reply ready", chat.title.ifBlank { "Your chat" }, answer, Opened(chat = chat.id)) {
+    private fun tell(chat: Chat, answer: String) = post(CHAT + chat.id, REPLIES, tr("Reply ready"), chat.title.ifBlank { tr("Your chat") }, answer, Opened(chat = chat.id)) {
         if (chat.id.isNotEmpty()) addAction(
-            NotificationCompat.Action.Builder(0, "Reply", AlertReceiver.reply(context, CHAT + chat.id, chat.id))
-                .addRemoteInput(RemoteInput.Builder(AlertReceiver.WORDS).setLabel("Message").build())
+            NotificationCompat.Action.Builder(0, tr("Reply"), AlertReceiver.reply(context, CHAT + chat.id, chat.id))
+                .addRemoteInput(RemoteInput.Builder(AlertReceiver.WORDS).setLabel(tr("Message")).build())
                 .setAuthenticationRequired(true).build(),
         )
     }
 
     /** Something the person asked for is made, and is at [path]; or it isn't, and [why]. */
     fun made(title: String, path: String?, why: String = "") {
-        if (!onScreen) post(MADE + title, REPLIES, if (path == null) "Couldn't be made" else "Ready", title, why, Opened(page = if (path == null) Page(Place.CREATE) else Page(Place.MADE, path))) {}
+        if (!onScreen) post(MADE + title, REPLIES, if (path == null) tr("Couldn't be made") else tr("Ready"), title, why, Opened(page = if (path == null) Page(Place.CREATE) else Page(Place.MADE, path))) {}
     }
 
     /** Says in place of notification [tag] how its button went. */
@@ -213,12 +216,12 @@ class Alerts private constructor(val context: Context) {
         /** The most news shown at once; the rest is in the inbox. */
         private const val MOST = 5
         private const val LONGEST = 1_000
-        private const val NOTHING_SAID = "LocalAI has something for you"
+        private val NOTHING_SAID get() = tr("LocalAI has something for you")
         private const val RESULT_MS = 60_000L
 
-        private val NEEDS_YOU = "needs_you" to "Needs you"
-        private val REPLIES = "replies" to "Replies"
-        private val UPDATES = "news" to "News from your server"
+        private val NEEDS_YOU = "needs_you" to tr("Needs you")
+        private val REPLIES = "replies" to tr("Replies")
+        private val UPDATES = "news" to tr("News from your server")
 
         private const val ON = "on"
         private const val LOCK = "lock_screen"

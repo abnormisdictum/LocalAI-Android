@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import app.localchat.core.tr
 import app.localchat.ui.AppTheme
 import org.mozilla.geckoview.GeckoView
 
@@ -63,14 +64,14 @@ private fun LiveView(tab: Tab?, onBack: () -> Unit) {
         topBar = {
             Column {
                 TopAppBar(
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to chat") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back to chat")) } },
                     title = {
                         Column {
-                            Text(tab.title.ifBlank { "Browser" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            Text(tab.title.ifBlank { tr("Browser") }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(Icons.Outlined.Lock, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
-                                    tab.address.toUri().host.orEmpty().removePrefix("www.").ifBlank { "Private page" },
+                                    tab.address.toUri().host.orEmpty().removePrefix("www.").ifBlank { tr("Private page") },
                                     maxLines = 1,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -105,8 +106,8 @@ private fun Step(step: String) = Surface(
     ) {
         Icon(Icons.Outlined.TouchApp, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
         Column {
-            Text(step.ifBlank { "Waiting for the assistant" }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text("Green outlines show what it clicks. You can tap and type here too, for example to sign in.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(step.ifBlank { tr("Waiting for the assistant") }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(tr("Green outlines show what it clicks. You can tap and type here too, for example to sign in."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
 }

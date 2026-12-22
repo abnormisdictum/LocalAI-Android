@@ -4,6 +4,7 @@ import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.core.whole
 import app.localchat.files.what
 import kotlinx.coroutines.flow.filter
@@ -61,7 +62,7 @@ object People {
     suspend fun offers(http: Http): Offers = http.get("/api/auth/admin/features").let { json ->
         fun group(name: String) = json.objects(name).map { Feature(it.text("key"), it.text("label")) }
         Offers(
-            listOf("Working with it" to group("agent_features"), "Making things" to group("general_features"), "Through a key" to group("api_features")).filter { it.second.isNotEmpty() },
+            listOf(tr("Working with it") to group("agent_features"), tr("Making things") to group("general_features"), tr("Through a key") to group("api_features")).filter { it.second.isNotEmpty() },
             json.texts("models"), json.objects("addons").associate { it.text("id") to it.text("title").ifEmpty { it.text("name").ifEmpty { it.text("id") } } },
         )
     }

@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.localchat.chat.finish
 import app.localchat.core.Http
 import app.localchat.core.start
+import app.localchat.core.tr
 import app.localchat.ui.Choice
 import app.localchat.ui.Field
 import app.localchat.ui.Hint
@@ -46,21 +47,21 @@ fun AddByLinkScreen(http: Http, start: String, onAdded: () -> Unit, onBack: () -
     var engine by rememberSaveable { mutableStateOf("") }
     var about by rememberSaveable { mutableStateOf("") }
     var engines by remember { mutableStateOf(emptyList<String>()) }
-    Section("Add by link", onBack, remote) {
+    Section(tr("Add by link"), onBack, remote) {
         Stack {
-            Field(text, { text = it }, "Link", Icons.Outlined.Link)
-            Hint("From Hugging Face, Ollama, an OCI registry, or the address of a file.")
+            Field(text, { text = it }, tr("Link"), Icons.Outlined.Link)
+            Hint(tr("From Hugging Face, Ollama, an OCI registry, or the address of a file."))
             val typed = Adding.link(text)
-            if (typed != link && typed.isNotEmpty()) SideButton(if (Adding.canLook(typed)) "Look at it" else "Use it", Icons.Outlined.Search, enabled = !remote.busy) { link = typed; variant = ""; remote.reload() }
+            if (typed != link && typed.isNotEmpty()) SideButton(if (Adding.canLook(typed)) tr("Look at it") else tr("Use it"), Icons.Outlined.Search, enabled = !remote.busy) { link = typed; variant = ""; remote.reload() }
             val found = remote.data?.takeIf { it.link == link }
             if (found != null) FoundCard(found, variant) { variant = it }
             if (link.isEmpty() || typed != link || (found == null && Adding.canLook(link))) return@Stack
-            Panel("More settings", Icons.Outlined.Tune, "Name, engine, description", startOpen = engines.isNotEmpty()) {
-                Field(name, { name = it }, "Name", Icons.Outlined.Badge)
-                if (engines.isEmpty()) Field(engine, { engine = it }, "Engine", Icons.Outlined.Settings) else Choice("Engine", engines.map { it to it }, engine, { engine = it })
-                Field(about, { about = it }, "Description", Icons.Outlined.Description, lines = 2)
+            Panel(tr("More settings"), Icons.Outlined.Tune, tr("Name, engine, description"), startOpen = engines.isNotEmpty()) {
+                Field(name, { name = it }, tr("Name"), Icons.Outlined.Badge)
+                if (engines.isEmpty()) Field(engine, { engine = it }, tr("Engine"), Icons.Outlined.Settings) else Choice(tr("Engine"), engines.map { it to it }, engine, { engine = it })
+                Field(about, { about = it }, tr("Description"), Icons.Outlined.Description, lines = 2)
             }
-            MainButton("Import", Icons.Outlined.Download, enabled = !remote.busy) {
+            MainButton(tr("Import"), Icons.Outlined.Download, enabled = !remote.busy) {
                 remote.finish {
                     try {
                         Adding.add(http, link, variant, name, engine, about)
@@ -71,18 +72,18 @@ fun AddByLinkScreen(http: Http, start: String, onAdded: () -> Unit, onBack: () -
                     onAdded()
                 }
             }
-            Hint("Your server downloads it. This phone downloads nothing.")
+            Hint(tr("Your server downloads it. This phone downloads nothing."))
         }
     }
 }
 
 @Composable
-private fun FoundCard(found: Offered, variant: String, onPick: (String) -> Unit) = Tray("Found") {
+private fun FoundCard(found: Offered, variant: String, onPick: (String) -> Unit) = Tray(tr("Found")) {
     Text(found.title, style = MaterialTheme.typography.titleMedium)
-    Hint(listOf(found.engine, found.license, if (found.memory > 0) "needs ${amount(found.memory)}" else "", if (found.installed) "already installed" else "").filter(String::isNotEmpty).joinToString(" · "))
+    Hint(listOf(found.engine, found.license, if (found.memory > 0) tr("needs {}", amount(found.memory)) else "", if (found.installed) tr("already installed") else "").filter(String::isNotEmpty).joinToString(" · "))
     if (found.about.isNotEmpty()) Text(found.about, maxLines = 4, overflow = TextOverflow.Ellipsis)
-    if (found.gated) Text("Its makers ask you to accept their terms first, and your server needs a key for it.")
+    if (found.gated) Text(tr("Its makers ask you to accept their terms first, and your server needs a key for it."))
     if (found.trouble.isNotEmpty()) Text(found.trouble, color = MaterialTheme.colorScheme.error)
     val named = found.variants.filter { it.keep.isNotEmpty() }
-    if (named.isNotEmpty()) Choice("Size and quality", named.map { it.keep to it.label + if (it.bytes > 0) " · ${amount(it.bytes)}" else "" }, variant.ifEmpty { (named.find(Variant::best) ?: named.first()).keep }, onPick)
+    if (named.isNotEmpty()) Choice(tr("Size and quality"), named.map { it.keep to it.label + if (it.bytes > 0) " · ${amount(it.bytes)}" else "" }, variant.ifEmpty { (named.find(Variant::best) ?: named.first()).keep }, onPick)
 }

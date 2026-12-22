@@ -8,6 +8,7 @@ import app.localchat.core.Body
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import kotlinx.coroutines.flow.filter
@@ -54,7 +55,7 @@ object Looking {
         val answer = ask(http, "/v1/depth", JSONObject().put("model", model).put("image", base64(picture)).put("include_depth", true))
         val (width, height) = answer.optInt("width") to answer.optInt("height")
         val values = answer.optJSONArray("depth")
-        check(values != null && width > 0 && height > 0 && values.length() >= width * height) { "The server found no depth in this picture." }
+        check(values != null && width > 0 && height > 0 && values.length() >= width * height) { tr("The server found no depth in this picture.") }
         return Bitmap.createBitmap(shades(FloatArray(width * height) { values.optDouble(it, 0.0).toFloat() }), width, height, Bitmap.Config.ARGB_8888)
     }
 
@@ -83,7 +84,7 @@ object Looking {
 
     fun guess(answer: JSONObject): String = (answer.objects("faces") + answer.objects("segments")).firstOrNull()?.let { person ->
         listOf(
-            person.optDouble("age", 0.0).let { if (it > 0) "about ${Math.round(it)}" else "" },
+            person.optDouble("age", 0.0).let { if (it > 0) tr("about {}", Math.round(it)) else "" },
             person.text("dominant_gender"), person.text("dominant_race"), person.text("dominant_emotion"),
         ).filter(String::isNotEmpty).joinToString(", ") { it.lowercase() }
     }.orEmpty()

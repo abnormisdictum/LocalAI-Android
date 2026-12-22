@@ -1,6 +1,7 @@
 package app.localchat.talk
 
 import app.localchat.chat.Replies
+import app.localchat.core.tr
 
 /** What a talk is doing at the moment, so the person is never left guessing: said on the talk sheet, and by a soft tick. */
 sealed interface Doing {
@@ -35,20 +36,20 @@ sealed interface Doing {
     val timed get() = this == Thinking || this is Using || this == StillWorking
 
     val label get() = when (this) {
-        Listening -> "Listening…"
-        Hearing -> "Working out what you said…"
-        Thinking, is Using -> "Thinking…"
-        Writing -> "Writing…"
-        StillWorking -> "Still working…"
-        Reconnecting -> "Reconnecting…"
-        Voicing -> "Getting the voice ready…"
-        Reading -> "Reading aloud"
+        Listening -> tr("Listening…")
+        Hearing -> tr("Working out what you said…")
+        Thinking, is Using -> tr("Thinking…")
+        Writing -> tr("Writing…")
+        StillWorking -> tr("Still working…")
+        Reconnecting -> tr("Reconnecting…")
+        Voicing -> tr("Getting the voice ready…")
+        Reading -> tr("Reading aloud")
     }
 
     /** More about it, when there is more to say; [raw] names a tool as the model knows it. */
     fun detail(raw: Boolean) = when (this) {
-        is Using -> "Using " + Replies.name(tool, raw)
-        Reconnecting -> "The connection to your server dropped"
+        is Using -> tr("Using {}", Replies.name(tool, raw))
+        Reconnecting -> tr("The connection to your server dropped")
         else -> null
     }
 

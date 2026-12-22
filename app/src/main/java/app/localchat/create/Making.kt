@@ -10,6 +10,7 @@ import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.Files
 import java.io.File
 import java.util.Base64
@@ -108,13 +109,13 @@ object Studio {
                 if (inline.isNotEmpty()) file.writeBytes(Base64.getMimeDecoder().decode(inline))
                 else http.call("GET", generated(item.getString("url")), patience = Http.LONG) { from -> file.outputStream().use(from::copyTo) }
             }
-        }.also { check(it.isNotEmpty()) { "The server made nothing. Please try again." } }
+        }.also { check(it.isNotEmpty()) { tr("The server made nothing. Please try again.") } }
     }
 
     /** Where a creation is on the server. It names itself by the address it believes to have, which behind a proxy may be another. */
     fun generated(url: String): String {
         val at = url.indexOf("/generated-")
-        check(at >= 0) { "The server gave an address this app doesn't open." }
+        check(at >= 0) { tr("The server gave an address this app doesn't open.") }
         return url.substring(at)
     }
 

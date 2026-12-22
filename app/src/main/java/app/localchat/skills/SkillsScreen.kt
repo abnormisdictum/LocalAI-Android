@@ -46,6 +46,7 @@ import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.files.TakeoutStatus
 import app.localchat.files.rememberTakeout
 import app.localchat.files.what
@@ -86,20 +87,20 @@ fun SkillsScreen(http: Http, go: (Page) -> Unit, onBack: () -> Unit) {
         }
     }
     writing?.let { return SkillEditor(http, it, onDone = { writing = null; remote.reload() }, onBack = { writing = null }) }
-    Section("Skills", onBack, remote, button = {
+    Section(tr("Skills"), onBack, remote, button = {
         AddSkill(onWrite = { writing = SkillDraft() }, onImport = { picker.launch(arrayOf("*/*")) })
     }) {
-        if (imported.isNotEmpty()) NoticeBanner("Added $imported. If it came with scripts, they are only stored: read them before you use it.", "OK") { imported = "" }
+        if (imported.isNotEmpty()) NoticeBanner(tr("Added {}. If it came with scripts, they are only stored: read them before you use it.", imported), tr("OK")) { imported = "" }
         LazyColumn(state = place, contentPadding = ListPadding) {
-            item { Hint("A skill is a set of instructions that the model opens when it needs them. Use one yourself with / in a chat.") }
-            if (remote.data.orEmpty().size > FEW) item { FilterField(words, { words = it }, "Search skills") }
+            item { Hint(tr("A skill is a set of instructions that the model opens when it needs them. Use one yourself with / in a chat.")) }
+            if (remote.data.orEmpty().size > FEW) item { FilterField(words, { words = it }, tr("Search skills")) }
             val shown = remote.data.orEmpty().filter { words.trim() in it.name || it.description.contains(words.trim(), ignoreCase = true) }
             shown.groupBy(Skill::source).forEach { (source, skills) ->
                 item(key = source) { ListHeader(source.title) }
                 items(skills, key = Skill::key) { skill -> SkillItem(skill) { go(Page(Place.SKILL, skill.names)) } }
             }
-            if (remote.data?.isEmpty() == true) item { Box(Modifier.padding(vertical = 48.dp)) { EmptyState(Icons.Outlined.AutoStories, "No skills yet. Write one, or import one from this phone.") } }
-            else if (remote.data != null && shown.isEmpty()) item { Hint("No skill matches.") }
+            if (remote.data?.isEmpty() == true) item { Box(Modifier.padding(vertical = 48.dp)) { EmptyState(Icons.Outlined.AutoStories, tr("No skills yet. Write one, or import one from this phone.")) } }
+            else if (remote.data != null && shown.isEmpty()) item { Hint(tr("No skill matches.")) }
         }
     }
 }
@@ -114,17 +115,17 @@ fun SkillItem(skill: Skill, onClick: () -> Unit) =
 @Composable
 private fun AddSkill(onWrite: () -> Unit, onImport: () -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
-    ActionButton("Add", Icons.Outlined.Add) { open = true }
+    ActionButton(tr("Add"), Icons.Outlined.Add) { open = true }
     DropdownMenu(open, onDismissRequest = { open = false }) {
-        DropdownMenuItem({ Text("Write a skill") }, onClick = { open = false; onWrite() }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
-        DropdownMenuItem({ Text("Import a .md or .zip file") }, onClick = { open = false; onImport() }, leadingIcon = { Icon(Icons.Outlined.FileUpload, null) })
+        DropdownMenuItem({ Text(tr("Write a skill")) }, onClick = { open = false; onWrite() }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
+        DropdownMenuItem({ Text(tr("Import a .md or .zip file")) }, onClick = { open = false; onImport() }, leadingIcon = { Icon(Icons.Outlined.FileUpload, null) })
     }
 }
 
 /** The text of the document at [uri], refused when it is far longer than a skill. */
 private suspend fun ContentResolver.text(uri: Uri): String = withContext(Dispatchers.IO) {
-    val bytes = checkNotNull(openInputStream(uri)) { "This file can no longer be read." }.use { it.readNBytesUpTo(LONGEST + 1) }
-    check(bytes.size <= LONGEST) { "This file is too long for a skill." }
+    val bytes = checkNotNull(openInputStream(uri)) { tr("This file can no longer be read.") }.use { it.readNBytesUpTo(LONGEST + 1) }
+    check(bytes.size <= LONGEST) { tr("This file is too long for a skill.") }
     bytes.decodeToString()
 }
 
@@ -149,7 +150,7 @@ fun SkillPage(vm: AppViewModel, page: Page, onBack: () -> Unit) {
     val fixed = vm.projects.named(project)?.active == false
     val skill = remote.data?.first?.let { if (fixed) it.copy(editable = false, removable = false) else it }
     if (skill != null) SkillView(vm, skill, onBack)
-    else Section(page.names.getOrElse(1) { "Skill" }, onBack, remote) { if (remote.data != null) EmptyState(Icons.Outlined.AutoStories, "This skill is gone.") }
+    else Section(page.names.getOrElse(1) { tr("Skill") }, onBack, remote) { if (remote.data != null) EmptyState(Icons.Outlined.AutoStories, tr("This skill is gone.")) }
 }
 
 /** One skill with its instructions: use it in a new chat, change it, save it to the phone or delete it, as far as the person may. */
@@ -163,19 +164,19 @@ private fun SkillView(vm: AppViewModel, skill: Skill, onBack: () -> Unit) {
     editing?.let { return SkillEditor(http, it, onDone = { editing = null; remote.reload() }, onBack = { editing = null }) }
     val text = remote.data
     Section(skill.name, onBack, remote, actions = {
-        if (text != null && skill.editable) IconButton(onClick = { editing = text }) { Icon(Icons.Outlined.Edit, "Edit ${skill.name}") }
-        if (skill.source == SkillSource.PERSONAL && !skill.broken) IconButton(onClick = { takeout.save(Skills.parcel(skill)) }) { Icon(Icons.Outlined.SaveAlt, "Save to this phone") }
+        if (text != null && skill.editable) IconButton(onClick = { editing = text }) { Icon(Icons.Outlined.Edit, tr("Edit {}", skill.name)) }
+        if (skill.source == SkillSource.PERSONAL && !skill.broken) IconButton(onClick = { takeout.save(Skills.parcel(skill)) }) { Icon(Icons.Outlined.SaveAlt, tr("Save to this phone")) }
         if (skill.removable) DeleteButton(skill.name) { remote.finish { Skills.delete(http, skill); onBack() } }
     }, button = {
         // A skill of a project works in the project's own chats only.
-        if (skill.state.isEmpty() || skill.state == "New") if (skill.source != SkillSource.PROJECT && skill.source != SkillSource.AGENT) ActionButton("Use in a chat", Icons.AutoMirrored.Outlined.Chat) { vm.useSkill(skill.name) }
+        if (skill.state.isEmpty() || skill.state == tr("New")) if (skill.source != SkillSource.PROJECT && skill.source != SkillSource.AGENT) ActionButton(tr("Use in a chat"), Icons.AutoMirrored.Outlined.Chat) { vm.useSkill(skill.name) }
     }) {
         TakeoutStatus(takeout)
         text ?: return@Section
         Column(Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Hint(listOf(skill.source.title + if (skill.from.isEmpty()) "" else ": ${skill.from}", skill.state).filter(String::isNotEmpty).joinToString(" · "))
-            Panel("When it is used", Icons.Outlined.Lightbulb) { Text(text.description) }
-            if (text.body.isNotBlank()) Panel("Instructions", Icons.AutoMirrored.Outlined.Notes) { Markdown(text.body) }
+            Panel(tr("When it is used"), Icons.Outlined.Lightbulb) { Text(text.description) }
+            if (text.body.isNotBlank()) Panel(tr("Instructions"), Icons.AutoMirrored.Outlined.Notes) { Markdown(text.body) }
         }
     }
 }
@@ -187,19 +188,19 @@ private fun SkillEditor(http: Http, original: SkillDraft, onDone: () -> Unit, on
     var problem by remember { mutableStateOf<String?>(null) }
     val saving = rememberRemote { }
     val change = { new: SkillDraft -> draft = new; problem = null }
-    Section(if (original.isNew) "New skill" else original.name, onBack, saving, edited = draft != original, button = {
-        ActionButton("Save", Icons.Outlined.Save) { problem = draft.problem; if (problem == null) saving.finish { Skills.save(http, draft); onDone() } }
+    Section(if (original.isNew) tr("New skill") else original.name, onBack, saving, edited = draft != original, button = {
+        ActionButton(tr("Save"), Icons.Outlined.Save) { problem = draft.problem; if (problem == null) saving.finish { Skills.save(http, draft); onDone() } }
     }) {
         problem?.let { ErrorBanner(it) }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (original.isNew) {
-                Field(draft.name, { change(draft.copy(name = it.lowercase().replace(' ', '-'))) }, "Name, such as weekly-review", Icons.Outlined.Badge)
-                Hint("You use it in a chat as /${draft.name.ifEmpty { "weekly-review" }}.")
+                Field(draft.name, { change(draft.copy(name = it.lowercase().replace(' ', '-'))) }, tr("Name, such as weekly-review"), Icons.Outlined.Badge)
+                Hint(tr("You use it in a chat as /{}.", draft.name.ifEmpty { "weekly-review" }))
             }
-            Field(draft.description, { change(draft.copy(description = it)) }, "When to use it", Icons.Outlined.Lightbulb, lines = 2)
-            Hint("The model reads only this line until the skill fits, so say what it does and when.")
-            Field(draft.body, { change(draft.copy(body = it)) }, "Instructions", Icons.AutoMirrored.Outlined.Notes, lines = 8)
-            if (original.isNew && original.project.isEmpty() && LocalAccess.current.admin) SwitchRow("For everyone", "Everyone on your server gets this skill.", Icons.Outlined.People, on = draft.source == SkillSource.SHARED) {
+            Field(draft.description, { change(draft.copy(description = it)) }, tr("When to use it"), Icons.Outlined.Lightbulb, lines = 2)
+            Hint(tr("The model reads only this line until the skill fits, so say what it does and when."))
+            Field(draft.body, { change(draft.copy(body = it)) }, tr("Instructions"), Icons.AutoMirrored.Outlined.Notes, lines = 8)
+            if (original.isNew && original.project.isEmpty() && LocalAccess.current.admin) SwitchRow(tr("For everyone"), tr("Everyone on your server gets this skill."), Icons.Outlined.People, on = draft.source == SkillSource.SHARED) {
                 change(draft.copy(source = if (it) SkillSource.SHARED else SkillSource.PERSONAL))
             }
         }

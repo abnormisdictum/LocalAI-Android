@@ -43,6 +43,7 @@ import app.localchat.chat.Chats
 import app.localchat.chat.Line
 import app.localchat.chat.Thinking
 import app.localchat.core.Errors
+import app.localchat.core.tr
 import app.localchat.settings.Locked
 import app.localchat.ui.Confirm
 import app.localchat.ui.EmptyState
@@ -94,29 +95,29 @@ private fun TalkThreadScreen(id: String, shown: Int, onBack: () -> Unit) {
             .onSuccess { value = it; failure = null }
             .onFailure { failure = Errors.describe(it, settings.advanced) }
     }
-    val title = read?.chat?.title?.ifBlank { null } ?: "Talk thread"
+    val title = read?.chat?.title?.ifBlank { null } ?: tr("Talk thread")
     Section(title, onBack = onBack) {
         failure?.let { ErrorBanner(it) }
         val thread = read ?: return@Section
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Hint(thread.chat.model)
             val said = thread.lines.filter { it.role == "user" || it.role == "assistant" }
-            if (said.isEmpty()) EmptyState(Icons.Outlined.GraphicEq, "Nothing was said in this thread yet.")
+            if (said.isEmpty()) EmptyState(Icons.Outlined.GraphicEq, tr("Nothing was said in this thread yet."))
             said.forEach { line -> if (line.role == "user") Said(line.text) else Answered(line.text, settings) }
             Row(Modifier.padding(vertical = 12.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalButton(onClick = { context.startActivity(TalkActivity.intent(context, id)) }) {
                     Icon(Icons.Outlined.GraphicEq, null, Modifier.size(18.dp))
-                    Text("Continue by talking", Modifier.padding(start = 8.dp))
+                    Text(tr("Continue by talking"), Modifier.padding(start = 8.dp))
                 }
                 OutlinedButton(onClick = { deleting = true }) {
                     Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
-                    Text("Delete", Modifier.padding(start = 8.dp))
+                    Text(tr("Delete"), Modifier.padding(start = 8.dp))
                 }
             }
-            Hint("Read-only here. A talk thread can be continued by voice, not typed into, so it stays a talk.")
+            Hint(tr("Read-only here. A talk thread can be continued by voice, not typed into, so it stays a talk."))
         }
     }
-    if (deleting) Confirm("Delete “$title”?", "This removes the talk thread from the server.", "Delete", onDismiss = { deleting = false }, onConfirm = {
+    if (deleting) Confirm(tr("Delete “{}”?", title), tr("This removes the talk thread from the server."), tr("Delete"), onDismiss = { deleting = false }, onConfirm = {
         deleting = false
         scope.launch { runCatching { Chats.delete(settings.http, id) }.onSuccess { onBack() }.onFailure { failure = Errors.describe(it, settings.advanced) } }
     })

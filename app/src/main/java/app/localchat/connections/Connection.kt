@@ -6,6 +6,7 @@ import app.localchat.core.changes
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import java.util.Locale
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -34,18 +35,18 @@ class Connection(val json: JSONObject) {
 
     /** How it is now, in a word or two. */
     val state get() = when {
-        login == "needs_approval" -> "Waits for an administrator"
-        login == "reconnect_needed" -> "Sign in again"
-        login == "not_connected" -> "Not signed in"
-        !on -> "Off"
-        json.optBoolean("active") -> "Running"
-        else -> json.text("reason").ifEmpty { "Not running" }
+        login == "needs_approval" -> tr("Waits for an administrator")
+        login == "reconnect_needed" -> tr("Sign in again")
+        login == "not_connected" -> tr("Not signed in")
+        !on -> tr("Off")
+        json.optBoolean("active") -> tr("Running")
+        else -> json.text("reason").ifEmpty { tr("Not running") }
     }
 
     /** What it is about, for a list: whose account, who answers, or who uses it. */
     fun detail(kind: ConnectionKind?, agents: Map<String, String>) = listOf(
         account.ifEmpty { kind?.title ?: this.kind }, agents[agent].orEmpty(),
-        when (val used = json.optInt("used_by", 0)) { 0 -> ""; 1 -> "1 agent uses it"; else -> "$used agents use it" },
+        when (val used = json.optInt("used_by", 0)) { 0 -> ""; 1 -> tr("1 agent uses it"); else -> tr("{} agents use it", used) },
     ).filter(String::isNotBlank).joinToString(" · ")
 
     /** What to send so that it stays as it is but for [changes]. */
@@ -142,7 +143,7 @@ object Connections {
     suspend fun attempts(http: Http, id: String, titles: Map<String, String>) = http.get(Http.query(path(id, "access"), "lang" to Locale.getDefault().toLanguageTag())).objects("recent").map { event ->
         val what = titles[event.text("capability")] ?: event.text("tool").ifEmpty { event.text("capability") }
         val why = event.text("localized_message").ifEmpty { event.text("message") }
-        Attempt(event.text("sender_name").ifEmpty { "Someone" }, if (event.optBoolean("allowed")) "$what: allowed" else listOf("$what: refused", why).filter(String::isNotBlank).joinToString(". "), event.text("at"))
+        Attempt(event.text("sender_name").ifEmpty { tr("Someone") }, if (event.optBoolean("allowed")) tr("{}: allowed", what) else listOf(tr("{}: refused", what), why).filter(String::isNotBlank).joinToString(". "), event.text("at"))
     }
 
     suspend fun notices(http: Http, id: String) = http.get(path(id, "notify")).let { json ->

@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.ui.AskText
 
 /** The chat's goal under the title bar: how it stands, and pause (which stops the reply), resume and clear. */
@@ -52,9 +53,9 @@ fun GoalBar(goal: Goal, conversation: Conversation) = Surface(
             Text(goal.text, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(goal.status, style = MaterialTheme.typography.bodySmall)
         }
-        if (goal.active) IconButton(onClick = { conversation.pauseGoal() }) { Icon(Icons.Outlined.Pause, "Pause the goal") }
-        if (goal.waits) IconButton(onClick = { conversation.resumeGoal() }) { Icon(Icons.Outlined.PlayArrow, "Resume the goal") }
-        IconButton(onClick = { conversation.clearGoal() }) { Icon(Icons.Outlined.Close, "Clear the goal") }
+        if (goal.active) IconButton(onClick = { conversation.pauseGoal() }) { Icon(Icons.Outlined.Pause, tr("Pause the goal")) }
+        if (goal.waits) IconButton(onClick = { conversation.resumeGoal() }) { Icon(Icons.Outlined.PlayArrow, tr("Resume the goal")) }
+        IconButton(onClick = { conversation.clearGoal() }) { Icon(Icons.Outlined.Close, tr("Clear the goal")) }
     }
 }
 
@@ -66,20 +67,20 @@ fun Background(helpers: List<Helper>, loops: List<Loop>, conversation: Conversat
     modifier = Modifier.fillMaxWidth(),
 ) {
     Column(Modifier.padding(vertical = 10.dp)) {
-        Text("Working in the background", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
+        Text(tr("Working in the background"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
         helpers.forEach { helper ->
-            WorkRow(helper.title, "Helper at work", Icons.Outlined.SmartToy) {
-                IconButton(onClick = { conversation.stopHelper(helper) }) { Icon(Icons.Outlined.Stop, "Stop ${helper.title}") }
+            WorkRow(helper.title, tr("Helper at work"), Icons.Outlined.SmartToy) {
+                IconButton(onClick = { conversation.stopHelper(helper) }) { Icon(Icons.Outlined.Stop, tr("Stop {}", helper.title)) }
             }
         }
         loops.forEach { loop ->
             WorkRow(loop.prompt, loop.status, if (loop.watch) Icons.Outlined.Visibility else Icons.Outlined.Repeat) {
                 when (loop.state) {
-                    "pending" -> TextButton(onClick = { conversation.runLoop(loop, on = true) }) { Text("Start") }
-                    "paused" -> IconButton(onClick = { conversation.runLoop(loop, on = true) }) { Icon(Icons.Outlined.PlayArrow, "Resume this") }
-                    else -> IconButton(onClick = { conversation.runLoop(loop, on = false) }) { Icon(Icons.Outlined.Pause, "Pause this") }
+                    "pending" -> TextButton(onClick = { conversation.runLoop(loop, on = true) }) { Text(tr("Start")) }
+                    "paused" -> IconButton(onClick = { conversation.runLoop(loop, on = true) }) { Icon(Icons.Outlined.PlayArrow, tr("Resume this")) }
+                    else -> IconButton(onClick = { conversation.runLoop(loop, on = false) }) { Icon(Icons.Outlined.Pause, tr("Pause this")) }
                 }
-                IconButton(onClick = { conversation.endLoop(loop) }) { Icon(Icons.Outlined.Close, "End this") }
+                IconButton(onClick = { conversation.endLoop(loop) }) { Icon(Icons.Outlined.Close, tr("End this")) }
             }
         }
     }
@@ -114,28 +115,28 @@ fun WaitingMessages(conversation: Conversation) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         queue?.let {
-            WaitingCard(if (it.gaveUp) "${it.agent} was busy for too long" else "In line for ${it.agent}" + if (it.place > 0) " · place ${it.place}" else "", "") {
-                if (!it.gaveUp) TextButton(onClick = { conversation.leaveQueue() }) { Text("Leave") }
+            WaitingCard(if (it.gaveUp) tr("{} was busy for too long", it.agent) else if (it.place > 0) tr("In line for {} · place {}", it.agent, it.place) else tr("In line for {}", it.agent), "") {
+                if (!it.gaveUp) TextButton(onClick = { conversation.leaveQueue() }) { Text(tr("Leave")) }
             }
         }
         pending.forEach { message ->
             val sent = message.id.isNotEmpty()
             val label = when {
-                !sent -> "Sending"
-                conversation.busy -> "Waiting for the next step"
-                else -> "Not sent to the model yet"
+                !sent -> tr("Sending")
+                conversation.busy -> tr("Waiting for the next step")
+                else -> tr("Not sent to the model yet")
             }
             WaitingCard(label, message.text.ifBlank { message.files.joinToString { it.name } }) {
                 if (sent) {
-                    IconButton(onClick = { editing = message.id }) { Icon(Icons.Outlined.Edit, "Change this message", Modifier.size(20.dp)) }
-                    IconButton(onClick = { conversation.cancelPending(message) }) { Icon(Icons.Outlined.Close, "Remove this message", Modifier.size(20.dp)) }
+                    IconButton(onClick = { editing = message.id }) { Icon(Icons.Outlined.Edit, tr("Change this message"), Modifier.size(20.dp)) }
+                    IconButton(onClick = { conversation.cancelPending(message) }) { Icon(Icons.Outlined.Close, tr("Remove this message"), Modifier.size(20.dp)) }
                 }
             }
         }
-        if (!conversation.busy && queue?.gaveUp != false && pending.any { it.id.isNotEmpty() }) TextButton(onClick = { conversation.sendNow() }, modifier = Modifier.align(Alignment.End)) { Text("Send now") }
+        if (!conversation.busy && queue?.gaveUp != false && pending.any { it.id.isNotEmpty() }) TextButton(onClick = { conversation.sendNow() }, modifier = Modifier.align(Alignment.End)) { Text(tr("Send now")) }
     }
     pending.firstOrNull { it.id == editing }?.let { message ->
-        AskText("Change the message", "Message", Icons.Outlined.Edit, initial = message.text, action = "Save", lines = 4, onDismiss = { editing = null }, onDone = { editing = null; conversation.editPending(message, it) })
+        AskText(tr("Change the message"), tr("Message"), Icons.Outlined.Edit, initial = message.text, action = tr("Save"), lines = 4, onDismiss = { editing = null }, onDone = { editing = null; conversation.editPending(message, it) })
     }
 }
 

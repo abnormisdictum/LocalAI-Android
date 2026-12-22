@@ -13,6 +13,7 @@ import app.localchat.core.saveTo
 import app.localchat.core.start
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.projects.Projects
 import java.io.File
 import java.io.OutputStream
@@ -128,7 +129,7 @@ object Files {
 
     fun isArchive(path: String) = archive.containsMatchIn(path)
 
-    fun name(path: String) = path.trimEnd('/').substringAfterLast('/').ifEmpty { "Files" }
+    fun name(path: String) = path.trimEnd('/').substringAfterLast('/').ifEmpty { tr("Files") }
 
     fun parent(path: String) = path.trimEnd('/').substringBeforeLast('/').ifEmpty { HOME }
 
@@ -142,24 +143,24 @@ object Files {
 
     /** Why a file in [folder] can't be called [name], or null when it can. */
     fun problem(name: String, folder: Listing): String? = when {
-        name.isBlank() || name == "." || name == ".." -> "Give it a name."
-        '/' in name || '\\' in name -> "A name can't have / or \\ in it."
-        folder.has(name) -> "“$name” is already here."
+        name.isBlank() || name == "." || name == ".." -> tr("Give it a name.")
+        '/' in name || '\\' in name -> tr("A name can't have / or \\ in it.")
+        folder.has(name) -> tr("“{}” is already here.", name)
         else -> null
     }
 
     /** What stops working when the person deletes or renames [entry], one of LocalAI's own; null when nothing does. */
     fun loss(entry: Entry): String? = if (entry.managed.isEmpty()) null else when (entry.path) {
-        "/LocalAI" -> "LocalAI forgets your persona, profile, shortcuts, Home layout and theme."
-        "/Chats" -> "Every chat loses its files: what you attached and what the assistant wrote there."
-        "/Projects" -> "Every project loses its files and memory."
-        "/LocalAI/persona.json" -> "The assistant loses its name and its instructions."
-        "/LocalAI/user.json" -> "The assistant forgets what you told it about you."
-        "/LocalAI/shortcuts.json" -> "The message box shows the default shortcuts again."
-        "/LocalAI/home.json" -> "Home loses its widgets."
-        "/LocalAI/ui.json" -> "Your theme, backgrounds, default model and pinned pages go back to the defaults."
-        "/LocalAI/defaults.json" -> "Your default models are forgotten."
-        else -> if (entry.folder && parent(entry.path) == HOME) "LocalAI made this folder and uses what is in it." else null
+        "/LocalAI" -> tr("LocalAI forgets your persona, profile, shortcuts, Home layout and theme.")
+        "/Chats" -> tr("Every chat loses its files: what you attached and what the assistant wrote there.")
+        "/Projects" -> tr("Every project loses its files and memory.")
+        "/LocalAI/persona.json" -> tr("The assistant loses its name and its instructions.")
+        "/LocalAI/user.json" -> tr("The assistant forgets what you told it about you.")
+        "/LocalAI/shortcuts.json" -> tr("The message box shows the default shortcuts again.")
+        "/LocalAI/home.json" -> tr("Home loses its widgets.")
+        "/LocalAI/ui.json" -> tr("Your theme, backgrounds, default model and pinned pages go back to the defaults.")
+        "/LocalAI/defaults.json" -> tr("Your default models are forgotten.")
+        else -> if (entry.folder && parent(entry.path) == HOME) tr("LocalAI made this folder and uses what is in it.") else null
     }
 
     suspend fun list(http: Http, folder: String): Listing = http.get(at("", folder)).let { json ->
@@ -171,7 +172,7 @@ object Files {
      * the other's place ([replace]), or both stay and the new one gets another name.
      */
     suspend fun upload(http: Http, folder: String, file: Upload, limit: Long, replace: Boolean) {
-        check(limit == 0L || file.size <= limit) { "It is larger than your server takes (${limit shr 20} MB)." }
+        check(limit == 0L || file.size <= limit) { tr("It is larger than your server takes ({} MB).", limit shr 20) }
         http.call("PUT", at("/content", inside(folder, file.name)) + if (replace) "&overwrite=1" else "", Body.File(file), patience = Http.LONG) {}
     }
 
@@ -300,10 +301,10 @@ object Files {
         folder = json.text("kind") == "dir",
         snippet = json.text("snippet").trim(),
         place = when {
-            json.optInt("page") > 0 -> "page ${json.optInt("page")}"
-            json.optInt("slide") > 0 -> "slide ${json.optInt("slide")}"
-            json.text("sheet").isNotEmpty() -> "sheet ${json.text("sheet")}"
-            json.optInt("line") > 0 -> "line ${json.optInt("line")}"
+            json.optInt("page") > 0 -> tr("page {}", json.optInt("page"))
+            json.optInt("slide") > 0 -> tr("slide {}", json.optInt("slide"))
+            json.text("sheet").isNotEmpty() -> tr("sheet {}", json.text("sheet"))
+            json.optInt("line") > 0 -> tr("line {}", json.optInt("line"))
             else -> ""
         },
     )

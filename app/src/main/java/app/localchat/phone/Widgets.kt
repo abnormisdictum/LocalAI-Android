@@ -32,6 +32,7 @@ import app.localchat.core.Place
 import app.localchat.core.models
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.create.Craft
 import app.localchat.create.Order
 import app.localchat.create.making
@@ -137,10 +138,10 @@ class AskWidget : Widget() {
 
     private fun rows(context: Context, mail: Mail): List<Row> {
         val inbox = open(context, Page(Place.INBOX))
-        if (closed(context)) return if (mail.count == 0) emptyList() else listOf(Row("${mail.count} new", "Open the app to see it", inbox))
+        if (closed(context)) return if (mail.count == 0) emptyList() else listOf(Row(tr("{} new", mail.count), tr("Open the app to see it"), inbox))
         // Before Android 12 a widget's button also works on a locked phone that shows it, so approving is left to the app there.
         val answers = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return mail.asks.map { ask -> Row(ask.title, "Waits for your approval", inbox, ask.yes?.takeIf { answers && !ask.web }?.let { AlertReceiver.answer(context, "ask:" + ask.id, it) }) } +
+        return mail.asks.map { ask -> Row(ask.title, tr("Waits for your approval"), inbox, ask.yes?.takeIf { answers && !ask.web }?.let { AlertReceiver.answer(context, "ask:" + ask.id, it) }) } +
             mail.news.filterNot(News::read).map { Row(it.title, it.body, open(context, it.page ?: Page(Place.INBOX), it.chat)) }
     }
 }
@@ -150,12 +151,12 @@ class AutomationWidget : Widget() {
     override suspend fun draw(context: Context, http: Http, id: Int) = RemoteViews(context.packageName, R.layout.widget_text).apply {
         val key = chosen(context).getString("$id", null).orEmpty()
         val automation = now(http) { Automations.list(http).find { it.key == key } }
-        setTextViewText(R.id.head, automation?.name ?: "Automation")
+        setTextViewText(R.id.head, automation?.name ?: tr("Automation"))
         val run = automation?.last
         val said = when {
-            automation == null -> "It can't be read now, or it is gone."
-            closed(context) -> "Open the app to see it"
-            run == null -> "It hasn't run yet."
+            automation == null -> tr("It can't be read now, or it is gone.")
+            closed(context) -> tr("Open the app to see it")
+            run == null -> tr("It hasn't run yet.")
             run.chat.isEmpty() || run.going || run.failed -> run.label
             else -> now(http) { Chats.lines(http, run.chat) }?.lastOrNull { it.role == "assistant" }?.let { Spoken.text(it.text) } ?: run.label
         }
@@ -180,8 +181,8 @@ class ServerWidget : Widget() {
         val up = now(http) { http.models() } != null
         val used = if (up) now(http) { http.get("/api/resources") }?.let { it.text("type") to it.optJSONObject("aggregate")?.optDouble("usage_percent", -1.0) } else null
         val percent = used?.second?.takeIf { it in 0.0..100.0 }?.toInt()
-        setTextViewText(R.id.head, http.config.name.ifEmpty { "Your server" })
-        setTextViewText(R.id.text, (if (up) "All running" else "Can't be reached") + percent?.let { "\n${if (used.first == "gpu") "GPU" else "Memory"} $it%" }.orEmpty())
+        setTextViewText(R.id.head, http.config.name.ifEmpty { tr("Your server") })
+        setTextViewText(R.id.text, (if (up) tr("All running") else tr("Can't be reached")) + percent?.let { "\n${if (used.first == "gpu") "GPU" else tr("Memory")} $it%" }.orEmpty())
         setViewVisibility(R.id.bar, if (percent == null) View.GONE else View.VISIBLE)
         setProgressBar(R.id.bar, 100, percent ?: 0, false)
         setOnClickPendingIntent(R.id.widget, open(context, Page(Place.MORE)))
@@ -201,7 +202,7 @@ class AutomationWidgetActivity : ComponentActivity() {
             AppTheme {
                 Locked {
                     val automations = rememberRemote { Automations.list(http) }
-                    Section("Which automation?", ::finish, automations) {
+                    Section(tr("Which automation?"), ::finish, automations) {
                         LazyColumn(contentPadding = ListPadding) {
                             items(automations.data.orEmpty()) { automation ->
                                 Item(automation.name, Icons.Outlined.Bolt, automation.summary, onClick = {

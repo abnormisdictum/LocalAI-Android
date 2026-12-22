@@ -7,6 +7,7 @@ import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.knowledge.Knowledge
 import app.localchat.skills.Skills
 import java.io.Serializable
@@ -59,12 +60,14 @@ data class ToolLists(
 }
 
 /** One kind of tool: its key on the server and its name for people. */
-enum class ToolKind(val key: String, val title: String) {
+enum class ToolKind(val key: String, private val words: String) {
     COLLECTIONS("collections", "Knowledge collections"),
     SKILLS("skills", "Skills"),
     ADDONS("addons", "Add-ons"),
     CONNECTORS("connectors", "MCP connectors"),
-    MCP_SERVERS("mcp_servers", "MCP servers of a model"),
+    MCP_SERVERS("mcp_servers", "MCP servers of a model");
+
+    val title get() = tr(words)
 }
 
 /**
@@ -227,9 +230,9 @@ object Projects {
      * file that changed meanwhile isn't overwritten.
      */
     suspend fun saveMemory(http: Http, project: Project, file: String, before: String, text: String) {
-        check(text.encodeToByteArray().size <= MEMORY_MAX) { "$file is too large: a memory file holds at most 16 KB." }
+        check(text.encodeToByteArray().size <= MEMORY_MAX) { tr("{} is too large: a memory file holds at most 16 KB.", file) }
         val now = if (file == INDEX) memory(http, project.id).index else optional("") { memoryText(http, project, file) }
-        check(now == before) { "$file changed on the server while you were editing, so nothing was saved. Copy your text, go back, and open the file again." }
+        check(now == before) { tr("{} changed on the server while you were editing, so nothing was saved. Copy your text, go back, and open the file again.", file) }
         http.put(path(project.id, "/memory/") + Http.encode(file), JSONObject().put("content", text))
     }
 

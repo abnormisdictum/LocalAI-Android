@@ -52,6 +52,7 @@ import app.localchat.core.Place
 import app.localchat.core.optional
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.Look
 import app.localchat.files.PickFile
@@ -79,31 +80,31 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** What an order can say beyond its words: by craft, the server's name for a choice, its title, and what can be picked. "" leaves it to the model. */
-internal val CHOICES: Map<Craft, List<Triple<String, String, List<Pair<String, String>>>>> = run {
-    val shapes = Triple("size", "Shape", listOf("" to "As the model likes", "1024x1024" to "Square", "1344x768" to "Wide", "768x1344" to "Tall"))
+internal val CHOICES: Map<Craft, List<Triple<String, String, List<Pair<String, String>>>>> get() = run {
+    val shapes = Triple("size", tr("Shape"), listOf("" to tr("As the model likes"), "1024x1024" to tr("Square"), "1344x768" to tr("Wide"), "768x1344" to tr("Tall")))
     mapOf(
-        Craft.PICTURE to listOf(shapes, Triple("n", "How many", listOf("" to "1", "2" to "2", "4" to "4"))),
+        Craft.PICTURE to listOf(shapes, Triple("n", tr("How many"), listOf("" to "1", "2" to "2", "4" to "4"))),
         Craft.VIDEO to listOf(
-            Triple("seconds", "Length", listOf("" to "As the model likes", "3" to "3 seconds", "5" to "5 seconds", "10" to "10 seconds")),
-            Triple("size", "Shape", listOf("" to "As the model likes", "832x480" to "Wide, 832 × 480", "480x832" to "Tall, 480 × 832", "512x512" to "Square, 512 × 512")),
+            Triple("seconds", tr("Length"), listOf("" to tr("As the model likes"), "3" to tr("3 seconds"), "5" to tr("5 seconds"), "10" to tr("10 seconds"))),
+            Triple("size", tr("Shape"), listOf("" to tr("As the model likes"), "832x480" to tr("Wide, 832 × 480"), "480x832" to tr("Tall, 480 × 832"), "512x512" to tr("Square, 512 × 512"))),
         ),
         Craft.MUSIC to listOf(
-            Triple("duration_seconds", "Length", listOf("" to "As the model likes", "10" to "10 seconds", "30" to "30 seconds", "120" to "2 minutes")),
-            Triple("instrumental", "Singing", listOf("" to "As the model likes", "true" to "No singing", "false" to "With singing")),
+            Triple("duration_seconds", tr("Length"), listOf("" to tr("As the model likes"), "10" to tr("10 seconds"), "30" to tr("30 seconds"), "120" to tr("2 minutes"))),
+            Triple("instrumental", tr("Singing"), listOf("" to tr("As the model likes"), "true" to tr("No singing"), "false" to tr("With singing"))),
         ),
         Craft.OBJECT to listOf(
-            Triple("quality", "Detail", listOf("" to "Standard", "coarse" to "Quick", "1024" to "Fine")),
-            Triple("background", "Background of the picture", listOf("" to "Removed when needed", "keep" to "Kept", "white" to "White", "black" to "Black")),
+            Triple("quality", tr("Detail"), listOf("" to tr("Standard"), "coarse" to tr("Quick"), "1024" to tr("Fine"))),
+            Triple("background", tr("Background of the picture"), listOf("" to tr("Removed when needed"), "keep" to tr("Kept"), "white" to tr("White"), "black" to tr("Black"))),
         ),
-        Craft.ENLARGE to listOf(Triple("scale", "How much", listOf("2" to "2×", "" to "4×"))),
-        Craft.SIMPLIFY to listOf(Triple("detail", "How many corners stay", listOf("" to "Few", "1" to "More", "0.5" to "Most"))),
-        Craft.CLEAN to listOf(Triple("for", "What to do", listOf("clear" to "Voice clearer", "" to "No echo", "voice" to "Another voice"))),
+        Craft.ENLARGE to listOf(Triple("scale", tr("How much"), listOf("2" to "2×", "" to "4×"))),
+        Craft.SIMPLIFY to listOf(Triple("detail", tr("How many corners stay"), listOf("" to tr("Few"), "1" to tr("More"), "0.5" to tr("Most")))),
+        Craft.CLEAN to listOf(Triple("for", tr("What to do"), listOf("clear" to tr("Voice clearer"), "" to tr("No echo"), "voice" to tr("Another voice")))),
     )
 }
 
-private val WORDS = mapOf(
-    Craft.PICTURE to "What should be in the picture?", Craft.VIDEO to "What should happen?", Craft.SPEECH to "What should be said?",
-    Craft.MUSIC to "What should it sound like?", Craft.EDIT to "What should be different?", Craft.PAINT to "What should be in the painted area?",
+private val WORDS get() = mapOf(
+    Craft.PICTURE to tr("What should be in the picture?"), Craft.VIDEO to tr("What should happen?"), Craft.SPEECH to tr("What should be said?"),
+    Craft.MUSIC to tr("What should it sound like?"), Craft.EDIT to tr("What should be different?"), Craft.PAINT to tr("What should be in the painted area?"),
 )
 
 private val FILES = mapOf(
@@ -129,30 +130,30 @@ fun MakeScreen(http: Http, page: Page, go: (Page) -> Unit, onBack: () -> Unit) {
         Stack {
             mine.filter(Making::going).forEach { BeingMade(it) }
             mine.firstOrNull { !it.going }?.let { last ->
-                last.failed?.let { ErrorBanner(Errors.describe(it, LocalDevMode.current), "Dismiss") { Workshop.stop(last.id) } }
-                if (last.made.isNotEmpty()) Tray("Ready") {
-                    Hint("${last.order.title()} · saved in Files, Create")
+                last.failed?.let { ErrorBanner(Errors.describe(it, LocalDevMode.current), tr("Dismiss")) { Workshop.stop(last.id) } }
+                if (last.made.isNotEmpty()) Tray(tr("Ready")) {
+                    Hint(tr("{} · saved in Files, Create", last.order.title()))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         last.made.forEach { path -> FileThumb(http, path, 104.dp) { go(Page(Place.MADE, listOf(path) + (last.made - path))) } }
                     }
-                    MainButton("Open", Icons.AutoMirrored.Outlined.OpenInNew) { go(Page(Place.MADE, last.made)) }
+                    MainButton(tr("Open"), Icons.AutoMirrored.Outlined.OpenInNew) { go(Page(Place.MADE, last.made)) }
                 }
             }
             WORDS[craft]?.let { question ->
                 Tray {
                     OutlinedTextField(order.words, { change(order.copy(words = it)) }, label = { Text(question) }, minLines = 3, maxLines = 12, modifier = Modifier.fillMaxWidth())
-                    if (craft == Craft.MUSIC) OutlinedTextField(order.choices["lyrics"].orEmpty(), { change(order.with("lyrics", it)) }, label = { Text("Words of the song (optional)") }, minLines = 2, maxLines = 12, modifier = Modifier.fillMaxWidth())
-                    if (craft == Craft.PICTURE) OutlinedTextField(order.choices["without"].orEmpty(), { change(order.with("without", it)) }, label = { Text("What to leave out (optional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                    if (craft == Craft.MUSIC) OutlinedTextField(order.choices["lyrics"].orEmpty(), { change(order.with("lyrics", it)) }, label = { Text(tr("Words of the song (optional)")) }, minLines = 2, maxLines = 12, modifier = Modifier.fillMaxWidth())
+                    if (craft == Craft.PICTURE) OutlinedTextField(order.choices["without"].orEmpty(), { change(order.with("without", it)) }, label = { Text(tr("What to leave out (optional)")) }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 }
             }
             val roles = FILES[craft].orEmpty() + if (order.choices["for"] == "voice") listOf(Role.REFERENCE) else emptyList()
             if (roles.isNotEmpty()) Tray { roles.forEach { role -> Source(http, role, order.files[role], needed = craft != Craft.VIDEO) { if (role == Role.PICTURE) area.clear(); change(order.with(role, it)) } } }
             if (craft == Craft.WRITE) Recordings { change(order.with(Role.SOUND, it)) }
-            if (craft == Craft.PAINT) order.files[Role.PICTURE]?.let { picture -> Tray("Paint over what should change") { PaintArea(http, picture, area) } }
+            if (craft == Craft.PAINT) order.files[Role.PICTURE]?.let { picture -> Tray(tr("Paint over what should change")) { PaintArea(http, picture, area) } }
             if (craft == Craft.SPEECH) Voices(http, order, change, onAdd = { go(Page(Place.VOICES)) })
             if (CHOICES[craft] != null || models.size > 1) Tray {
                 CHOICES[craft].orEmpty().forEach { (name, title, options) -> Choice(title, options, order.choices[name].orEmpty(), onPick = { change(order.with(name, it)) }) }
-                if (models.size > 1) Choice("Model", models.map { it to it }, order.model, onPick = { change(order.copy(model = it, choices = order.choices - "voice")) })
+                if (models.size > 1) Choice(tr("Model"), models.map { it to it }, order.model, onPick = { change(order.copy(model = it, choices = order.choices - "voice")) })
             }
             // A painted area becomes a file only when the order is given.
             val ready = if (craft == Craft.PAINT && !area.isEmpty) order.with(Role.MASK, "painted") else order
@@ -167,16 +168,16 @@ fun MakeScreen(http: Http, page: Page, go: (Page) -> Unit, onBack: () -> Unit) {
 
 private val DO = Craft.entries.associateWith {
     when (it) {
-        Craft.PICTURE -> "Make picture"
-        Craft.VIDEO -> "Make video"
-        Craft.SPEECH -> "Make speech"
-        Craft.MUSIC -> "Make sound"
-        Craft.WRITE -> "Write it down"
-        Craft.OBJECT -> "Make 3D object"
-        Craft.CLEAN -> "Clean it up"
-        Craft.EDIT, Craft.PAINT -> "Change it"
-        Craft.ENLARGE -> "Enlarge it"
-        Craft.SIMPLIFY -> "Take corners away"
+        Craft.PICTURE -> tr("Make picture")
+        Craft.VIDEO -> tr("Make video")
+        Craft.SPEECH -> tr("Make speech")
+        Craft.MUSIC -> tr("Make sound")
+        Craft.WRITE -> tr("Write it down")
+        Craft.OBJECT -> tr("Make 3D object")
+        Craft.CLEAN -> tr("Clean it up")
+        Craft.EDIT, Craft.PAINT -> tr("Change it")
+        Craft.ENLARGE -> tr("Enlarge it")
+        Craft.SIMPLIFY -> tr("Take corners away")
     }
 }
 
@@ -188,10 +189,10 @@ private fun BeingMade(making: Making) = Tray {
     LinearProgressIndicator(Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
         val seconds = ((now - making.started) / 1000).coerceAtLeast(0)
-        Text("Being made for " + if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s", Modifier.weight(1f))
-        OutlinedButton(onClick = { Workshop.stop(making.id) }) { Text("Stop") }
+        Text(tr("Being made for {}", if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"), Modifier.weight(1f))
+        OutlinedButton(onClick = { Workshop.stop(making.id) }) { Text(tr("Stop")) }
     }
-    Hint("The server doesn’t say how far it is. You can leave this page" + if (Alerts.of(LocalContext.current).allowed) ": a notification tells you when it is ready." else ".")
+    Hint(if (Alerts.of(LocalContext.current).allowed) tr("The server doesn’t say how far it is. You can leave this page: a notification tells you when it is ready.") else tr("The server doesn’t say how far it is. You can leave this page."))
 }
 
 /** The file for [role]: which one is chosen, and choosing another from this phone or from the person's files. */
@@ -207,13 +208,13 @@ fun Source(http: Http, role: Role, file: String?, needed: Boolean, onPick: (Stri
     var walking by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { onPick(it.toString()) } }
     val name = remember(file) { file?.let { if (it.startsWith("/")) Files.name(it) else context.contentResolver.pending(it.toUri()).name } }
-    PanelRow(role.label, name?.let { "$it · " + if (file.orEmpty().startsWith("/")) "from your files" else "from this phone" } ?: if (needed) "Not chosen yet" else "None") {
+    PanelRow(role.label, name?.let { "$it · " + if (file.orEmpty().startsWith("/")) tr("from your files") else tr("from this phone") } ?: if (needed) tr("Not chosen yet") else tr("None")) {
         Box {
-            OutlinedButton(onClick = { menu = true }) { Text(if (file == null) "Choose" else "Change") }
+            OutlinedButton(onClick = { menu = true }) { Text(if (file == null) tr("Choose") else tr("Change")) }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                if (role != Role.MESH) DropdownMenuItem(text = { Text("From this phone") }, onClick = { menu = false; picker.launch(if (Look.IMAGE in looks) arrayOf("image/*") else arrayOf("audio/*", "video/*")) })
-                DropdownMenuItem(text = { Text("From your files") }, onClick = { menu = false; walking = true })
-                if (file != null && !needed) DropdownMenuItem(text = { Text("None") }, onClick = { menu = false; onPick(null) })
+                if (role != Role.MESH) DropdownMenuItem(text = { Text(tr("From this phone")) }, onClick = { menu = false; picker.launch(if (Look.IMAGE in looks) arrayOf("image/*") else arrayOf("audio/*", "video/*")) })
+                DropdownMenuItem(text = { Text(tr("From your files")) }, onClick = { menu = false; walking = true })
+                if (file != null && !needed) DropdownMenuItem(text = { Text(tr("None")) }, onClick = { menu = false; onPick(null) })
             }
         }
     }
@@ -228,18 +229,18 @@ private fun Recordings(onUse: (String) -> Unit) = Tray {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) Meeting.record(context) }
     if (since > 0) {
         val now by produceState(System.currentTimeMillis(), since) { while (true) { delay(1000); value = System.currentTimeMillis() } }
-        PanelRow("Recording · ${duration(((now - since) / 1000).coerceAtLeast(0).toInt())}", "Goes on with the screen off. Tell everyone that you record.", Icons.Outlined.Mic) {
-            Button(onClick = { Meeting.finish(context) }) { Text("Stop") }
+        PanelRow(tr("Recording · {}", duration(((now - since) / 1000).coerceAtLeast(0).toInt())), tr("Goes on with the screen off. Tell everyone that you record."), Icons.Outlined.Mic) {
+            Button(onClick = { Meeting.finish(context) }) { Text(tr("Stop")) }
         }
     } else {
-        PanelRow("Record a meeting", "Keeps recording with the screen off", Icons.Outlined.Mic, onClick = {
+        PanelRow(tr("Record a meeting"), tr("Keeps recording with the screen off"), Icons.Outlined.Mic, onClick = {
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Meeting.record(context) else ask.launch(Manifest.permission.RECORD_AUDIO)
         })
         var waiting by remember { mutableStateOf(Meeting.waiting(context)) }
         waiting.forEach { file ->
-            PanelRow(file.nameWithoutExtension, "Not written down yet", onClick = null) {
+            PanelRow(file.nameWithoutExtension, tr("Not written down yet"), onClick = null) {
                 Row {
-                    TextButton(onClick = { onUse(file.toUri().toString()) }) { Text("Use") }
+                    TextButton(onClick = { onUse(file.toUri().toString()) }) { Text(tr("Use")) }
                     DeleteButton(file.nameWithoutExtension) { file.delete(); waiting = waiting - file }
                 }
             }
@@ -249,15 +250,15 @@ private fun Recordings(onUse: (String) -> Unit) = Tray {
 
 /** Which voice speaks, how fast, and adding one. */
 @Composable
-private fun Voices(http: Http, order: Order, change: (Order) -> Unit, onAdd: () -> Unit) = Tray("Voice") {
+private fun Voices(http: Http, order: Order, change: (Order) -> Unit, onAdd: () -> Unit) = Tray(tr("Voice")) {
     val voices = key(order.model) { rememberRemote { if (order.model.isEmpty()) emptyList() else Speakers.of(http, order.model) + Speakers.own(http) } }
     Status(voices)
-    val options = listOf("" to "The model's own") + voices.data.orEmpty().map { it.key to if (it.id.isEmpty()) it.name else "${it.name} (yours)" }
-    OneOf(options, order.choices["voice"].orEmpty(), onPick = { change(order.with("voice", it)) }) { AssistChip(onClick = onAdd, label = { Text("Add a voice") }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) }
+    val options = listOf("" to tr("The model's own")) + voices.data.orEmpty().map { it.key to if (it.id.isEmpty()) it.name else tr("{} (yours)", it.name) }
+    OneOf(options, order.choices["voice"].orEmpty(), onPick = { change(order.with("voice", it)) }) { AssistChip(onClick = onAdd, label = { Text(tr("Add a voice")) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) }
     val speed = order.choices["speed"]?.toFloatOrNull() ?: 1f
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Speed")
-        SettingSlider(speed, 0.5f..2f, onChange = { change(order.with("speed", (Math.round(it * 10) / 10f).takeIf { fast -> fast != 1f }?.toString())) }, steps = 14, modifier = Modifier.weight(1f).semantics { contentDescription = "Speed" })
+        Text(tr("Speed"))
+        SettingSlider(speed, 0.5f..2f, onChange = { change(order.with("speed", (Math.round(it * 10) / 10f).takeIf { fast -> fast != 1f }?.toString())) }, steps = 14, modifier = Modifier.weight(1f).semantics { contentDescription = tr("Speed") })
         Text("$speed×")
     }
 }

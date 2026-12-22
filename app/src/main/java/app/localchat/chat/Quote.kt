@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.files.what
 
 /**
@@ -38,7 +39,7 @@ fun ReplyChip(reply: Reply, onChange: (Reply?) -> Unit) = Surface(
 ) {
     Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            QuoteHeading("Replying to")
+            QuoteHeading(tr("Replying to"))
             Text(reply.quote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (reply.later) {
                 Row(
@@ -47,13 +48,13 @@ fun ReplyChip(reply: Reply, onChange: (Reply?) -> Unit) = Surface(
                 ) {
                     Checkbox(reply.branch, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
                     Column {
-                        Text("Continue in a new chat from here", style = MaterialTheme.typography.bodyMedium)
-                        Text("Leaves out what came after it, so the model reads less.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Continue in a new chat from here"), style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Leaves out what came after it, so the model reads less."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
-        IconButton(onClick = { onChange(null) }) { Icon(Icons.Outlined.Close, "Cancel the reply", Modifier.size(20.dp)) }
+        IconButton(onClick = { onChange(null) }) { Icon(Icons.Outlined.Close, tr("Cancel the reply"), Modifier.size(20.dp)) }
     }
 }
 
@@ -62,10 +63,10 @@ fun ReplyChip(reply: Reply, onChange: (Reply?) -> Unit) = Surface(
 fun QuoteCard(quote: String, onShow: (() -> Unit)?) = Surface(
     shape = RoundedCornerShape(12.dp),
     color = MaterialTheme.colorScheme.surface,
-    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).then(if (onShow != null) Modifier.clickable(onClickLabel = "Show the message it replies to", onClick = onShow) else Modifier),
+    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).then(if (onShow != null) Modifier.clickable(onClickLabel = tr("Show the message it replies to"), onClick = onShow) else Modifier),
 ) {
     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-        QuoteHeading("Reply to")
+        QuoteHeading(tr("Reply to"))
         Text(quote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

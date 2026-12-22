@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import app.localchat.R
 import app.localchat.core.LastingService
+import app.localchat.core.tr
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,7 +27,7 @@ import kotlinx.coroutines.launch
  * until the phrase is heard. Android requires a notification while the microphone is in use in the
  * background; it is kept on the quietest channel (no sound, no dot, folded at the bottom).
  */
-class WakeService : LastingService(1, R.drawable.ic_listening, Triple("listening", "Always listening", "Shown while the app listens for your wake phrase. Silent, and never a dot on the app icon.")) {
+class WakeService : LastingService(1, R.drawable.ic_listening, Triple("listening", tr("Always listening"), tr("Shown while the app listens for your wake phrase. Silent, and never a dot on the app icon."))) {
     /** What the service does now: listening, or paused until a time. Starting one ends the other. */
     private var state: Job? = null
 
@@ -60,7 +61,7 @@ class WakeService : LastingService(1, R.drawable.ic_listening, Triple("listening
         val until = TalkStore.of(this).pausedUntil
         val alarms = getSystemService(AlarmManager::class.java)
         if (until > 0) {
-            if (!show("Paused until ${clock(until)}", paused = true)) return
+            if (!show(tr("Paused until {}", clock(until)), paused = true)) return
             Engines.idle(keep = false)
             // A sleeping phone stops the wait below; the alarm wakes it and says to listen.
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, action(LISTEN))
@@ -82,7 +83,7 @@ class WakeService : LastingService(1, R.drawable.ic_listening, Triple("listening
      */
     private suspend fun listen() {
         val settings = TalkStore.of(this).load()
-        if (!show("Listening for “${settings.wakePhrase}”")) return
+        if (!show(tr("Listening for “{}”", settings.wakePhrase))) return
         val models = VoiceModels.folder(this, Stage.WAKE)
         val pieces = WakePhrase.pieces(settings.wakePhrase, WakePhrase.scores(models.bytes("bpe.model"))) ?: return stopSelf()
         // Speech to text and the voice stay loaded while listening, so a talk starts at once.
@@ -116,10 +117,10 @@ class WakeService : LastingService(1, R.drawable.ic_listening, Triple("listening
     private fun show(title: String, paused: Boolean = false) = show(
         notification(
             title,
-            if (paused) "The microphone is off. Listening starts again by itself." else "Heard only on this phone. Nothing is sent until you say the phrase.",
+            if (paused) tr("The microphone is off. Listening starts again by itself.") else tr("Heard only on this phone. Nothing is sent until you say the phrase."),
             Intent(this, TalkSettingsActivity::class.java),
-            if (paused) "Listen now" to action(LISTEN) else "Pause for an hour" to action(PAUSE),
-            "Turn off" to action(OFF),
+            if (paused) tr("Listen now") to action(LISTEN) else tr("Pause for an hour") to action(PAUSE),
+            tr("Turn off") to action(OFF),
         ),
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0,
     )

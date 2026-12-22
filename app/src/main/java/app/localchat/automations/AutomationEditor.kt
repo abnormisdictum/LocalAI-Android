@@ -57,6 +57,7 @@ import app.localchat.agents.Grant
 import app.localchat.core.Http
 import app.localchat.core.models
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.files.Files
 import app.localchat.files.PickFolder
@@ -94,8 +95,10 @@ private data class AutomationChoices(
 )
 
 /** The questions of a new automation, in order (mockup B4). */
-private enum class Question(val title: String) {
-    WHEN("When should it happen?"), WHAT("What should it do?"), WHERE("Where does the answer go?"), MAY("What may it do on its own?")
+private enum class Question(private val words: String) {
+    WHEN("When should it happen?"), WHAT("What should it do?"), WHERE("Where does the answer go?"), MAY("What may it do on its own?");
+
+    val title get() = tr(words)
 }
 
 /** An automation's form: a new one is asked one question at a time, a saved one ([original] has its id) shows every part at once. */
@@ -114,21 +117,21 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
         if (problem == null) choices.finish { onSaved(Automations.save(http, ready)) }
     }
     val form = Modifier.verticalScroll(key(step) { rememberScrollState() }).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp)
-    if (original.id.isNotEmpty()) return Section(original.name, onBack, choices, edited = draft != original, button = { ActionButton("Save", Icons.Outlined.Save) { save(draft) } }) {
+    if (original.id.isNotEmpty()) return Section(original.name, onBack, choices, edited = draft != original, button = { ActionButton(tr("Save"), Icons.Outlined.Save) { save(draft) } }) {
         problem?.let { ErrorBanner(it) }
         Column(form, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(draft.name, { change(draft.copy(name = it)) }, "Name", Icons.Outlined.Badge)
-            if (draft.start in setOf(Start.TIME, Start.FILE)) Panel("When", Icons.Outlined.Schedule) { WhenPart(http, draft, change) }
+            Field(draft.name, { change(draft.copy(name = it)) }, tr("Name"), Icons.Outlined.Badge)
+            if (draft.start in setOf(Start.TIME, Start.FILE)) Panel(tr("When"), Icons.Outlined.Schedule) { WhenPart(http, draft, change) }
             if (!draft.steps) {
-                Panel("What", Icons.Outlined.SmartToy) { WhatPart(draft, data, change) }
-                Panel("Answers", Icons.Outlined.Inbox) { WherePart(http, draft, change) }
-                Panel("On its own", Icons.Outlined.Shield) { MayPart(draft, data, change) }
+                Panel(tr("What"), Icons.Outlined.SmartToy) { WhatPart(draft, data, change) }
+                Panel(tr("Answers"), Icons.Outlined.Inbox) { WherePart(http, draft, change) }
+                Panel(tr("On its own"), Icons.Outlined.Shield) { MayPart(draft, data, change) }
             }
             if (LocalDevMode.current) Limits(draft, change)
         }
     }
     val question = Question.entries[step]
-    Section("New automation", onBack = { if (step > 0) step-- else onBack() }, choices, edited = step == 0 && draft != original) {
+    Section(tr("New automation"), onBack = { if (step > 0) step-- else onBack() }, choices, edited = step == 0 && draft != original) {
         LinearProgressIndicator({ (step + 1f) / Question.entries.size }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         Column(form, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(question.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
@@ -139,12 +142,12 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
                 }
                 Question.WHAT -> {
                     WhatPart(draft, data, change)
-                    if (draft.start != Start.CALL) Hint("More steps can follow: add them once it is saved.")
+                    if (draft.start != Start.CALL) Hint(tr("More steps can follow: add them once it is saved."))
                 }
                 Question.WHERE -> WherePart(http, draft, change)
                 Question.MAY -> {
                     MayPart(draft, data, change)
-                    Field(draft.name, { change(draft.copy(name = it)) }, "Name (optional)", Icons.Outlined.Badge)
+                    Field(draft.name, { change(draft.copy(name = it)) }, tr("Name (optional)"), Icons.Outlined.Badge)
                     if (LocalDevMode.current) Limits(draft, change)
                 }
             }
@@ -152,9 +155,9 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
             missing?.let { Hint(it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (question == Question.entries.last()) {
-                    OutlinedButton(onClick = { save(draft.copy(on = false)) }) { Text("Save, turned off") }
-                    Button(onClick = { save(draft.copy(on = true)) }) { Text("Turn it on") }
-                } else Button(onClick = { step++ }, enabled = missing == null) { Text("Next") }
+                    OutlinedButton(onClick = { save(draft.copy(on = false)) }) { Text(tr("Save, turned off")) }
+                    Button(onClick = { save(draft.copy(on = true)) }) { Text(tr("Turn it on")) }
+                } else Button(onClick = { step++ }, enabled = missing == null) { Text(tr("Next")) }
             }
         }
     }
@@ -166,13 +169,13 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
 private fun StartChoice(http: Http, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
     val browser = LocalUriHandler.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Start.TIME to "At a time", Start.FILE to "A file arrives", Start.CALL to "A web call arrives").forEach { (start, label) ->
+        listOf(Start.TIME to tr("At a time"), Start.FILE to tr("A file arrives"), Start.CALL to tr("A web call arrives")).forEach { (start, label) ->
             FilterChip(draft.start == start, onClick = { onChange(draft.copy(start = start)) }, label = { Text(label) })
         }
     }
-    if (draft.start == Start.CALL) Hint("You get a web address and a secret when it is saved. A service that calls the address with the secret starts it, if it can reach your server.")
+    if (draft.start == Start.CALL) Hint(tr("You get a web address and a secret when it is saved. A service that calls the address with the secret starts it, if it can reach your server."))
     http.webPage("/app/automations/new")?.let { page ->
-        TextButton(onClick = { browser.openUri(page) }) { Text("Changes in an add-on: use the web page") }
+        TextButton(onClick = { browser.openUri(page) }) { Text(tr("Changes in an add-on: use the web page")) }
     }
 }
 
@@ -183,7 +186,7 @@ private fun WhenPart(http: Http, draft: AutomationDraft, onChange: (AutomationDr
     if (draft.start != Start.TIME) return
     ScheduleFields(draft.schedule) { onChange(draft.copy(schedule = it)) }
     NextTimes(http, draft)
-    if (draft.zone.isNotEmpty() && draft.zone != ZoneId.systemDefault().id) Hint("Its time is on the clock of ${draft.zone}.")
+    if (draft.zone.isNotEmpty() && draft.zone != ZoneId.systemDefault().id) Hint(tr("Its time is on the clock of {}.", draft.zone))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -200,10 +203,10 @@ private fun ScheduleFields(schedule: Schedule, onChange: (Schedule) -> Unit) {
             }
         }
         Repeat.ONCE -> DateButton(schedule.date) { onChange(schedule.copy(date = it)) }
-        Repeat.MONTHLY -> Picker("Day of the month", Icons.Outlined.CalendarMonth, schedule.dayOfMonth, (1..31).associateWith { "$it" }) { onChange(schedule.copy(dayOfMonth = it)) }
-        Repeat.HOURS -> Picker("How often", Icons.Outlined.Timer, schedule.hours, Schedule.HOURS.associateWith { if (it == 1) "Every hour" else "Every $it hours" }) { onChange(schedule.copy(hours = it)) }
-        Repeat.MINUTES -> Picker("How often", Icons.Outlined.Timer, schedule.minutes, Schedule.MINUTES.associateWith { "Every $it minutes" }) { onChange(schedule.copy(minutes = it)) }
-        Repeat.CRON -> Field(schedule.cron, { onChange(schedule.copy(cron = it)) }, "Schedule (cron, five fields)", Icons.Outlined.Schedule)
+        Repeat.MONTHLY -> Picker(tr("Day of the month"), Icons.Outlined.CalendarMonth, schedule.dayOfMonth, (1..31).associateWith { "$it" }) { onChange(schedule.copy(dayOfMonth = it)) }
+        Repeat.HOURS -> Picker(tr("How often"), Icons.Outlined.Timer, schedule.hours, Schedule.HOURS.associateWith { if (it == 1) tr("Every hour") else tr("Every {} hours", it) }) { onChange(schedule.copy(hours = it)) }
+        Repeat.MINUTES -> Picker(tr("How often"), Icons.Outlined.Timer, schedule.minutes, Schedule.MINUTES.associateWith { tr("Every {} minutes", it) }) { onChange(schedule.copy(minutes = it)) }
+        Repeat.CRON -> Field(schedule.cron, { onChange(schedule.copy(cron = it)) }, tr("Schedule (cron, five fields)"), Icons.Outlined.Schedule)
         else -> Unit
     }
     if (schedule.repeat !in setOf(Repeat.HOURS, Repeat.MINUTES, Repeat.CRON)) TimeButton(schedule.time) { onChange(schedule.copy(time = it)) }
@@ -221,7 +224,7 @@ private fun NextTimes(http: Http, draft: AutomationDraft) {
     }
     forecast?.let {
         if (it.problem.isNotEmpty()) Text(it.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        else Hint("Next: " + it.times.joinToString(", ") { time -> moment(time) })
+        else Hint(tr("Next: {}", it.times.joinToString(", ") { time -> moment(time) }))
     }
 }
 
@@ -230,14 +233,14 @@ private fun NextTimes(http: Http, draft: AutomationDraft) {
 private fun TimeButton(time: String, onPick: (String) -> Unit) {
     var asking by remember { mutableStateOf(false) }
     val now = runCatching { LocalTime.parse(time) }.getOrDefault(LocalTime.of(8, 0))
-    Item(now.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)), Icons.Outlined.Schedule, "Tap to change the time", onClick = { asking = true })
+    Item(now.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)), Icons.Outlined.Schedule, tr("Tap to change the time"), onClick = { asking = true })
     if (asking) {
         val state = rememberTimePickerState(now.hour, now.minute)
         AlertDialog(
             onDismissRequest = { asking = false },
             text = { TimePicker(state) },
-            confirmButton = { TextButton(onClick = { asking = false; onPick("%02d:%02d".format(Locale.ROOT, state.hour, state.minute)) }) { Text("Set") } },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { asking = false; onPick("%02d:%02d".format(Locale.ROOT, state.hour, state.minute)) }) { Text(tr("Set")) } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(tr("Cancel")) } },
         )
     }
 }
@@ -247,13 +250,13 @@ private fun TimeButton(time: String, onPick: (String) -> Unit) {
 private fun DateButton(date: String, onPick: (String) -> Unit) {
     var asking by remember { mutableStateOf(false) }
     val now = runCatching { LocalDate.parse(date) }.getOrNull()
-    Item(now?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) ?: "Choose the date", Icons.Outlined.CalendarMonth, onClick = { asking = true })
+    Item(now?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) ?: tr("Choose the date"), Icons.Outlined.CalendarMonth, onClick = { asking = true })
     if (asking) {
         val state = rememberDatePickerState((now ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(
             onDismissRequest = { asking = false },
-            confirmButton = { TextButton(onClick = { asking = false; state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) } }) { Text("Set") } },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { asking = false; state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) } }) { Text(tr("Set")) } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(tr("Cancel")) } },
         ) { DatePicker(state) }
     }
 }
@@ -261,25 +264,25 @@ private fun DateButton(date: String, onPick: (String) -> Unit) {
 @Composable
 private fun FolderField(http: Http, folder: String, onPick: (String) -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
-    Item(if (folder.isEmpty()) "Choose a folder" else Files.name(folder), Icons.Outlined.Folder, "It runs for each new file in this folder of your files on the server.", onClick = { asking = true })
-    if (asking) PickFolder(http, folder.ifEmpty { Files.HOME }, title = { "Watch ${Files.name(it)}" }, action = "Use this folder", onDismiss = { asking = false }) { asking = false; onPick(it) }
+    Item(if (folder.isEmpty()) tr("Choose a folder") else Files.name(folder), Icons.Outlined.Folder, tr("It runs for each new file in this folder of your files on the server."), onClick = { asking = true })
+    if (asking) PickFolder(http, folder.ifEmpty { Files.HOME }, title = { tr("Watch {}", Files.name(it)) }, action = tr("Use this folder"), onDismiss = { asking = false }) { asking = false; onPick(it) }
 }
 
 /** Who does the work, and what they are told. */
 @Composable
 private fun WhatPart(draft: AutomationDraft, data: AutomationChoices, onChange: (AutomationDraft) -> Unit) {
     if (!draft.reminds) {
-        val agents = mapOf("" to "No agent, only a model") + data.agents.associate { it.id to it.name }
+        val agents = mapOf("" to tr("No agent, only a model")) + data.agents.associate { it.id to it.name }
         // Another agent has a model of its own, and may do other things.
-        Picker("Agent", Icons.Outlined.SmartToy, draft.agentId, agents, gone = if (data.read) "An agent that is gone" else "…") { id ->
+        Picker(tr("Agent"), Icons.Outlined.SmartToy, draft.agentId, agents, gone = if (data.read) tr("An agent that is gone") else "…") { id ->
             onChange(draft.copy(agentId = id, model = "", acts = draft.acts.filter(data.agents.find { it.id == id }?.let(::mayDo).orEmpty()::contains)))
         }
         val own = data.agents.find { it.id == draft.agentId }?.model.orEmpty()
-        val models = (if (draft.agentId.isEmpty()) emptyMap() else mapOf("" to if (own.isEmpty()) "The agent's model" else "The agent's model ($own)")) + data.models.associateWith { it }
-        Picker("Model", Icons.Outlined.Memory, draft.model, models, gone = draft.model.ifEmpty { "Choose a model" }) { onChange(draft.copy(model = it)) }
+        val models = (if (draft.agentId.isEmpty()) emptyMap() else mapOf("" to if (own.isEmpty()) tr("The agent's model") else tr("The agent's model ({})", own))) + data.models.associateWith { it }
+        Picker(tr("Model"), Icons.Outlined.Memory, draft.model, models, gone = draft.model.ifEmpty { tr("Choose a model") }) { onChange(draft.copy(model = it)) }
     }
-    Field(draft.prompt, { onChange(draft.copy(prompt = it)) }, if (draft.reminds) "Note" else "What it should do", Icons.AutoMirrored.Outlined.Notes, lines = 4)
-    if (!draft.reminds) Hint("Write it as you would in a chat. Each run is a new chat that starts with these words.")
+    Field(draft.prompt, { onChange(draft.copy(prompt = it)) }, if (draft.reminds) tr("Note") else tr("What it should do"), Icons.AutoMirrored.Outlined.Notes, lines = 4)
+    if (!draft.reminds) Hint(tr("Write it as you would in a chat. Each run is a new chat that starts with these words."))
 }
 
 /** The inbox, or a channel of a chat app that the person allowed on the server, and which runs are told about. */
@@ -288,9 +291,9 @@ private fun WherePart(http: Http, draft: AutomationDraft, onChange: (AutomationD
     val places = rememberRemote { optional(emptyList()) { Automations.places(http, draft) } }
     val kept = rememberSaveable { draft.place }
     val offered = (listOf(Place(), kept) + places.data.orEmpty()).distinct()
-    Choices(offered.map { it to if (it.inbox) "Your inbox" to "And your phone, when notifications are on." else it.label to "" }, draft.place) { onChange(draft.copy(place = it)) }
-    if (places.data?.isEmpty() == true && kept.inbox) Hint("A chat app can be a place too, once one is connected on LocalAI's web page and has a channel it may write in.")
-    Picker("Tell me about", Icons.Outlined.Inbox, draft.report, Report.entries.associateWith(Report::label)) { onChange(draft.copy(report = it)) }
+    Choices(offered.map { it to if (it.inbox) tr("Your inbox") to tr("And your phone, when notifications are on.") else it.label to "" }, draft.place) { onChange(draft.copy(place = it)) }
+    if (places.data?.isEmpty() == true && kept.inbox) Hint(tr("A chat app can be a place too, once one is connected on LocalAI's web page and has a channel it may write in."))
+    Picker(tr("Tell me about"), Icons.Outlined.Inbox, draft.report, Report.entries.associateWith(Report::label)) { onChange(draft.copy(report = it)) }
 }
 
 /** What [agent] may do in a run that nobody watches, by the names of its abilities. */
@@ -303,14 +306,14 @@ private fun MayPart(draft: AutomationDraft, data: AutomationChoices, onChange: (
     val rows = (held + draft.acts).distinct()
     Hint(
         when {
-            draft.agentId.isEmpty() -> "Without an agent it can only read and answer."
-            rows.isEmpty() -> "This agent can only read and answer on its own. Its abilities are in its settings, under Agents."
-            else -> "It can always read and answer. Turn on only what it needs besides that."
+            draft.agentId.isEmpty() -> tr("Without an agent it can only read and answer.")
+            rows.isEmpty() -> tr("This agent can only read and answer on its own. Its abilities are in its settings, under Agents.")
+            else -> tr("It can always read and answer. Turn on only what it needs besides that.")
         },
     )
     rows.forEach { act ->
         val grant = data.grants.find { it.name == act }
-        SwitchRow(grant?.title ?: act.substringAfter("act.addons:", "").ifEmpty { act }.let { "Use $it" }, grant?.description.orEmpty(), on = act in draft.acts) { on ->
+        SwitchRow(grant?.title ?: act.substringAfter("act.addons:", "").ifEmpty { act }.let { tr("Use {}", it) }, grant?.description.orEmpty(), on = act in draft.acts) { on ->
             onChange(draft.copy(acts = if (on) draft.acts + act else draft.acts - act))
         }
     }
@@ -318,7 +321,7 @@ private fun MayPart(draft: AutomationDraft, data: AutomationChoices, onChange: (
 
 /** How often and how long it may run; empty is the server's own limit. */
 @Composable
-private fun Limits(draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) = Panel("Limits", Icons.Outlined.Speed, "Empty uses the server's own", startOpen = false) {
-    NumberField("Most runs in a day", draft.mostRuns) { onChange(draft.copy(mostRuns = it)) }
-    Field(draft.runLimit, { onChange(draft.copy(runLimit = it)) }, "Longest run, such as 30m or 2h", Icons.Outlined.Timer)
+private fun Limits(draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) = Panel(tr("Limits"), Icons.Outlined.Speed, tr("Empty uses the server's own"), startOpen = false) {
+    NumberField(tr("Most runs in a day"), draft.mostRuns) { onChange(draft.copy(mostRuns = it)) }
+    Field(draft.runLimit, { onChange(draft.copy(runLimit = it)) }, tr("Longest run, such as 30m or 2h"), Icons.Outlined.Timer)
 }

@@ -41,6 +41,7 @@ import app.localchat.core.Http
 import app.localchat.core.models
 import app.localchat.core.number
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.AskText
 import app.localchat.ui.DeleteButton
@@ -78,7 +79,7 @@ fun ModelScreen(http: Http, name: String, onBack: () -> Unit) {
     var changes by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     val options = rememberRemote { ModelDetails.options(http) }
     Section(name, onBack, remote, edited = changes.isNotEmpty(), actions = { DeleteButton(name) { remote.finish { Models.remove(http, name); onBack() } } }, button = {
-        if (changes.isNotEmpty()) ActionButton("Save changes", Icons.Outlined.Save) {
+        if (changes.isNotEmpty()) ActionButton(tr("Save changes"), Icons.Outlined.Save) {
             remote.act {
                 val byPath = options.data.orEmpty().associateBy(Option::path)
                 val values = changes.mapValues { (path, text) -> value(byPath.getValue(path), text) }
@@ -87,8 +88,8 @@ fun ModelScreen(http: Http, name: String, onBack: () -> Unit) {
             }
         }
     }) {
-        val details = (remote.data ?: return@Section).first ?: return@Section Hint("This model is gone.")
-        Tabs(tab, "Overview", "Settings", "Log") { tab = it }
+        val details = (remote.data ?: return@Section).first ?: return@Section Hint(tr("This model is gone."))
+        Tabs(tab, tr("Overview"), tr("Settings"), tr("Log")) { tab = it }
         when (tab) {
             0 -> Overview(http, details) { work -> remote.act { work() } }
             1 -> Settings(http, details, options, changes, { path, text -> changes = if (text == null) changes - path else changes + (path to text) }) { work -> remote.act { work() } }
@@ -98,39 +99,39 @@ fun ModelScreen(http: Http, name: String, onBack: () -> Unit) {
 }
 
 /** What was typed as the setting's own kind; nothing is saved while one of them isn't that. */
-private fun value(option: Option, text: String): Any = if (option.type == "bool") text == "true" else checkNotNull(ModelDetails.typed(option, text)) { "“${option.label}” needs a number. Nothing was saved yet." }
+private fun value(option: Option, text: String): Any = if (option.type == "bool") text == "true" else checkNotNull(ModelDetails.typed(option, text)) { tr("“{}” needs a number. Nothing was saved yet.", option.label) }
 
 @Composable
 private fun Overview(http: Http, details: ModelDetails, act: (suspend () -> Unit) -> Unit) = Stack {
     val model = details.model
     Tray {
-        Text(if (model.disabled) "Off" else if (model.loaded) "Loaded" else "Not loaded", style = MaterialTheme.typography.titleMedium)
+        Text(if (model.disabled) tr("Off") else if (model.loaded) tr("Loaded") else tr("Not loaded"), style = MaterialTheme.typography.titleMedium)
         Hint((model.capabilities + model.backend).filter(String::isNotEmpty).joinToString(" · "))
-        if (details.memory > 0) PanelRow("Needs ${amount(details.memory)} of memory", if (details.fits) "Fits this machine" else "More than this machine has", Icons.Outlined.Memory)
+        if (details.memory > 0) PanelRow(tr("Needs {} of memory", amount(details.memory)), if (details.fits) tr("Fits this machine") else tr("More than this machine has"), Icons.Outlined.Memory)
         if (!model.disabled) {
-            if (model.loaded) SideButton("Unload", Icons.Outlined.Eject) { act { Models.unload(http, model.id) } }
-            else SideButton("Load now", Icons.Outlined.PlayArrow) { act { Models.load(http, model.id) } }
+            if (model.loaded) SideButton(tr("Unload"), Icons.Outlined.Eject) { act { Models.unload(http, model.id) } }
+            else SideButton(tr("Load now"), Icons.Outlined.PlayArrow) { act { Models.load(http, model.id) } }
         }
     }
     Tray {
-        SwitchRow("On", "Off keeps its files, but nobody can use it.", Icons.Outlined.PowerSettingsNew, !model.disabled) { act { Models.setEnabled(http, model.id, it) } }
-        SwitchRow("Keep loaded", "Never unload to make room", Icons.Outlined.PushPin, model.pinned) { act { Models.setPinned(http, model.id, it) } }
-        details.held?.let { held -> SwitchRow("Hold this version", "Skip updates", Icons.Outlined.Lock, held) { act { ModelDetails.hold(http, model.id, it) } } }
+        SwitchRow(tr("On"), tr("Off keeps its files, but nobody can use it."), Icons.Outlined.PowerSettingsNew, !model.disabled) { act { Models.setEnabled(http, model.id, it) } }
+        SwitchRow(tr("Keep loaded"), tr("Never unload to make room"), Icons.Outlined.PushPin, model.pinned) { act { Models.setPinned(http, model.id, it) } }
+        details.held?.let { held -> SwitchRow(tr("Hold this version"), tr("Skip updates"), Icons.Outlined.Lock, held) { act { ModelDetails.hold(http, model.id, it) } } }
     }
     Routing(http, details, act)
 }
 
 @Composable
-private fun Routing(http: Http, details: ModelDetails, act: (suspend () -> Unit) -> Unit) = Tray("Routing") {
+private fun Routing(http: Http, details: ModelDetails, act: (suspend () -> Unit) -> Unit) = Tray(tr("Routing")) {
     val name = details.model.id
     var naming by rememberSaveable { mutableStateOf(false) }
     var backing by rememberSaveable { mutableStateOf(false) }
     val target = details.config.text("alias")
-    if (target.isNotEmpty()) return@Tray Hint("This is another name for $target.")
-    details.chains.forEach { chain -> PanelRow(chain.name, "Uses " + chain.targets.joinToString(", then "), Icons.Outlined.AltRoute) { if (chain.active == name) Text("In use", style = MaterialTheme.typography.labelMedium) } }
-    PanelRow("If it fails", "Make a model that uses this one, then another", Icons.Outlined.AltRoute, onClick = { backing = true })
-    PanelRow("Other names", details.names.joinToString(", ").ifEmpty { "None. Apps can ask for it by another name." }, Icons.Outlined.Badge, onClick = { naming = true })
-    if (naming) AskText("Another name for $name", "Name", Icons.Outlined.Badge, onDone = { naming = false; act { ModelDetails.call(http, name, it) } }, onDismiss = { naming = false }, action = "Add")
+    if (target.isNotEmpty()) return@Tray Hint(tr("This is another name for {}.", target))
+    details.chains.forEach { chain -> PanelRow(chain.name, tr("Uses {}", chain.targets.joinToString(" → ")), Icons.Outlined.AltRoute) { if (chain.active == name) Text(tr("In use"), style = MaterialTheme.typography.labelMedium) } }
+    PanelRow(tr("If it fails"), tr("Make a model that uses this one, then another"), Icons.Outlined.AltRoute, onClick = { backing = true })
+    PanelRow(tr("Other names"), details.names.joinToString(", ").ifEmpty { tr("None. Apps can ask for it by another name.") }, Icons.Outlined.Badge, onClick = { naming = true })
+    if (naming) AskText(tr("Another name for {}", name), tr("Name"), Icons.Outlined.Badge, onDone = { naming = false; act { ModelDetails.call(http, name, it) } }, onDismiss = { naming = false }, action = tr("Add"))
     if (backing) BackUp(http, name, { backing = false }) { chain, targets -> backing = false; act { ModelDetails.chain(http, chain, targets) } }
 }
 
@@ -142,16 +143,16 @@ private fun BackUp(http: Http, first: String, onDismiss: () -> Unit, onDone: (St
     var next by rememberSaveable { mutableStateOf(emptyList<String>()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("If $first fails") },
+        title = { Text(tr("If {} fails", first)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MultiPick("Use, in the order you tap", Icons.Outlined.Memory, models.data.orEmpty().associateWith { it }, next) { next = it }
-                Field(name, { name = it }, "Name of the new model", Icons.Outlined.Badge)
-                Hint("Pick the new model in a chat to be on the safe side.")
+                MultiPick(tr("Use, in the order you tap"), Icons.Outlined.Memory, models.data.orEmpty().associateWith { it }, next) { next = it }
+                Field(name, { name = it }, tr("Name of the new model"), Icons.Outlined.Badge)
+                Hint(tr("Pick the new model in a chat to be on the safe side."))
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(name.trim(), listOf(first) + next) }, enabled = name.isNotBlank() && next.isNotEmpty()) { Text("Make it") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onDone(name.trim(), listOf(first) + next) }, enabled = name.isNotBlank() && next.isNotEmpty()) { Text(tr("Make it")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -164,10 +165,10 @@ private fun Settings(http: Http, details: ModelDetails, options: Remote<List<Opt
     val simple = options.data.orEmpty().filter(Option::simple)
     val row = @Composable { option: Option -> OptionRow(option, details.value(option), changes[option.path], dev) { onChange(option.path, it) } }
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { OneOf(listOf(false to "Common settings", true to "All"), all, { all = it }) }
+        item { OneOf(listOf(false to tr("Common settings"), true to tr("All")), all, { all = it }) }
         if (!all) items(COMMON.mapNotNull { path -> simple.find { it.path == path } }, key = Option::path) { row(it) }
         else {
-            item { FilterField(words, { words = it }, "Find a setting") }
+            item { FilterField(words, { words = it }, tr("Find a setting")) }
             val shown = simple.filter { (dev || !it.advanced || words.isNotBlank()) && (words.isBlank() || words.trim() in it.label + it.about + it.path || it.label.contains(words.trim(), true)) }
             shown.groupBy(Option::section).forEach { (section, options) ->
                 item(key = "section $section") { ListHeader(section) }
@@ -186,11 +187,11 @@ private fun OptionRow(option: Option, value: Any?, text: String?, dev: Boolean, 
     val set = { next: String -> onChange(next.takeIf { it != ModelDetails.shown(value) }) }
     when {
         option.type == "bool" -> SwitchRow(option.label, about, on = now == "true") { set(it.toString()) }
-        option.choices.isNotEmpty() -> Column { Picker(option.label, Icons.Outlined.Tune, now, option.choices + if (now in option.choices) emptyMap() else mapOf(now to now.ifEmpty { "Automatic" })) { set(it) }; Hint(about) }
+        option.choices.isNotEmpty() -> Column { Picker(option.label, Icons.Outlined.Tune, now, option.choices + if (now in option.choices) emptyMap() else mapOf(now to now.ifEmpty { tr("Automatic") })) { set(it) }; Hint(about) }
         else -> OutlinedTextField(
             now, set,
             label = { Text(option.label) },
-            placeholder = { Text("Automatic") },
+            placeholder = { Text(tr("Automatic")) },
             supportingText = { Text(about) },
             isError = now.isNotEmpty() && ModelDetails.typed(option, now) == null,
             keyboardOptions = KeyboardOptions(keyboardType = if (option.type == "int" || option.type == "float") KeyboardType.Decimal else KeyboardType.Text),
@@ -204,10 +205,10 @@ private fun OptionRow(option: Option, value: Any?, text: String?, dev: Boolean, 
 private fun RawSettings(http: Http, name: String, act: (suspend () -> Unit) -> Unit) {
     val raw = rememberRemote { ModelDetails.raw(http, name) }
     var text by rememberSaveable { mutableStateOf<String?>(null) }
-    Panel("Raw settings (YAML)", Icons.Outlined.Code, startOpen = false) {
+    Panel(tr("Raw settings (YAML)"), Icons.Outlined.Code, startOpen = false) {
         Status(raw)
         val now = text ?: raw.data ?: return@Panel
         OutlinedTextField(now, { text = it }, textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth())
-        SideButton("Save the raw settings", Icons.Outlined.Save, enabled = now != raw.data) { act { ModelDetails.setRaw(http, name, now); text = null; raw.reload() } }
+        SideButton(tr("Save the raw settings"), Icons.Outlined.Save, enabled = now != raw.data) { act { ModelDetails.setRaw(http, name, now); text = null; raw.reload() } }
     }
 }

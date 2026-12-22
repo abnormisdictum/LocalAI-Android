@@ -31,6 +31,7 @@ import app.localchat.AppViewModel
 import app.localchat.automations.moment
 import app.localchat.core.Http
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.files.Files
 import app.localchat.files.Listing
@@ -63,10 +64,10 @@ private fun TabHead(hint: String, action: String = "", icon: ImageVector = Icons
 @Composable
 fun ProjectFiles(http: Http, project: Project, onOpen: (folder: Boolean, path: String) -> Unit) {
     val files = rememberRemote { optional(Listing()) { Files.list(http, project.files) } }
-    TabHead("The project's chats and agents work with these files.", if (project.active) "Add or change" else "Open", Icons.Outlined.Folder) { onOpen(true, project.files) }
+    TabHead(tr("The project's chats and agents work with these files."), if (project.active) tr("Add or change") else tr("Open"), Icons.Outlined.Folder) { onOpen(true, project.files) }
     Status(files)
     val all = files.data?.let { it.own + it.managed }.orEmpty()
-    if (files.data != null && all.isEmpty()) Hint("No files yet.")
+    if (files.data != null && all.isEmpty()) Hint(tr("No files yet."))
     all.forEach { Item(it.name, if (it.folder) Icons.Outlined.Folder else Icons.Outlined.Description, ago(it.modified), onClick = { onOpen(it.folder, it.path) }) }
 }
 
@@ -74,10 +75,10 @@ fun ProjectFiles(http: Http, project: Project, onOpen: (folder: Boolean, path: S
 @Composable
 fun ProjectSkills(http: Http, project: Project, onNew: () -> Unit, onOpen: (Skill) -> Unit) {
     val skills = rememberRemote { Skills.list(http, project.id) }
-    TabHead("Only this project's chats and agents have these skills.", "New skill", enabled = project.active && !project.skillsBlocked, onAction = onNew)
-    if (project.skillsBlocked) NoticeBanner("These skills are off while someone else may change the project's folder.")
+    TabHead(tr("Only this project's chats and agents have these skills."), tr("New skill"), enabled = project.active && !project.skillsBlocked, onAction = onNew)
+    if (project.skillsBlocked) NoticeBanner(tr("These skills are off while someone else may change the project's folder."))
     Status(skills)
-    if (skills.data?.isEmpty() == true) Hint("No skills of its own yet.")
+    if (skills.data?.isEmpty() == true) Hint(tr("No skills of its own yet."))
     skills.data.orEmpty().forEach { skill -> SkillItem(skill) { onOpen(skill) } }
 }
 
@@ -87,17 +88,17 @@ fun ProjectAutomations(http: Http, project: Project, onNew: (ProjectAgent) -> Un
     val may = LocalAccess.current.can("triggers")
     val work = rememberRemote { Projects.work(http, project.id) to Projects.agents(http, project.id).filterNot(ProjectAgent::unavailable) }
     val (all, agents) = work.data ?: (null to emptyList())
-    TabHead("What runs by itself with this project's agents.", if (may) "New automation" else "", enabled = project.active && agents.isNotEmpty()) { onNew(agents.first()) }
+    TabHead(tr("What runs by itself with this project's agents."), if (may) tr("New automation") else "", enabled = project.active && agents.isNotEmpty()) { onNew(agents.first()) }
     Status(work)
     all ?: return
-    if (project.archived) Hint("The project is archived, so nothing here runs.")
-    else if (agents.isEmpty()) Hint("Make an agent in this project first: an automation needs one.")
-    if (all.automations.isEmpty() && all.loops.isEmpty()) Hint("Nothing runs by itself here yet.")
+    if (project.archived) Hint(tr("The project is archived, so nothing here runs."))
+    else if (agents.isEmpty()) Hint(tr("Make an agent in this project first: an automation needs one."))
+    if (all.automations.isEmpty() && all.loops.isEmpty()) Hint(tr("Nothing runs by itself here yet."))
     all.automations.forEach {
-        val how = if (!it.on) "Off" else moment(it.next).let { next -> if (next.isEmpty()) "On" else "Next: $next" }
+        val how = if (!it.on) tr("Off") else moment(it.next).let { next -> if (next.isEmpty()) tr("On") else tr("Next: {}", next) }
         Item(it.name, if (it.steps) Icons.Outlined.AccountTree else Icons.Outlined.Bolt, listOf(how, it.agent).filter(String::isNotBlank).joinToString(" · "), onClick = { onOpen(it.key) }.takeIf { _ -> may })
     }
-    if (all.loops.isNotEmpty()) ListHeader("Repeated in chats")
+    if (all.loops.isNotEmpty()) ListHeader(tr("Repeated in chats"))
     all.loops.forEach { Item(it.prompt, Icons.Outlined.Loop, listOf(it.chatTitle, it.state).filter(String::isNotBlank).joinToString(" · "), onClick = { onChat(it.chat) }) }
 }
 
@@ -106,11 +107,11 @@ fun ProjectAutomations(http: Http, project: Project, onNew: (ProjectAgent) -> Un
 fun ProjectConnections(http: Http, project: Project) {
     val browser = LocalUriHandler.current
     val apps = rememberRemote { Projects.connections(http, project.id) }
-    TabHead("Chat apps where an agent of this project answers.")
+    TabHead(tr("Chat apps where an agent of this project answers."))
     Status(apps)
-    if (apps.data?.isEmpty() == true) Hint("No chat app is connected to this project's agents.")
-    apps.data.orEmpty().forEach { Item(it.name.ifBlank { it.kind }, if (it.on) Icons.Outlined.Sms else Icons.Outlined.SmsFailed, listOf(if (it.on) "On" else "Off", it.kind, it.agent).filter(String::isNotBlank).distinct().joinToString(" · ")) }
-    http.webPage(Http.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text("Connect one on the web page") } }
+    if (apps.data?.isEmpty() == true) Hint(tr("No chat app is connected to this project's agents."))
+    apps.data.orEmpty().forEach { Item(it.name.ifBlank { it.kind }, if (it.on) Icons.Outlined.Sms else Icons.Outlined.SmsFailed, listOf(if (it.on) tr("On") else tr("Off"), it.kind, it.agent).filter(String::isNotBlank).distinct().joinToString(" · ")) }
+    http.webPage(Http.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text(tr("Connect one on the web page")) } }
 }
 
 /** A project someone else shares with the person: what it is for and its memory, to read only, and a chat that reads from it. */
@@ -118,14 +119,14 @@ fun ProjectConnections(http: Http, project: Project) {
 fun SharedProjectScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val project = vm.projects.shared.find { it.id == id }
     val memory = rememberRemote { Projects.sharedMemory(vm.session.http, id) }
-    Section(project?.name ?: "Project", onBack, memory, button = {
-        if (project != null) ActionButton("Chat with it", Icons.AutoMirrored.Outlined.Chat) { vm.chatReading(project) }
+    Section(project?.name ?: tr("Project"), onBack, memory, button = {
+        if (project != null) ActionButton(tr("Chat with it"), Icons.AutoMirrored.Outlined.Chat) { vm.chatReading(project) }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (project != null) Hint(listOf(project.description, "Shared by ${project.owner}. A chat can read its files and memory; only its owner changes the project.").filter(String::isNotBlank).joinToString("\n\n"))
+            if (project != null) Hint(listOf(project.description, tr("Shared by {}. A chat can read its files and memory; only its owner changes the project.", project.owner)).filter(String::isNotBlank).joinToString("\n\n"))
             memory.data?.let { data ->
-                Panel("Memory", Icons.AutoMirrored.Outlined.Notes, if (data.files.isEmpty()) "" else "And ${data.files.joinToString { it.name }}") {
-                    if (data.index.isBlank()) Hint("Nothing in the memory yet.") else Markdown(data.index)
+                Panel(tr("Memory"), Icons.AutoMirrored.Outlined.Notes, if (data.files.isEmpty()) "" else tr("And {}", data.files.joinToString { it.name })) {
+                    if (data.index.isBlank()) Hint(tr("Nothing in the memory yet.")) else Markdown(data.index)
                 }
             }
         }

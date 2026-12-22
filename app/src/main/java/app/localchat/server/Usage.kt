@@ -6,6 +6,7 @@ import app.localchat.core.all
 import app.localchat.core.objects
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.util.Base64
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -21,7 +22,7 @@ class Usage(val uses: List<Use>) {
     val requests get() = uses.sumOf(Use::requests)
 
     /** Tokens by model, the most used first. */
-    val models get() = uses.groupBy(Use::model).map { (model, uses) -> model.ifEmpty { "Unknown" } to uses.sumOf(Use::tokens) }.sortedByDescending { it.second }
+    val models get() = uses.groupBy(Use::model).map { (model, uses) -> model.ifEmpty { tr("Unknown") } to uses.sumOf(Use::tokens) }.sortedByDescending { it.second }
 
     /** Who used something: id to name. */
     val people get() = uses.filter { it.user.isNotEmpty() }.associate { it.user to it.name.ifEmpty { it.user } }
@@ -37,9 +38,9 @@ data class Request(val id: String, val method: String, val path: String, val sta
     val title get() = KINDS.firstOrNull { (start, _) -> path.contains(start) }?.second ?: "$method $path"
 
     private companion object {
-        val KINDS = listOf(
-            "/chat/completions" to "Chat", "/responses" to "Chat", "/completions" to "Text", "/embeddings" to "Search data", "/images/" to "Picture", "/audio/speech" to "Speech", "/tts" to "Speech",
-            "/audio/transcriptions" to "Dictation", "/video" to "Video", "/sound-generation" to "Sound", "/rerank" to "Sorting", "/realtime" to "Live voice",
+        val KINDS get() = listOf(
+            "/chat/completions" to tr("Chat"), "/responses" to tr("Chat"), "/completions" to tr("Text"), "/embeddings" to tr("Search data"), "/images/" to tr("Picture"), "/audio/speech" to tr("Speech"), "/tts" to tr("Speech"),
+            "/audio/transcriptions" to tr("Dictation"), "/video" to tr("Video"), "/sound-generation" to tr("Sound"), "/rerank" to tr("Sorting"), "/realtime" to tr("Live voice"),
         )
     }
 }

@@ -12,6 +12,7 @@ import app.localchat.chat.stamp
 import app.localchat.core.LastingService
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.talk.Mic
 import java.io.File
 import kotlinx.coroutines.awaitCancellation
@@ -49,15 +50,15 @@ object Meeting {
 }
 
 /** Records with the screen off, until told to stop. */
-class MeetingService : LastingService(5, R.drawable.ic_notification, Triple("meeting", "Recording a meeting", "Stays while the app records a meeting. Silent.")) {
+class MeetingService : LastingService(5, R.drawable.ic_notification, Triple("meeting", tr("Recording a meeting"), tr("Stays while the app records a meeting. Silent."))) {
     private var recorder: VoiceRecorder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) stopSelf()
         else if (recorder == null && show(
                 notification(
-                    "Recording a meeting", "Tell everyone that you record.",
-                    Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN).putExtra(MainActivity.PAGE, Page(Place.MAKE, Order(Craft.WRITE).json()).write()), "Stop" to action(STOP),
+                    tr("Recording a meeting"), tr("Tell everyone that you record."),
+                    Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN).putExtra(MainActivity.PAGE, Page(Place.MAKE, Order(Craft.WRITE).json()).write()), tr("Stop") to action(STOP),
                 ),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0,
             )

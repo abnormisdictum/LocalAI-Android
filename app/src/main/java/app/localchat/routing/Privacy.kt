@@ -4,6 +4,7 @@ import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.server.ModelDetails
 import java.time.Instant
 import kotlinx.coroutines.flow.map
@@ -12,7 +13,7 @@ import org.json.JSONObject
 /** Something private that was found in a message: [kind] says what it is, never the words themselves. */
 data class Private(val kind: String, val action: String, val user: String, val at: String) {
     val stopped get() = action == "block"
-    val shown get() = when (action) { "block" -> "Stopped"; "allow" -> "Let through"; else -> "Hidden" }
+    val shown get() = when (action) { "block" -> tr("Stopped"); "allow" -> tr("Let through"); else -> tr("Hidden") }
 }
 
 /** A model, and whether what goes to it is looked through by [detectors]. */
@@ -43,5 +44,5 @@ object Privacy {
         }
 
     /** What the server calls [kind], in words: "EMAIL_ADDRESS" is "Email address". */
-    fun name(kind: String): String = kind.substringAfterLast(':').replace('_', ' ').replace('-', ' ').trim().lowercase().replaceFirstChar(Char::uppercase).ifEmpty { "Something private" }
+    fun name(kind: String): String = kind.substringAfterLast(':').replace('_', ' ').replace('-', ' ').trim().lowercase().replaceFirstChar(Char::uppercase).ifEmpty { tr("Something private") }
 }

@@ -1,5 +1,6 @@
 package app.localchat.talk
 
+import app.localchat.core.tr
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -23,7 +24,7 @@ object Wav {
     /** The first channel of a 16-bit or 32-bit float PCM WAV file. */
     fun decode(file: ByteArray): Pcm {
         val buffer = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
-        check(file.size >= 12 && String(file, 0, 4) == "RIFF" && String(file, 8, 4) == "WAVE") { "The server's voice is not a WAV file" }
+        check(file.size >= 12 && String(file, 0, 4) == "RIFF" && String(file, 8, 4) == "WAVE") { tr("The server's voice is not a WAV file") }
         buffer.position(12)
         var format = 0
         var channels = 1
@@ -40,12 +41,12 @@ object Wav {
             }
             buffer.position(buffer.position() + size + size % 2)
         }
-        error("The server's voice has no sound in it")
+        error(tr("The server's voice has no sound in it"))
     }
 
     private fun samples(data: ByteBuffer, format: Int, bits: Int, channels: Int): FloatArray = when {
         format == 1 && bits == 16 -> FloatArray(data.remaining() / 2 / channels) { data.getShort(it * 2 * channels) / 32768f }
         format == 3 && bits == 32 -> FloatArray(data.remaining() / 4 / channels) { data.getFloat(it * 4 * channels) }
-        else -> error("The server's voice uses a WAV format the app can't play ($format, $bits bits)")
+        else -> error(tr("The server's voice uses a WAV format the app can't play ({}, {} bits)", format, bits))
     }
 }

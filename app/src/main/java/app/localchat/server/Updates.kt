@@ -6,6 +6,7 @@ import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.core.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
@@ -21,14 +22,14 @@ data class Step(val key: String, val name: String, val phase: String, val progre
     val going get() = phase == "queued" || phase == "running"
     val shown
         get() = when (phase) {
-            "queued" -> "Waiting its turn"
-            "running" -> if (progress > 0) "Updating · $progress%" else message.ifEmpty { "Updating" }
-            "updated" -> "Done"
-            "rolled_back" -> "Didn't work, so the old version is back" + error.let { if (it.isEmpty()) "" else ": $it" }
-            "cancelled" -> "Stopped"
-            "skipped" -> "Skipped"
-            "unconfirmed" -> "Finished, but the server couldn't check it"
-            else -> "Failed: " + error.ifEmpty { message }
+            "queued" -> tr("Waiting its turn")
+            "running" -> if (progress > 0) tr("Updating · {}%", progress) else message.ifEmpty { tr("Updating") }
+            "updated" -> tr("Done")
+            "rolled_back" -> tr("Didn't work, so the old version is back") + error.let { if (it.isEmpty()) "" else ": $it" }
+            "cancelled" -> tr("Stopped")
+            "skipped" -> tr("Skipped")
+            "unconfirmed" -> tr("Finished, but the server couldn't check it")
+            else -> tr("Failed: {}", error.ifEmpty { message })
         }
 }
 
@@ -42,9 +43,9 @@ data class Engine(val name: String, val about: String, val builtIn: Boolean)
 data class Heap(val kind: String, val bytes: Long, val count: Int, val on: Boolean) {
     val title
         get() = when (kind) {
-            "models" -> "Unused models"
-            "outputs" -> "Generated files"
-            else -> "Leftovers of downloads"
+            "models" -> tr("Unused models")
+            "outputs" -> tr("Generated files")
+            else -> tr("Leftovers of downloads")
         }
 }
 
@@ -60,14 +61,14 @@ object Updates {
         val engines = async { ask(http, "/api/backends/updates", check) }
         val models = async { ask(http, "/api/models/updates", check) }
         engines.await().map {
-            Update(it.text("kind") + ":" + it.text("name"), it.text("name"), "Engine · " + if (it.text("state") == "drift") "not the same everywhere in the cluster" else "new version ready", model = false, ready = true)
+            Update(it.text("kind") + ":" + it.text("name"), it.text("name"), tr("Engine") + " · " + if (it.text("state") == "drift") tr("not the same everywhere in the cluster") else tr("new version ready"), model = false, ready = true)
         } + models.await().filter { it.text("state") in setOf("update-available", "edited", "failed") }.map {
             val state = it.text("state")
             Update("model:" + it.text("name"), it.text("name"), when {
-                state == "edited" -> "You changed its settings: update it on the web page"
-                state == "failed" -> "The last update failed: " + it.text("error")
-                it.optBoolean("configOnly") -> "Model settings only"
-                else -> "Model · new files ready"
+                state == "edited" -> tr("You changed its settings: update it on the web page")
+                state == "failed" -> tr("The last update failed: {}", it.text("error"))
+                it.optBoolean("configOnly") -> tr("Model settings only")
+                else -> tr("Model · new files ready")
             }, model = true, ready = state != "edited")
         }
     }
@@ -78,9 +79,9 @@ object Updates {
     suspend fun risks(http: Http, keys: Collection<String>): String {
         val risks = http.post("$RUNS/preview", JSONObject().put("items", refs(keys))).objects("items").flatMap { it.objects("risk") }.map { it.text("code") }.toSet()
         return listOfNotNull(
-            "Models that use these stop for a moment.".takeIf { "stops_models" in risks },
-            "Every machine of the cluster is updated.".takeIf { "cluster" in risks },
-            "Stored data is changed to a new form.".takeIf { "migrates_data" in risks },
+            tr("Models that use these stop for a moment.").takeIf { "stops_models" in risks },
+            tr("Every machine of the cluster is updated.").takeIf { "cluster" in risks },
+            tr("Stored data is changed to a new form.").takeIf { "migrates_data" in risks },
         ).joinToString(" ")
     }
 

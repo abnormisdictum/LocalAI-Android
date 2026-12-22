@@ -42,6 +42,7 @@ import app.localchat.core.Place
 import app.localchat.core.optional
 import app.localchat.core.start
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.ui.Buttons
 import app.localchat.ui.EmptyState
@@ -80,26 +81,26 @@ fun AddonsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         val all = Addons.list(http)
         all to (all.find { it.id == Addons.CALENDAR && it.state == "running" }?.let { calendar -> optional(emptyList()) { Addons.events(http, calendar, days = 1) } } ?: emptyList())
     }
-    Section("Add-ons", onBack, remote) {
+    Section(tr("Add-ons"), onBack, remote) {
         if (admin) PrimaryTabRow(tab, containerColor = MaterialTheme.colorScheme.background) {
-            listOf("Mine", "Find", "Updates").forEachIndexed { at, title -> Tab(tab == at, onClick = { tab = at }, text = { Text(title) }) }
+            listOf(tr("Mine"), tr("Find"), tr("Updates")).forEachIndexed { at, title -> Tab(tab == at, onClick = { tab = at }, text = { Text(title) }) }
         }
         val mine = remote.data?.first.orEmpty()
         when (tab) {
             1 -> FindAddons(http, mine.map(Addon::id).toSet())
             2 -> AddonUpdates(http, mine)
             else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (remote.data != null && mine.isEmpty()) item { Hint("There are no add-ons you can use yet.") }
+                if (remote.data != null && mine.isEmpty()) item { Hint(tr("There are no add-ons you can use yet.")) }
                 items(mine, key = Addon::id) { Item(it.title, icon(it.id), it.about, onClick = { onOpen(Page(Place.ADDON, it.id)) }) { Text(it.shown, style = MaterialTheme.typography.labelMedium) } }
                 val events = remote.data?.second.orEmpty()
                 if (events.isNotEmpty()) item {
-                    Tray("Next in your calendar") {
+                    Tray(tr("Next in your calendar")) {
                         events.take(5).forEach { EventRow(it) }
-                        TextButton(onClick = { onOpen(Page(Place.ADDON, Addons.CALENDAR)) }) { Text("Open") }
+                        TextButton(onClick = { onOpen(Page(Place.ADDON, Addons.CALENDAR)) }) { Text(tr("Open")) }
                     }
                 }
-                if (admin) item { Hint("Installing and updating add-ons is done on LocalAI's own web page.") }
-                if (admin) http.webPage("/app/addons?tab=browse")?.let { page -> item { TextButton(onClick = { open.openUri(page) }) { Text("Install and update add-ons") } } }
+                if (admin) item { Hint(tr("Installing and updating add-ons is done on LocalAI's own web page.")) }
+                if (admin) http.webPage("/app/addons?tab=browse")?.let { page -> item { TextButton(onClick = { open.openUri(page) }) { Text(tr("Install and update add-ons")) } } }
             }
         }
     }
@@ -119,8 +120,8 @@ private fun EventRow(event: Event) = PanelRow(event.title, listOf(time(event), e
 private fun time(event: Event): String {
     val at = Addons.moment(event.start) ?: return event.start
     val day = when (at.toLocalDate()) {
-        LocalDate.now() -> "Today"
-        LocalDate.now().plusDays(1) -> "Tomorrow"
+        LocalDate.now() -> tr("Today")
+        LocalDate.now().plusDays(1) -> tr("Tomorrow")
         else -> DateTimeFormatter.ofPattern("EEE d MMM").format(at)
     }
     return if (event.allDay) day else "$day, ${DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(at)}"
@@ -132,17 +133,17 @@ private fun FindAddons(http: Http, installed: Set<String>) {
     var words by rememberSaveable { mutableStateOf("") }
     val found = rememberRemote { Addons.find(http, words.trim()) }
     LaunchedEffect(words) { if (found.data != null) { delay(TYPING_MS); found.reload() } }
-    FilterField(words, { words = it }, "Search the libraries", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    FilterField(words, { words = it }, tr("Search the libraries"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     Status(found)
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (found.data?.isEmpty() == true) item { Hint("Nothing found.") }
+        if (found.data?.isEmpty() == true) item { Hint(tr("Nothing found.")) }
         items(found.data.orEmpty(), key = Offer::id) { offer ->
-            Item(offer.title, icon(offer.id), listOf(offer.about, if (offer.needs.isEmpty()) "" else "Needs ${offer.needs}", if (offer.official) "" else "Not from LocalAI's own library").filter(String::isNotBlank).joinToString("\n")) {
-                if (offer.id in installed) Text("Installed", style = MaterialTheme.typography.labelMedium)
-                else http.webPage(Http.query("/app/addons", "review" to offer.id))?.let { page -> TextButton(onClick = { open.openUri(page) }) { Text("Install") } }
+            Item(offer.title, icon(offer.id), listOf(offer.about, if (offer.needs.isEmpty()) "" else tr("Needs {}", offer.needs), if (offer.official) "" else tr("Not from LocalAI's own library")).filter(String::isNotBlank).joinToString("\n")) {
+                if (offer.id in installed) Text(tr("Installed"), style = MaterialTheme.typography.labelMedium)
+                else http.webPage(Http.query("/app/addons", "review" to offer.id))?.let { page -> TextButton(onClick = { open.openUri(page) }) { Text(tr("Install")) } }
             }
         }
-        item { Hint("Install opens LocalAI's web page, which shows what the add-on may do first.") }
+        item { Hint(tr("Install opens LocalAI's web page, which shows what the add-on may do first.")) }
     }
 }
 
@@ -158,11 +159,11 @@ private fun AddonUpdates(http: Http, mine: List<Addon>) {
     LaunchedEffect(mine.size) { if (updates.data != null) updates.reload() }
     Status(updates)
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (updates.data?.isEmpty() == true) item { Hint("Every add-on is up to date.") }
+        if (updates.data?.isEmpty() == true) item { Hint(tr("Every add-on is up to date.")) }
         items(updates.data.orEmpty(), key = { it.first.id }) { (addon, version) ->
-            Item(addon.title, icon(addon.id), "${addon.version} to $version") { http.webPage(Http.path("/app/addons", addon.id))?.let { page -> TextButton(onClick = { open.openUri(page) }) { Text("Update") } } }
+            Item(addon.title, icon(addon.id), tr("{} to {}", addon.version, version)) { http.webPage(Http.path("/app/addons", addon.id))?.let { page -> TextButton(onClick = { open.openUri(page) }) { Text(tr("Update")) } } }
         }
-        item { Hint("Update opens LocalAI's web page, the only place it takes updates from.") }
+        item { Hint(tr("Update opens LocalAI's web page, the only place it takes updates from.")) }
     }
 }
 
@@ -184,30 +185,30 @@ fun AddonScreen(http: Http, id: String, onBack: () -> Unit) {
     val data = remote.data
     val addon = data?.addon
     LaunchedEffect(addon?.shown) { if (addon?.doing?.isNotEmpty() == true || addon?.state == "starting") { delay(LOOK_AGAIN_MS); remote.reload() } }
-    Section(addon?.title ?: "Add-on", onBack, remote) {
+    Section(addon?.title ?: tr("Add-on"), onBack, remote) {
         if (data == null) return@Section
         if (addon == null) {
-            EmptyState(Icons.Outlined.Extension, "This add-on isn't on the server, or you may not use it.")
+            EmptyState(Icons.Outlined.Extension, tr("This add-on isn't on the server, or you may not use it."))
             return@Section
         }
         Stack {
             Tray(addon.shown) {
                 if (addon.about.isNotBlank()) Text(addon.about, style = MaterialTheme.typography.bodyMedium)
                 Buttons {
-                    if (addon.page.isNotEmpty()) http.webPage(addon.page)?.let { page -> MainButton("Open", Icons.AutoMirrored.Outlined.OpenInNew) { open.openUri(page) } }
-                    if (addon.canStop) SideButton("Stop", Icons.Outlined.Stop, enabled = !remote.busy) { remote.act { Addons.turn(http, addon, false) } }
-                    if (addon.canStart) SideButton("Start", Icons.Outlined.PlayArrow, enabled = !remote.busy) { remote.act { Addons.turn(http, addon, true) } }
+                    if (addon.page.isNotEmpty()) http.webPage(addon.page)?.let { page -> MainButton(tr("Open"), Icons.AutoMirrored.Outlined.OpenInNew) { open.openUri(page) } }
+                    if (addon.canStop) SideButton(tr("Stop"), Icons.Outlined.Stop, enabled = !remote.busy) { remote.act { Addons.turn(http, addon, false) } }
+                    if (addon.canStart) SideButton(tr("Start"), Icons.Outlined.PlayArrow, enabled = !remote.busy) { remote.act { Addons.turn(http, addon, true) } }
                 }
-                SwitchRow("Show in More", "Keeps it at hand, here and on the web page", Icons.Outlined.PushPin, on = data.pinned) { on -> remote.act { Addons.pin(http, id, on) } }
+                SwitchRow(tr("Show in More"), tr("Keeps it at hand, here and on the web page"), Icons.Outlined.PushPin, on = data.pinned) { on -> remote.act { Addons.pin(http, id, on) } }
             }
-            if (addon.id == Addons.CALENDAR && addon.state == "running") Tray("Next") {
-                if (data.events.isEmpty()) Hint("Nothing in the coming week.")
+            if (addon.id == Addons.CALENDAR && addon.state == "running") Tray(tr("Next")) {
+                if (data.events.isEmpty()) Hint(tr("Nothing in the coming week."))
                 data.events.forEach { EventRow(it) }
             }
-            if (data.reminders.isNotEmpty()) Tray("Reminders") { PanelRow("Remind me", data.reminders, Icons.Outlined.Notifications) }
-            if (data.choices.isNotEmpty()) Tray("My settings") { data.choices.forEach { PanelRow(it.name, it.value) } }
+            if (data.reminders.isNotEmpty()) Tray(tr("Reminders")) { PanelRow(tr("Remind me"), data.reminders, Icons.Outlined.Notifications) }
+            if (data.choices.isNotEmpty()) Tray(tr("My settings")) { data.choices.forEach { PanelRow(it.name, it.value) } }
             http.webPage(Http.path("/app/addons", addon.id))?.let { page ->
-                Tray { PanelRow("Change settings, reminders and updates", "On LocalAI's web page, the only place it takes them from", Icons.AutoMirrored.Outlined.OpenInNew, onClick = { open.openUri(page) }) }
+                Tray { PanelRow(tr("Change settings, reminders and updates"), tr("On LocalAI's web page, the only place it takes them from"), Icons.AutoMirrored.Outlined.OpenInNew, onClick = { open.openUri(page) }) }
             }
         }
     }

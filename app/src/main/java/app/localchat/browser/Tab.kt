@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import app.localchat.core.text
+import app.localchat.core.tr
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -129,9 +130,9 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         val done = try {
             val done = runCatching {
                 when (tool) {
-                    "browser_open" -> webAddress(args.text("url")).let { session.loadUri(it); "Opened ${it.toUri().host}" }
-                    "browser_back" -> "Went back".also { session.goBack() }
-                    "browser_look" -> "Looked at the page"
+                    "browser_open" -> webAddress(args.text("url")).let { session.loadUri(it); tr("Opened {}", it.toUri().host) }
+                    "browser_back" -> tr("Went back").also { session.goBack() }
+                    "browser_look" -> tr("Looked at the page")
                     else -> ask(tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.text("done") }
                 }
             }
@@ -141,7 +142,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             acting = false
         }
         refused?.let { return waiting(JSONObject().put("url", it).put("host", it.toUri().host)) }
-        step = done.getOrElse { "Couldn't do that" }
+        step = done.getOrElse { tr("Couldn't do that") }
         val result = runCatching { ask("look", JSONObject()) }.getOrElse { JSONObject().put("url", address).put("title", title) }
         done.exceptionOrNull()?.let { result.put("error", it.message) } ?: result.put("done", done.getOrThrow())
         return result.put("screenshot", screenshot())
@@ -171,7 +172,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
 
     /** The result of a step that waits for the person to allow [ask]. */
     private fun waiting(ask: JSONObject): JSONObject {
-        step = "Waiting for your answer in the chat"
+        step = tr("Waiting for your answer in the chat")
         return JSONObject().put(ASK, ask)
     }
 
@@ -235,7 +236,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     }.getOrDefault("")
 
     @UiThread
-    private fun capture() = view?.capturePixels() ?: display?.capturePixels() ?: error("Nothing is drawn yet")
+    private fun capture() = view?.capturePixels() ?: display?.capturePixels() ?: error(tr("Nothing is drawn yet"))
 
     private fun attachOffscreen() {
         display = session.acquireDisplay().apply {
@@ -274,7 +275,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
          * counts as a slash, as browsers read it, so everyone agrees on which host is meant.
          */
         private fun webAddress(text: String) = text.trim().replace('\\', '/').let { if ("://" in it) it else "https://$it" }.also {
-            require(isWeb(it)) { "Only web addresses (http or https) can be opened." }
+            require(isWeb(it)) { tr("Only web addresses (http or https) can be opened.") }
         }
     }
 }

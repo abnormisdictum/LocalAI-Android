@@ -57,6 +57,7 @@ import app.localchat.AppViewModel
 import app.localchat.agents.Agents
 import app.localchat.chat.Switch as ToolSwitch
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.phone.PhoneSwitches
 import app.localchat.ui.AskText
 import app.localchat.ui.ErrorBanner
@@ -84,11 +85,11 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val helpers = box.rows.firstOrNull { it.id == Tools.SAVED_AGENTS }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
         Row(Modifier.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("This chat can use", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            if (vm.setups.available && box.rows.isNotEmpty()) TextButton(onClick = { naming = true }) { Text("Save as setup") }
+            Text(tr("This chat can use"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (vm.setups.available && box.rows.isNotEmpty()) TextButton(onClick = { naming = true }) { Text(tr("Save as setup")) }
         }
         PrimaryTabRow(tab, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-            listOf("Tools", "Skills" + count(skills.count { it.on }), "Helpers" + count(agents.size.takeIf { helpers?.on == true } ?: 0), "Phone" + count(phone.size)).forEachIndexed { index, title ->
+            listOf(tr("Tools"), tr("Skills") + count(skills.count { it.on }), tr("Helpers") + count(agents.size.takeIf { helpers?.on == true } ?: 0), tr("Phone") + count(phone.size)).forEachIndexed { index, title ->
                 Tab(tab == index, onClick = { tab = index }, text = { Text(title) })
             }
         }
@@ -101,22 +102,22 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     items(box.rows.filter { it.kind != SwitchKind.SKILL && it.id != Tools.SAVED_AGENTS }, key = { "${it.kind} ${it.id}" }) { SwitchRow(it, icon(it)) { on -> box.set(it, on) } }
                 }
                 1 -> {
-                    if (skills.isEmpty() && !box.busy) item { Hint("No skills on the server yet.") }
+                    if (skills.isEmpty() && !box.busy) item { Hint(tr("No skills on the server yet.")) }
                     items(skills, key = { it.id }) { SwitchRow(it, Icons.Outlined.AutoStories) { on -> box.set(it, on) } }
                 }
                 2 -> {
-                    if (helpers == null) { if (!box.busy) item { Hint("This chat can't hand tasks to saved agents.") } }
-                    else item { SwitchRow(helpers.copy(detail = helpers.detail.ifBlank { "The model may hand tasks to your saved agents." }), Icons.Outlined.SmartToy) { on -> box.set(helpers, on) } }
+                    if (helpers == null) { if (!box.busy) item { Hint(tr("This chat can't hand tasks to saved agents.")) } }
+                    else item { SwitchRow(helpers.copy(detail = helpers.detail.ifBlank { tr("The model may hand tasks to your saved agents.") }), Icons.Outlined.SmartToy) { on -> box.set(helpers, on) } }
                     if (helpers?.on == true) items(agents, key = { it.id }) { agent ->
-                        PanelRow(agent.name, agent.description.ifBlank { "Type /agent ${agent.name} and a task" }, Icons.Outlined.SmartToy)
+                        PanelRow(agent.name, agent.description.ifBlank { tr("Type /agent {} and a task", agent.name) }, Icons.Outlined.SmartToy)
                     }
                 }
                 else -> item { PhoneSwitches(vm.phone, phone, free = !vm.conversation.busy, onSet = vm::allowPhone) }
             }
-            if (tab != 3) item { Hint(if (box.draft) "These apply from your first message." else "Changes apply from the next reply.") }
+            if (tab != 3) item { Hint(if (box.draft) tr("These apply from your first message.") else tr("Changes apply from the next reply.")) }
         }
     }
-    if (naming) AskText("Save as setup", "Name", Icons.Outlined.Bookmark, action = "Save", onDismiss = { naming = false }, onDone = { naming = false; onDismiss(); vm.saveSetup(it, box.rows) })
+    if (naming) AskText(tr("Save as setup"), tr("Name"), Icons.Outlined.Bookmark, action = tr("Save"), onDismiss = { naming = false }, onDone = { naming = false; onDismiss(); vm.saveSetup(it, box.rows) })
 }
 
 private fun count(number: Int) = if (number > 0) " $number" else ""
@@ -138,7 +139,7 @@ private fun ReachCard(reach: Reach) {
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
         Row(
-            Modifier.clickable(onClickLabel = if (open) "Hide the reasons" else "Show the reasons") { open = !open }.padding(16.dp),
+            Modifier.clickable(onClickLabel = if (open) tr("Hide the reasons") else tr("Show the reasons")) { open = !open }.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Icon(Icons.Outlined.Shield, null)
@@ -157,7 +158,7 @@ private fun SwitchRow(row: ToolSwitch, icon: ImageVector, onSet: (Boolean) -> Un
     val free = row.usable && !row.locked
     ListItem(
         leadingContent = { Icon(icon, null) },
-        supportingContent = (if (row.locked) "Kept on by LocalAI or this project" else row.detail).takeIf(String::isNotBlank)?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        supportingContent = (if (row.locked) tr("Kept on by LocalAI or this project") else row.detail).takeIf(String::isNotBlank)?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         trailingContent = { Switch(row.on, onCheckedChange = null, enabled = free) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.toggle(row.on, free, onSet),

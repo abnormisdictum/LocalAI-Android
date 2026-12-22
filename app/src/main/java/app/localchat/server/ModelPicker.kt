@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import app.localchat.core.models
 import app.localchat.core.text
+import app.localchat.core.tr
 
 /** Title-bar button showing the current model; tapping lists the models the server offers. */
 @Composable
@@ -27,7 +28,7 @@ fun ModelPicker(selected: String, models: List<String>, onSelect: (String) -> Un
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(selected.ifBlank { "No model" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(selected.ifBlank { tr("No model") }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Filled.ExpandMore, null)
         }
     }

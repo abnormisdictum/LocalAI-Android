@@ -19,6 +19,7 @@ import app.localchat.core.LastingService
 import app.localchat.core.Route
 import app.localchat.core.ServerConfig
 import app.localchat.core.ServerError
+import app.localchat.core.tr
 import app.localchat.settings.Settings
 import java.io.IOException
 import kotlinx.coroutines.coroutineScope
@@ -32,7 +33,7 @@ import kotlinx.coroutines.launch
  * notification in return, which says whether the connection stands. Replies the person left are
  * followed the same way, each on its chat's own stream, until they are done.
  */
-class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connection", "Connection to your server", "Stays while notifications are on, so your server can reach this phone at once. Silent.")) {
+class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connection", tr("Connection to your server"), tr("Stays while notifications are on, so your server can reach this phone at once. Silent."))) {
     private val alerts by lazy { Alerts.of(this) }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -42,7 +43,7 @@ class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connec
     /** Keeps the phone awake just while an event is read and shown. */
     private val awake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "localai:news").apply { setReferenceCounted(false) } }
     private var running = false
-    private var state = "Connecting"
+    private var state = tr("Connecting")
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!show()) return START_NOT_STICKY
@@ -68,12 +69,12 @@ class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connec
         when (signal) {
             MailSignal.Reading -> awake.acquire(AWAKE_MS)
             is MailSignal.Now -> {
-                say("Connected to your server")
+                say(tr("Connected to your server"))
                 alerts.arrived(signal.mail)
                 awake.release()
             }
             is MailSignal.Down -> {
-                say("Not connected. " + Errors.plain(signal.why))
+                say(tr("Not connected.") + " " + Errors.plain(signal.why))
                 awake.release()
             }
         }
@@ -106,7 +107,7 @@ class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connec
 
     /** Says how the connection stands; false when Android won't allow it. */
     private fun show() = show(
-        notification(state, "Kept open so news and replies arrive at once.", Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN), "Turn off" to action(OFF)),
+        notification(state, tr("Kept open so news and replies arrive at once."), Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN), tr("Turn off") to action(OFF)),
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
     )
 

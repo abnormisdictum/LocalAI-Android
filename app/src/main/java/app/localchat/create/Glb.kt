@@ -4,6 +4,7 @@ import android.opengl.Matrix
 import androidx.compose.runtime.getValue
 import app.localchat.core.all
 import app.localchat.core.objects
+import app.localchat.core.tr
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -26,17 +27,17 @@ class Glb(val shapes: List<Shape>) {
         /** The object in [file], a binary glTF. Everything it needs must be inside it: nothing is ever fetched. */
         fun read(file: ByteArray): Glb {
             val bytes = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
-            check(file.size > 20 && bytes.getInt(0) == MAGIC && bytes.getInt(16) == JSON) { "This isn't a 3D object the app can show." }
+            check(file.size > 20 && bytes.getInt(0) == MAGIC && bytes.getInt(16) == JSON) { tr("This isn't a 3D object the app can show.") }
             val length = bytes.getInt(12)
             val json = JSONObject(String(file, 20, length))
             val start = 20 + length + 8 // after the header of the second part
-            check(start <= file.size) { "This 3D object is empty." }
+            check(start <= file.size) { tr("This 3D object is empty.") }
             return fit(Reader(json, bytes, start).shapes())
         }
 
         /** In the middle, and as large as fits. */
         private fun fit(shapes: List<Shape>): Glb {
-            check(shapes.any { it.corners.isNotEmpty() }) { "There is nothing to show in this 3D object." }
+            check(shapes.any { it.corners.isNotEmpty() }) { tr("There is nothing to show in this 3D object.") }
             val low = FloatArray(3) { axis -> shapes.minOf { shape -> shape.corners.filterIndexed { at, _ -> at % 3 == axis }.minOrNull() ?: Float.MAX_VALUE } }
             val high = FloatArray(3) { axis -> shapes.maxOf { shape -> shape.corners.filterIndexed { at, _ -> at % 3 == axis }.maxOrNull() ?: -Float.MAX_VALUE } }
             val size = sqrt((0..2).sumOf { ((high[it] - low[it]) / 2.0).let { half -> half * half } }).toFloat().coerceAtLeast(1e-6f)
@@ -85,7 +86,7 @@ class Glb(val shapes: List<Shape>) {
             val names = part.getJSONObject("attributes")
             val corners = if (names.has("POSITION")) numbers(names.getInt("POSITION")) else return@mapNotNull null
             val sides = if (part.has("indices")) indices(part.getInt("indices")) else IntArray(corners.size / 3) { it }
-            check(sides.all { it in 0 until corners.size / 3 }) { "This 3D object is damaged." }
+            check(sides.all { it in 0 until corners.size / 3 }) { tr("This 3D object is damaged.") }
             moved(corners, place, 1f)
             val normals = if (names.has("NORMAL")) numbers(names.getInt("NORMAL")).also { moved(it, place, 0f) } else facing(corners, sides)
             val material = json.objects("materials").getOrNull(part.optInt("material", -1))?.optJSONObject("pbrMetallicRoughness")
