@@ -1,6 +1,7 @@
 package app.localchat
 
 import org.json.JSONObject
+import java.io.Serializable
 
 /**
  * The five kinds of tool a project names, each a list of names or ids: skills, add-ons, MCP
@@ -13,7 +14,7 @@ data class ToolLists(
     val connectors: List<String> = emptyList(),
     val mcpServers: List<String> = emptyList(),
     val collections: List<String> = emptyList(),
-) {
+) : Serializable {
     val count get() = kinds.sumOf { this[it].size }
 
     operator fun get(kind: ToolKind) = when (kind) {
@@ -71,7 +72,7 @@ data class Project(
     val limit: ToolLists = ToolLists(),
     val attached: ToolLists = ToolLists(),
     val attachedBlocked: Boolean = false,
-) {
+) : Serializable {
     val active get() = status == ACTIVE
     val archived get() = status == ARCHIVED
     val broken get() = status == BROKEN

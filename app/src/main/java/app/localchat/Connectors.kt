@@ -1,6 +1,7 @@
 package app.localchat
 
 import org.json.JSONObject
+import java.io.Serializable
 
 /** An MCP server the server's chats and agents can use: reached over http, or started as a command. */
 data class Connector(
@@ -17,7 +18,7 @@ data class Connector(
     val hasEnv: Boolean = false,
     /** Set by a plugin: such a connector can't be changed here. */
     val plugin: String = "",
-)
+) : Serializable
 
 /** Secrets to send with a save: null leaves the stored one, empty clears it. Headers and env are "NAME: value" / "NAME=value" lines. */
 data class ConnectorSecrets(val token: String? = null, val headers: String? = null, val env: String? = null)

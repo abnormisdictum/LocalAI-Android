@@ -18,7 +18,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.localchat.Account
 import app.localchat.ApiKey
 import app.localchat.Profile
@@ -89,9 +93,9 @@ private fun PasswordDialog(onDismiss: () -> Unit, onDone: (current: String, new:
 fun ApiKeysScreen(config: ServerConfig, onBack: () -> Unit) {
     val remote = rememberRemote { Account.keys(config) }
     var making by remember { mutableStateOf(false) }
-    var made by remember { mutableStateOf("") }
+    var made by rememberSaveable { mutableStateOf("") }
     Section("API keys", onBack, remote, button = {
-        ExtendedFloatingActionButton(onClick = { making = true }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New key") })
+        ActionButton("New key", Icons.Outlined.Add) { making = true }
     }) {
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Key, "No API keys yet. A key lets another app or script use LocalAI as you.")
         LazyColumn(contentPadding = ListPadding) {
@@ -103,6 +107,7 @@ fun ApiKeysScreen(config: ServerConfig, onBack: () -> Unit) {
         remote.act { made = Account.createKey(config, name, expiry) }
     }
     if (made.isNotEmpty()) {
+        val copy = rememberCopy()
         AlertDialog(
             onDismissRequest = { made = "" },
             icon = { Icon(Icons.Outlined.Key, null) },
@@ -114,6 +119,12 @@ fun ApiKeysScreen(config: ServerConfig, onBack: () -> Unit) {
                 }
             },
             confirmButton = { TextButton(onClick = { made = "" }) { Text("Done") } },
+            dismissButton = {
+                OutlinedButton(onClick = { copy(made) }) {
+                    Icon(Icons.Outlined.ContentCopy, null, Modifier.padding(end = 8.dp).size(18.dp))
+                    Text("Copy")
+                }
+            },
         )
     }
 }
@@ -135,8 +146,8 @@ private fun KeyItem(key: ApiKey, onRevoke: () -> Unit) {
 
 @Composable
 private fun NewKeyDialog(onDismiss: () -> Unit, onDone: (name: String, expiry: String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var expiry by remember { mutableStateOf("90d") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var expiry by rememberSaveable { mutableStateOf("90d") }
     val choices = listOf("30d" to "30 days", "90d" to "90 days", "1y" to "1 year")
     AlertDialog(
         onDismissRequest = onDismiss,

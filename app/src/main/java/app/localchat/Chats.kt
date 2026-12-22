@@ -2,6 +2,7 @@ package app.localchat
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -95,7 +96,7 @@ data class ChatSettings(
     val topK: Int? = null,
     val reasoningEffort: String = "",
     val contextSize: Int = 0,
-)
+) : Serializable
 
 /** The heading a chat goes under in the side panel, from when it last changed; "Recent" when the server gives no time. */
 fun period(updated: String, today: LocalDate): String {

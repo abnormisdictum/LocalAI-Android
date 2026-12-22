@@ -56,6 +56,7 @@ import app.localchat.Chat
 import app.localchat.Project
 import app.localchat.ProjectMemory
 import app.localchat.Projects
+import app.localchat.ToolLists
 
 /** The project page's tabs (phase 1). */
 private val tabs = listOf("Overview", "Chats", "Memory", "Tool defaults", "Agents")
@@ -71,12 +72,14 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
     val remote = rememberRemote { Projects.get(config, id) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var asking by remember { mutableStateOf("") }
-    var newAgent by remember { mutableStateOf(false) }
+    var newAgent by rememberSaveable { mutableStateOf(false) }
     val project = remote.data
+    // Tool defaults changed and not saved yet: kept while other tabs are read.
+    var tools by rememberSaveable { mutableStateOf<Pair<ToolLists, ToolLists>?>(null) }
     if (newAgent && project != null) return AgentEditor(config, Agent(model = config.model, projectId = project.id), onDone = { newAgent = false; tab = tabs.indexOf("Agents") })
     val usedByTalk = id == talk
     val chat = { chat: Chat -> vm.open(chat); go(Screens.CHAT) }
-    Section(project?.name ?: "Project", onBack, remote, actions = {
+    Section(project?.name ?: "Project", onBack, remote, edited = tools != null, actions = {
         if (project != null) {
             if (project.active) IconButton(onClick = { onEdit(project) }) { Icon(Icons.Outlined.Edit, "Edit project") }
             ProjectMenu(project, onArchive = { if (usedByTalk) asking = "archive" else remote.act { Projects.archive(config, id) } }, onRestore = { remote.act { Projects.restore(config, id) } }, onDelete = { asking = "delete" })
@@ -93,7 +96,7 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
                 "Overview" -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Screens.CHAT) })
                 "Chats" -> ChatsTab(vm, project, onChat = chat)
                 "Memory" -> MemoryTab(vm, project)
-                "Tool defaults" -> ToolsTab(vm, project, onSaved = remote::reload)
+                "Tool defaults" -> ToolsTab(vm, project, tools, onEdit = { tools = it }, onSaved = { tools = null; remote.reload() })
                 "Agents" -> AgentsTab(vm, project, onNew = { newAgent = true }, onChat = { agent -> vm.conversation.newChat(agent); go(Screens.CHAT) })
             }
         }
@@ -253,7 +256,7 @@ private fun ChatsTab(vm: AppViewModel, project: Project, onChat: (Chat) -> Unit)
 private fun MemoryTab(vm: AppViewModel, project: Project) {
     val config = vm.session.config
     val memory = rememberRemote { Projects.memory(config, project.id) }
-    var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var naming by remember { mutableStateOf(false) }
     val open = { file: String -> memory.act { editing = file to Projects.memoryText(config, project, file) } }
     Hint("A short index that every chat in the project reads, and topic files it reads when needed. Changes apply to every chat in this project.")
@@ -309,18 +312,19 @@ private fun NewMemoryFile(memory: ProjectMemory, onDismiss: () -> Unit, onName: 
     )
 }
 
-/** The attached tools and the limit (mockup E), changed here and sent with Save. An archived project shows them only. */
+/** The attached tools and the limit (mockup E), changed here ([edits]: attached, then limit) and sent with Save. An archived project shows them only. */
 @Composable
-private fun ToolsTab(vm: AppViewModel, project: Project, onSaved: () -> Unit) {
+private fun ToolsTab(vm: AppViewModel, project: Project, edits: Pair<ToolLists, ToolLists>?, onEdit: (Pair<ToolLists, ToolLists>?) -> Unit, onSaved: () -> Unit) {
     val config = vm.session.config
     val choices = rememberRemote { Projects.choices(config, vm.session.models) }
-    var attached by remember(project) { mutableStateOf(project.attached) }
-    var limit by remember(project) { mutableStateOf(project.limit) }
+    val saved = project.attached to project.limit
+    val (attached, limit) = edits ?: saved
+    val edit = { next: Pair<ToolLists, ToolLists> -> if (project.active) onEdit(next.takeIf { it != saved }) }
     Status(choices)
     if (!project.active) Hint("Restore the project to change its tool defaults.")
-    ToolEditor(attached, limit, choices.data.orEmpty(), project.attachedBlocked, { if (project.active) attached = it }, { if (project.active) limit = it })
-    if (attached != project.attached || limit != project.limit) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        OutlinedButton(onClick = { attached = project.attached; limit = project.limit }) { Text("Discard") }
+    ToolEditor(attached, limit, choices.data.orEmpty(), project.attachedBlocked, { edit(it to limit) }, { edit(attached to it) })
+    if (edits != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        OutlinedButton(onClick = { onEdit(null) }) { Text("Discard") }
         Button(onClick = { choices.act { Projects.update(config, project.id, project.name, project.description, limit, attached); onSaved() } }) { Text("Save") }
     }
 }

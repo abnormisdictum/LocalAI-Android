@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +110,7 @@ private fun WorkRow(title: String, status: String, icon: ImageVector, controls: 
  */
 @Composable
 fun WaitingMessages(conversation: Conversation) {
-    var editing by remember { mutableStateOf<Pending?>(null) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val pending = conversation.pending
     val queue = conversation.now?.queue
     if (pending.isEmpty() && queue == null) return
@@ -131,14 +132,14 @@ fun WaitingMessages(conversation: Conversation) {
             }
             WaitingCard(label, message.text.ifBlank { message.files.joinToString { it.name } }) {
                 if (sent) {
-                    IconButton(onClick = { editing = message }) { Icon(Icons.Outlined.Edit, "Change this message", Modifier.size(20.dp)) }
+                    IconButton(onClick = { editing = message.id }) { Icon(Icons.Outlined.Edit, "Change this message", Modifier.size(20.dp)) }
                     IconButton(onClick = { conversation.cancelPending(message) }) { Icon(Icons.Outlined.Close, "Remove this message", Modifier.size(20.dp)) }
                 }
             }
         }
         if (!conversation.busy && queue?.gaveUp != false && pending.any { it.id.isNotEmpty() }) TextButton(onClick = { conversation.sendNow() }, modifier = Modifier.align(Alignment.End)) { Text("Send now") }
     }
-    editing?.let { message ->
+    pending.firstOrNull { it.id == editing }?.let { message ->
         AskText("Change the message", "Message", Icons.Outlined.Edit, initial = message.text, action = "Save", lines = 4, onDismiss = { editing = null }, onDone = { editing = null; conversation.editPending(message, it) })
     }
 }
