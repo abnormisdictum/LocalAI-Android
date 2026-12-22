@@ -122,6 +122,9 @@ fun List<Line>.extend(role: String, text: String, turn: Int = 0): List<Line> =
 object Chats {
     private const val BASE = "/api/chats"
 
+    /** How a line about a browser step starts. */
+    const val BROWSED = "Browser: "
+
     /**
      * Transcript roles the app reads; the sandbox's checkpoints and the lines only messaging chats
      * have (thread, hostnote) stay on the server.
@@ -242,16 +245,34 @@ object Chats {
     suspend fun compact(config: ServerConfig, id: String) = JSONObject(Api.post(config, path(id, "/compact"))).let { it.optInt("before") to it.optInt("after") }
 
     /**
-     * Adds lines written on the phone (a browser conversation) to a server chat. The server has no
-     * "add messages" call, so the chat is exported, extended, imported as a new chat, and the old one
-     * deleted only once the new one exists. Returns the new chat.
+     * Saves lines written on the phone (a browser conversation) for [chat]. The server has no "add
+     * messages" call, only an import that makes a new chat. So a chat that loses nothing by it
+     * ([copies]) is imported again with the lines at its end, in place of the old one; any other stays
+     * as it is, and the lines become a chat of their own beside it. Returns the chat that has the lines.
+     * If a step after the import fails, both chats stay: a spare copy, never a loss.
      */
     suspend fun saveLines(config: ServerConfig, chat: Chat, lines: List<Line>, at: String): Chat {
+        val now = get(config, chat.id)
+        val whole = copies(now, lines(config, chat.id))
         val export = JSONObject(Api.get(config, path(chat.id, "/export?format=json")))
-        val saved = JSONObject(Api.post(config, "$BASE/import", JSONObject().put("chat", appended(export, lines, at)).put("model", chat.model).toString()))
-        Api.delete(config, path(chat.id))
-        return chat(saved).let { it.copy(title = it.title.ifBlank { chat.title }, model = it.model.ifBlank { chat.model }, updated = at) }
+        val file = appended(if (whole) export else beside(export, at), lines, at)
+        val saved = chat(JSONObject(Api.post(config, "$BASE/import", JSONObject().put("chat", file).put("model", now.model.ifBlank { chat.model }).toString())))
+        runCatching {
+            if (now.projectId.isNotEmpty()) Projects.move(config, saved.id, now.projectId)
+            if (whole) delete(config, chat.id)
+        }
+        return saved.copy(title = saved.title.ifBlank { file.optString("title") }, model = saved.model.ifBlank { chat.model }, updated = at, projectId = now.projectId)
     }
+
+    /** Whether an exported copy of [chat] with these [lines] is as good as the chat: only words and browser steps, and no agent or other link. */
+    fun copies(chat: Chat, lines: List<Line>) = chat.agentId.isEmpty() && chat.pulled.isEmpty() && !chat.automated && lines.all { line ->
+        line.files.isEmpty() && line.card == null && (line.role in setOf("user", "assistant", "reasoning") || (line.role == "tool" && line.text.startsWith(BROWSED)))
+    }
+
+    /** An empty chat file named after the exported one, with its settings, for what was said while browsing. */
+    private fun beside(export: JSONObject, at: String) = JSONObject(export.toString())
+        .put("title", export.optString("title").ifBlank { "New chat" } + " (browser)")
+        .put("created", at).put("updated", at).put("messages", JSONArray())
 
     /** The exported chat with [lines] added at its end, each stamped with [at]. */
     fun appended(export: JSONObject, lines: List<Line>, at: String): JSONObject = JSONObject(export.toString()).apply {

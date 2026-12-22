@@ -2,6 +2,7 @@ package app.localchat.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -41,11 +42,41 @@ import app.localchat.Ask
  * its answers. One that only LocalAI's web page may answer offers to open that page ([webPage]). An
  * answered one shrinks to one line. Shown outside its chat, [onChat] leads there.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onReply: (String) -> Unit, onChat: (() -> Unit)? = null) {
     if (!ask.open) return Answered(ask)
     val open = LocalUriHandler.current
+    AskFrame(ask.title) {
+        if (ask.text.isNotBlank()) Text(ask.text, style = MaterialTheme.typography.bodyMedium)
+        when {
+            ask.web -> {
+                Text("LocalAI takes this answer from its web page only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { open.openUri(webPage) }, Modifier.align(Alignment.End)) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                    Text("Answer on the web page", Modifier.padding(start = 8.dp))
+                }
+            }
+            ask.reply != null -> {
+                var words by rememberSaveable(ask.id) { mutableStateOf("") }
+                val send = { if (words.isNotBlank()) onReply(words.trim()) }
+                OutlinedTextField(
+                    words, { words = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Your answer") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                )
+                Button(onClick = send, enabled = words.isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text("Send answer") }
+            }
+            ask.yes == null && ask.no == null -> Text("Someone else has to answer this one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> YesNo(ask.yesLabel, ask.noLabel) { yes -> if (yes) onYes() else onNo() }
+        }
+        onChat?.let { TextButton(onClick = it, Modifier.align(Alignment.End)) { Text("Open chat") } }
+    }
+}
+
+/** The card of anything that waits for the person: what it is, then its [content]. */
+@Composable
+fun AskFrame(title: String, content: @Composable ColumnScope.() -> Unit) =
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -53,39 +84,20 @@ fun AskCard(ask: Ask, webPage: String, onYes: () -> Unit, onNo: () -> Unit, onRe
                     Icon(Icons.Outlined.HourglassTop, null, Modifier.padding(8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(ask.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                     Text("Waiting for you", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (ask.text.isNotBlank()) Text(ask.text, style = MaterialTheme.typography.bodyMedium)
-            when {
-                ask.web -> {
-                    Text("LocalAI takes this answer from its web page only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = { open.openUri(webPage) }, Modifier.align(Alignment.End)) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                        Text("Answer on the web page", Modifier.padding(start = 8.dp))
-                    }
-                }
-                ask.reply != null -> {
-                    var words by rememberSaveable(ask.id) { mutableStateOf("") }
-                    val send = { if (words.isNotBlank()) onReply(words.trim()) }
-                    OutlinedTextField(
-                        words, { words = it }, Modifier.fillMaxWidth(),
-                        label = { Text("Your answer") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { send() }),
-                    )
-                    Button(onClick = send, enabled = words.isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text("Send answer") }
-                }
-                ask.yes == null && ask.no == null -> Text("Someone else has to answer this one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    OutlinedButton(onClick = onNo) { Text(ask.noLabel) }
-                    Button(onClick = onYes) { Text(ask.yesLabel) }
-                }
-            }
-            onChat?.let { TextButton(onClick = it, Modifier.align(Alignment.End)) { Text("Open chat") } }
+            content()
         }
     }
+
+/** The two answers of a card, side by side when they fit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun YesNo(yes: String, no: String, onAnswer: (Boolean) -> Unit) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+    OutlinedButton(onClick = { onAnswer(false) }) { Text(no) }
+    Button(onClick = { onAnswer(true) }) { Text(yes) }
 }
 
 /** An answered ask, in one quiet line. */

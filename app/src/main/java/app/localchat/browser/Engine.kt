@@ -67,12 +67,14 @@ object Engine {
     private suspend fun install(extensions: WebExtensionController, folder: String, id: String) =
         extensions.setAllowedInPrivateBrowsing(extensions.ensureBuiltIn("resource://android/assets/extensions/$folder/", id).await(), true).await()
 
-    /** No remote debugging, no saved passwords, no Google Safe Browsing lookups, strict tracking protection. */
+    /** No remote debugging, no saved passwords, no Google Safe Browsing lookups, strict tracking protection, and no way from web pages to the home network. */
     private fun settings() = GeckoRuntimeSettings.Builder()
         .remoteDebuggingEnabled(false)
         .consoleOutput(false)
         .loginAutofillEnabled(false)
         .aboutConfigEnabled(false)
+        .setLnaEnabled(true) // web pages may not reach into the home network
+        .setLnaBlocking(true)
         .contentBlocking(
             ContentBlocking.Settings.Builder()
                 .antiTracking(ContentBlocking.AntiTracking.STRICT)

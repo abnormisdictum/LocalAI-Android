@@ -202,8 +202,9 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     // A chat opened at a found message stays there until the person writes.
     val found = vm.conversation.found
     val background = vm.conversation.helpers.isNotEmpty() || vm.conversation.now?.loops.orEmpty().isNotEmpty()
-    LaunchedEffect(shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, padding.calculateBottomPadding()) {
-        if (found == 0L) list.scrollToItem(if (background) rows.size else maxOf(rows.lastIndex, 0), Int.MAX_VALUE)
+    val browserAsk = vm.conversation.current?.id?.takeIf { vm.browser.ask(it) != null }
+    LaunchedEffect(shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, browserAsk, padding.calculateBottomPadding()) {
+        if (found == 0L) list.scrollToItem(if (background || browserAsk != null) rows.size else maxOf(rows.lastIndex, 0), Int.MAX_VALUE)
     }
     LaunchedEffect(found, rows.isEmpty()) {
         if (found > 0) rows.indexOfLast { row -> seqs(row.turn).any { it in 1..found } }.takeIf { it >= 0 }?.let { list.scrollToItem(it) }
@@ -228,6 +229,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
                 }
             }
         }
+        browserAsk?.let { chat -> item(key = "browser") { BrowserAskCard(chat, vm.browser) } }
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
     lines.firstOrNull { it.seq == editing }?.let { line ->

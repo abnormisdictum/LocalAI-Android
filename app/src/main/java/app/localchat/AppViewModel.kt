@@ -29,6 +29,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val browser: BrowserChats = BrowserChats(
         session, feedback, viewModelScope, BrowserLink(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
+        onAsk = { chat -> if (chat != conversation.current?.id) chatList.finishedElsewhere(chat) },
         onTurnEnd = ::browserTurnEnded,
     )
     val conversation = Conversation(session, chatList, feedback, viewModelScope, local = browser::unsaved, localWork = browser::working, usual = { setups.default })
@@ -222,7 +223,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Saves what the open chat's browser said to the server's copy of the chat, then closes it. If saving fails, it stays open. */
+    /** Saves what the open chat's browser said to the server, then closes it. If saving fails, it stays open. */
     fun closeBrowser() {
         val chat = conversation.current ?: return
         feedback.attempt {
@@ -257,11 +258,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) feedback.report { saveBrowser(chat) }
     }
 
-    /** Saves [chat]'s browser lines; the chat goes on under its new id everywhere (screen, side panel). */
+    /**
+     * Saves [chat]'s browser lines; it goes on under its new id everywhere (screen, side panel). When
+     * the old chat was kept beside the new one, the person is told where to find what was said.
+     */
     private suspend fun saveBrowser(chat: String): Chat? = browser.save(chat)?.also { saved ->
         conversation.replaced(chat, saved)
         chatList.replaced(chat, saved.id)
         chatList.load()
+        if (chatList.chats.any { it.id == chat }) feedback.notice = "What was said while browsing is its own chat now, “${saved.title}”. The one you started from is unchanged."
     }
 
     override fun onCleared() {

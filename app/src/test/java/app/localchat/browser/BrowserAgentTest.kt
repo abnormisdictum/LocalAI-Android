@@ -1,5 +1,8 @@
 package app.localchat.browser
 
+import app.localchat.Attached
+import app.localchat.Chat
+import app.localchat.ChatSettings
 import app.localchat.Chats
 import app.localchat.Completions
 import app.localchat.Json
@@ -14,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
 import java.net.InetSocketAddress
 
 class BrowserAgentTest {
@@ -40,7 +44,7 @@ class BrowserAgentTest {
         val steps = mutableListOf<String>()
         val lines = mutableListOf<Line>()
         val answer = BrowserAgent.turn(
-            config, "llama", messages, vision = true,
+            config, "llama", messages, ChatSettings(temperature = 0.2, reasoningEffort = "low"), vision = true,
             act = { tool, args -> JSONObject().put("done", "Opened ${args.getString("url")}").put("title", tool).put("screenshot", "AAAA") },
             onStep = steps::add, onLine = lines::add,
         )
@@ -48,6 +52,9 @@ class BrowserAgentTest {
         assertEquals(listOf("Opening example.com"), steps)
         assertEquals(listOf(Line("tool", "Browser: Opened example.com")), lines)
         assertEquals(6, requests.first().getJSONArray("tools").length())
+        assertEquals(0.2, requests.first().getDouble("temperature"), 0.0)
+        assertEquals("low", requests.first().getString("reasoning_effort"))
+        assertFalse(requests.first().has("top_p"))
         // system, user, assistant, user: the tool line from the earlier chat is left out.
         assertEquals(4, requests.first().getJSONArray("messages").length())
         val second = requests.last().getJSONArray("messages")
@@ -90,5 +97,23 @@ class BrowserAgentTest {
         assertEquals(3, saved.getJSONArray("messages").length())
         assertEquals("Booked", saved.getJSONArray("messages").getJSONObject(2).getString("text"))
         assertEquals(1, export.getJSONArray("messages").length()) // the original is untouched
+    }
+
+    @Test fun onlyAChatThatLosesNothingIsWrittenAgain() {
+        val chat = Chat("c1", "Trip", "llama")
+        val lines = listOf(Line("user", "Hi"), Line("tool", "Browser: Opened a.b"), Line("assistant", "Done"))
+        assertTrue(Chats.copies(chat, lines))
+        assertTrue(Chats.copies(chat.copy(projectId = "p1"), lines)) // the project is set again
+        assertFalse(Chats.copies(chat.copy(agentId = "a1"), lines))
+        assertFalse(Chats.copies(chat, lines + Line("tool", "write: notes.md")))
+        assertFalse(Chats.copies(chat, lines + Line("goal", "Finish")))
+        assertFalse(Chats.copies(chat, listOf(Line("user", "Look", files = listOf(Attached("a.pdf", "application/pdf", 1, "/a.pdf", false))))))
+    }
+
+    @Test fun knowsTheHomeNetwork() {
+        val home = listOf("192.168.1.1", "10.0.0.8", "172.20.3.4", "127.0.0.1", "169.254.1.1", "100.100.1.1", "0.0.0.0", "::1", "fe80::1", "fd12::1", "::ffff:192.168.1.1")
+        val internet = listOf("93.184.216.34", "172.32.0.1", "100.128.0.1", "2606:2800:220:1::1")
+        assertEquals(emptyList<String>(), home.filterNot { HomeNetwork.local(InetAddress.getByName(it)) })
+        assertEquals(emptyList<String>(), internet.filter { HomeNetwork.local(InetAddress.getByName(it)) })
     }
 }
