@@ -171,7 +171,8 @@ sealed interface Signal {
 sealed class Body(val headers: Map<String, String>, val streamed: Boolean) {
     abstract fun write(out: OutputStream)
 
-    class Json(private val json: JSONObject, version: Long? = null) :
+    /** A JSONObject or a JSONArray; with [version], see [Http.put]. */
+    class Json(private val json: Any, version: Long? = null) :
         Body(mapOf("Content-Type" to "application/json") + version?.let { mapOf("If-Match" to "\"$it\"") }.orEmpty(), streamed = false) {
         override fun write(out: OutputStream) = out.write(json.toString().toByteArray())
     }

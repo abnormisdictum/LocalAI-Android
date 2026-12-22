@@ -10,21 +10,31 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import app.localchat.connections.Addons
+import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.optional
+import app.localchat.create.icon
+import app.localchat.files.Entry
 import app.localchat.inbox.Mail
+import app.localchat.inbox.mail
 import app.localchat.projects.chats
+import kotlinx.coroutines.flow.filter
 
 /** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable
@@ -37,13 +47,17 @@ fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places
 
 /** Every place that isn't in the dock itself: what is for the person, this phone's settings, and the server's for administrators. */
 @Composable
-fun MoreScreen(mail: Mail, dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places("More", dock) {
+fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places("More", dock) {
+    val access = LocalAccess.current
+    val pinned = rememberRemote { if (access.can("addons")) optional(emptyList()) { Addons.pins(http).toSet().let { pins -> if (pins.isEmpty()) emptyList() else Addons.list(http).filter { it.id in pins } } } else emptyList() }
     ListHeader("For you")
     Entry(Place.INBOX, "Inbox", summary(mail), Icons.Outlined.Inbox, onOpen, mail.count)
-    if (LocalDevMode.current) Entry(Place.CONNECTORS, "Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onOpen)
+    Entry(Place.CONNECTIONS, "Connections", "Accounts, chat apps and tool servers.", Icons.Outlined.Hub, onOpen)
+    Entry(Place.ADDONS, "Add-ons", "More pages and tools for your chats.", Icons.Outlined.Extension, onOpen)
+    pinned.data.orEmpty().forEach { Item(it.title, Icons.Outlined.PushPin, it.shown, onClick = { onOpen(Page(Place.ADDON, it.id)) }) }
     ListHeader("This phone and you")
     Entry(Place.SETTINGS, "App settings", "Connection, notifications, Talk and your account.", Icons.Outlined.Settings, onOpen)
-    if (LocalAccess.current.admin) {
+    if (access.admin) {
         ListHeader("Your server")
         Entry(Place.MODELS, "Models", "Load, install and remove models.", Icons.Outlined.Memory, onOpen)
         Entry(Place.SERVER_SETTINGS, "Server settings", "Memory, updates, web access and more, for everyone.", Icons.Outlined.Tune, onOpen)

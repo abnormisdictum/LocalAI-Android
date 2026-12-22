@@ -24,7 +24,8 @@ enum class Place(val web: String = "", val needs: String = "") {
     AGENT("/app/agents/{}", "agents"),
     AUTOMATIONS("/app/automations", "triggers"), AUTOMATION("/app/automations/{}", "triggers"), WORKFLOW("/app/automations/workflows/{}", "triggers"), RUN(needs = "triggers"),
 
-    API_KEYS("/app/account"), CONNECTORS("/app/mcp-connectors", "connectors"),
+    API_KEYS("/app/account"), CONNECTIONS("/app/chats/connectors"), CONNECTION(needs = "connectors"), SENDERS(needs = "connectors"),
+    ADDONS("/app/addons", "addons"), ADDON("/app/addons/{}", "addons"),
     MODELS("/app/manage", ADMIN), SERVER_SETTINGS("/app/settings", ADMIN),
     ;
 
@@ -75,10 +76,10 @@ data class Page(val place: Place, val names: List<String> = emptyList()) {
         }
 
         /** Where LocalAI's pages were before, which older items of the inbox still link to. */
-        private val OLD_NAMES = mapOf("/app/triggers" to "/app/automations", "/app/chats/triggers" to "/app/automations", "/app/chats/agents" to "/app/agents", "/app/chats/skills" to "/app/skills")
+        private val OLD_NAMES = mapOf("/app/triggers" to "/app/automations", "/app/chats/triggers" to "/app/automations", "/app/chats/agents" to "/app/agents", "/app/chats/skills" to "/app/skills", "/app/mcp-connectors" to "/app/chats/connectors")
 
         /** Parts of an address that name no thing: ways out of a folder, and pages of the web that the app has none for. */
-        private val NO_NAMES = setOf(".", "..", "new", "all", "connectors", "proposals", "conversion")
+        private val NO_NAMES = setOf(".", "..", "new", "all", "proposals", "conversion")
 
         private fun decode(text: String) = runCatching { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
     }
