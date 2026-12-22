@@ -21,6 +21,7 @@ import app.localchat.chat.Chat
 import app.localchat.chat.Line
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.phone.Widget
 import app.localchat.settings.AppLock
 import app.localchat.talk.Spoken
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +50,7 @@ data class Told(val last: Long = 0, val asks: Set<String> = emptySet()) {
  * service takes part. It keeps no words of a chat: only what was told already and which chats a reply is
  * awaited in. There is one for the whole app ([of]).
  */
-class Alerts private constructor(private val context: Context) {
+class Alerts private constructor(val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
     private val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -121,6 +122,7 @@ class Alerts private constructor(private val context: Context) {
 
     /** The server's inbox now holds [mail]: shows what is new in it, unless the app is on screen. */
     fun arrived(mail: Mail) {
+        Widget.refresh(context)
         val before = told
         if (!onScreen && before != null) { // the first look at a server only learns what is there
             before.asks(mail).forEach(::tell)

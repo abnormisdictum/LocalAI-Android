@@ -61,6 +61,7 @@ import app.localchat.core.models
 import app.localchat.core.optional
 import app.localchat.files.what
 import app.localchat.knowledge.Knowledge
+import app.localchat.phone.PinButton
 import app.localchat.projects.chats
 import app.localchat.server.ModelPicker
 import app.localchat.ui.ActionButton
@@ -183,6 +184,7 @@ private fun AgentEditor(http: Http, original: Agent, onDone: () -> Unit) {
     }
     val data = choices.data ?: AgentChoices()
     Section(original.name.ifBlank { "New agent" }, onDone, choices, edited = agent != original, actions = {
+        if (original.id.isNotEmpty()) PinButton(original.name, agent = original.id)
         if (original.id.isNotEmpty()) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Delete ${original.name}") }
     }, button = {
         ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(http, agent); onDone() } }

@@ -58,6 +58,7 @@ import app.localchat.core.Place
 import app.localchat.core.Trail
 import app.localchat.core.optional
 import app.localchat.files.Files
+import app.localchat.phone.PinButton
 import app.localchat.ui.Confirm
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Field
@@ -91,6 +92,7 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
     val chat = { chat: Chat -> vm.open(chat); go(Trail.HOME) }
     Section(project?.name ?: "Project", onBack, remote, edited = tools != null, actions = {
         if (project != null) {
+            PinButton(project.name, Page(Place.PROJECT, project.id))
             if (project.active) IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Edit project") }
             ProjectMenu(project, onArchive = { if (usedByTalk) asking = "archive" else remote.act { Projects.archive(http, id) } }, onRestore = { remote.act { Projects.restore(http, id) } }, onDelete = { asking = "delete" })
         }

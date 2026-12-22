@@ -10,6 +10,7 @@ import androidx.core.app.RemoteInput
 import app.localchat.chat.Chats
 import app.localchat.core.Http
 import app.localchat.core.ServerError
+import app.localchat.phone.Widget
 import app.localchat.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ class AlertReceiver : BroadcastReceiver() {
             ANSWER -> {
                 http.answer(Call(intent.getStringExtra(METHOD)!!, intent.getStringExtra(PATH)!!, intent.getStringExtra(JSON)!!))
                 alerts.cancel(tag)
+                Widget.refresh(alerts.context)
             }
             READ -> {
                 http.readNews(intent.getLongExtra(ITEM, 0))

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.FilledIconButton
@@ -63,7 +64,7 @@ private const val WAVE_BARS = 40
  * The rounded message box: the message it replies to and what waits to be sent above the words, then +
  * to attach, the chat's tools ([onTools]), the microphone to dictate, and the button that sends. While
  * a reply runs a button stops it, and a message sent meanwhile waits for its next step.
- * [trailing] sits to its right (the folded dock in an open chat).
+ * [onLive] turns an empty box into a spoken conversation. [trailing] sits to its right (the folded dock in an open chat).
  */
 @Composable
 fun Composer(
@@ -79,6 +80,7 @@ fun Composer(
     onTools: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onLive: (() -> Unit)?,
     trailing: @Composable () -> Unit = {},
 ) = Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
     val context = LocalContext.current
@@ -140,7 +142,8 @@ fun Composer(
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick = { listen(true) }) { Icon(Icons.Outlined.Mic, "Dictate") }
                         if (busy) FilledTonalIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, "Stop") }
-                        if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = onSend, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
+                        if (!busy && draft.isEmpty && onLive != null) FilledTonalIconButton(onClick = onLive, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, "Talk in this chat") }
+                        else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = onSend, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
                     }
                 }
             }

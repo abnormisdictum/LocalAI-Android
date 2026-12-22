@@ -1,5 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#FAF8F3</color>
     <!-- The teal behind LocalAI's logo. -->
     <color name="brand_background">#005B69</color>
+    <!-- The home-screen widgets; values-night has them for a dark phone. -->
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_field">#EDE9DF</color>
+    <color name="widget_text">#1D1B16</color>
+    <color name="widget_quiet">#5F5B52</color>
 </resources>

@@ -129,9 +129,9 @@ suspend fun play(pcm: Pcm) = withContext(Dispatchers.IO) {
     }
 }
 
-/** The [microphone] in the background of this scope: up to half a minute of sound waits here while what was said before is worked on. */
-fun CoroutineScope.listening(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION): ReceiveChannel<FloatArray> =
-    microphone(source).buffer(300, BufferOverflow.DROP_OLDEST).produceIn(this)
+/** The [microphone] in the background of this scope: up to half a minute of sound waits here while what was said before is worked on. While [muted], there is only silence. */
+fun CoroutineScope.listening(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION, muted: () -> Boolean = { false }): ReceiveChannel<FloatArray> =
+    microphone(source).map { if (muted()) FloatArray(it.size) else it }.buffer(300, BufferOverflow.DROP_OLDEST).produceIn(this)
 
 /** Runs [block] while other apps play more softly, for the assistant's voice to be heard. */
 suspend fun <T> overOtherSound(context: Context, block: suspend () -> T): T {

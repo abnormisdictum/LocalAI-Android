@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.localchat.agents.Agents
 import app.localchat.automations.Saved
 import app.localchat.browser.BrowserChats
 import app.localchat.browser.BrowserLink
@@ -195,6 +196,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         goTo = Trail.HOME
     }
 
+    /** Starts a chat with the agent [id], which an icon on the home screen leads to. */
+    fun startWith(id: String) {
+        goTo = Trail.HOME
+        feedback.attempt { conversation.newChat(Agents.get(session.http, id)) }
+    }
+
     /** A notification was tapped: shows [chat], or the inbox when it was about none. */
     fun openNews(chat: String?) {
         if (chat == null) goTo = Page(Place.INBOX) else openChat(chat)
@@ -287,6 +294,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val saved = setups.add(Setup("", name, open?.model ?: session.config.model, effort, switches))
         if (conversation.current == null) conversation.use(saved)
         feedback.notice = "Saved. “${saved.name}” is offered when you start a new chat."
+    }
+
+    /** Makes sure the open chat is on the server, to talk in, then does [then] with its id. */
+    fun live(then: (String) -> Unit) {
+        conversation.attempt { then(conversation.ensureChat().id) }
     }
 
     /** Whether the open chat can take files: everywhere but in a browser chat. */
