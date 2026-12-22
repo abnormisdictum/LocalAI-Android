@@ -26,7 +26,7 @@ import app.localchat.AppViewModel
 fun ContextMeter(vm: AppViewModel) {
     val conversation = vm.conversation
     val chat = conversation.current ?: return
-    if (vm.browser.isOpen(chat.id)) return
+    if (vm.local.isOpen(chat.id)) return
     var open by remember(chat.id) { mutableStateOf(false) }
     val label = when {
         conversation.compacting -> "Compacting the conversation"

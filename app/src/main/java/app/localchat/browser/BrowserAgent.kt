@@ -11,12 +11,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Browser turns: the server's model decides, the phone's browser acts. It talks to the server's
- * OpenAI-style endpoint (/v1/chat/completions) with browser tools, because only the phone can
- * reach this browser.
+ * Turns that run on this phone: the server's model decides, the phone's browser or the phone itself
+ * acts. It talks to the server's OpenAI-style endpoint (/v1/chat/completions) with their tools,
+ * because only the phone can reach them.
  */
 object BrowserAgent {
-    /** Most browser steps in one turn, so a confused model cannot loop forever. */
+    /** Most steps in one turn, so a confused model cannot loop forever. */
     const val MAX_STEPS = 25
 
     val instructions = """
@@ -56,16 +56,16 @@ object BrowserAgent {
     /** The names of [tools]; the model may ask for nothing else. */
     val names = tools.objects().map { it.getJSONObject("function").getString("name") }.toSet()
 
-    /** The system message: the browser instructions, then the chat's own ([extra]: its settings' and its agent's). */
-    fun system(extra: List<String> = emptyList()) = Completions.message("system", (listOf(instructions) + extra.filter(String::isNotBlank)).joinToString("\n\n"))
+    /** The system message: how to use the tools, then the chat's own ([extra]: its settings' and its agent's). */
+    fun system(extra: List<String>) = Completions.message("system", extra.filter(String::isNotBlank).joinToString("\n\n"))
 
-    /** The model's starting messages: the browser instructions, then the chat so far. */
-    fun start(lines: List<Line>) = JSONArray().put(system()).apply {
+    /** The model's starting messages: room for the system message, then the chat so far. */
+    fun start(lines: List<Line>) = JSONArray().put(system(listOf(instructions))).apply {
         lines.filter { it.role == "user" || it.role == "assistant" }.forEach { put(Completions.message(it.role, it.text)) }
     }
 
     /**
-     * Runs one turn: asks the model, carries out the browser steps it asks for, and repeats until it
+     * Runs one turn: asks the model, carries out the steps it asks for with [tools], and repeats until it
      * answers in words. It thinks and writes as the chat's [settings] say. [messages] grows with the whole
      * exchange. Returns the model's answer.
      */
@@ -75,6 +75,7 @@ object BrowserAgent {
         messages: JSONArray,
         settings: ChatSettings,
         vision: Boolean,
+        tools: JSONArray = this.tools,
         act: suspend (String, JSONObject) -> JSONObject,
         onStep: (String) -> Unit,
         onLine: (Line) -> Unit,
@@ -89,12 +90,12 @@ object BrowserAgent {
                 val args = runCatching { JSONObject(call.getJSONObject("function").text("arguments")) }.getOrDefault(JSONObject())
                 onStep(doing(name, args))
                 val result = act(name, args)
-                onLine(Line("tool", Chats.BROWSED + done(result)))
+                onLine(Line("tool", (if (name in names) Chats.BROWSED else Chats.PHONED) + done(result)))
                 messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.text("id")).put("content", withoutPicture(result)))
                 if (vision && result.text("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
             }
         }
-        return "I stopped after $MAX_STEPS browser steps. Tell me if I should carry on."
+        return "I stopped after $MAX_STEPS steps. Tell me if I should carry on."
     }
 
     /** What the browser is about to do, for the bubble. */
@@ -110,7 +111,8 @@ object BrowserAgent {
             else -> "Scrolling to a part of the page"
         }
         "browser_back" -> "Going back"
-        else -> "Reading the page"
+        "browser_look" -> "Reading the page"
+        else -> "Using the phone"
     }
 
     /** What happened, in plain words, for the chat. */
@@ -145,17 +147,19 @@ object BrowserAgent {
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$jpeg"))),
     )
 
-    private infix fun Pair<String, String>.describedAs(text: String) = Triple(first, second, text)
-
-    private fun tool(name: String, description: String, vararg params: Triple<String, String, String>, optional: Set<String> = setOf("submit")) = JSONObject()
-        .put("type", "function")
-        .put(
-            "function",
-            JSONObject().put("name", name).put("description", description).put(
-                "parameters",
-                JSONObject().put("type", "object")
-                    .put("properties", JSONObject().apply { params.forEach { (key, type, text) -> put(key, JSONObject().put("type", type).put("description", text)) } })
-                    .put("required", JSONArray(params.map { it.first }.filter { it !in optional })),
-            ),
-        )
 }
+
+infix fun Pair<String, String>.describedAs(text: String) = Triple(first, second, text)
+
+/** A tool as the model is told of it, with its [params]: name, type and meaning. */
+fun tool(name: String, description: String, vararg params: Triple<String, String, String>, optional: Set<String> = setOf("submit")) = JSONObject()
+    .put("type", "function")
+    .put(
+        "function",
+        JSONObject().put("name", name).put("description", description).put(
+            "parameters",
+            JSONObject().put("type", "object")
+                .put("properties", JSONObject().apply { params.forEach { (key, type, text) -> put(key, JSONObject().put("type", type).put("description", text)) } })
+                .put("required", JSONArray(params.map { it.first }.filter { it !in optional })),
+        ),
+    )

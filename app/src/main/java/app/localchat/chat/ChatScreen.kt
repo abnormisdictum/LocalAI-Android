@@ -232,9 +232,9 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     // A chat opened at a found message stays there until the person writes.
     val found = vm.conversation.found
     val background = vm.conversation.helpers.isNotEmpty() || vm.conversation.now?.loops.orEmpty().isNotEmpty()
-    val browserAsk = vm.conversation.current?.id?.takeIf { vm.browser.ask(it) != null }
-    val end = if (background || browserAsk != null) rows.size else maxOf(rows.lastIndex, 0)
-    LaunchedEffect(following, shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, browserAsk, padding.calculateBottomPadding()) {
+    val localAsk = vm.conversation.current?.id?.takeIf { vm.local.ask(it) != null }
+    val end = if (background || localAsk != null) rows.size else maxOf(rows.lastIndex, 0)
+    LaunchedEffect(following, shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, localAsk, padding.calculateBottomPadding()) {
         if (following) list.scrollToItem(end, Int.MAX_VALUE)
     }
     LaunchedEffect(found, rows.isEmpty()) {
@@ -262,7 +262,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
                 }
             }
         }
-        browserAsk?.let { chat -> item(key = "browser") { BrowserAskCard(chat, vm.browser) } }
+        localAsk?.let { chat -> item(key = "local") { LocalAskCard(chat, vm.local) } }
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
     if (!following && list.canScrollForward) Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding() + 12.dp), contentAlignment = Alignment.BottomCenter) {
@@ -279,14 +279,14 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
 /**
  * What one message or reply offers. Everyone can copy; editing, writing again and forking need it to be
  * saved on the server and no reply running; replying needs it saved. A reply forks from its last saved
- * line. Browser chats keep their new lines on the phone until the browser closes, so they offer copy only.
+ * line. Chats that run on this phone keep their new lines here until they are saved, so they offer copy only.
  * [onShow] scrolls to a turn, for a quote to show where it came from.
  */
 private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: (Line) -> Unit, onShow: (Int) -> Unit): MessageActions? {
     if (vm.conversation.busy && index == shown.lastIndex) return null // still being written
     val turn = shown[index]
     val line = savedLine(turn)
-    val saved = line.seq > 0 && vm.conversation.current?.id !in vm.browser.open
+    val saved = line.seq > 0 && vm.conversation.current?.id !in vm.local.open
     val onServer = saved && !vm.conversation.busy
     val quoted = (turn as? Turn.Asked)?.let { Quotes.split(it.line.text).first }
     val answer = (turn as? Turn.Answered)?.text?.trim().orEmpty()
@@ -331,7 +331,7 @@ private fun replyTo(shown: List<Turn>, index: Int): Reply? {
 @Composable
 private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     val agent = vm.conversation.agent?.name
-    val browser = vm.conversation.current?.id in vm.browser.open
+    val browser = vm.conversation.current?.id in vm.local.browsing
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when {
             browser -> Icon(Icons.Outlined.Language, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)

@@ -57,6 +57,7 @@ import app.localchat.AppViewModel
 import app.localchat.agents.Agents
 import app.localchat.chat.Switch as ToolSwitch
 import app.localchat.core.optional
+import app.localchat.phone.PhoneSwitches
 import app.localchat.ui.AskText
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Hint
@@ -78,6 +79,7 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var naming by remember { mutableStateOf(false) }
     LaunchedEffect(box) { box.load() }
+    val phone = vm.conversation.current?.id?.let(vm.local::phone).orEmpty()
     val skills = box.rows.filter { it.kind == SwitchKind.SKILL }
     val helpers = box.rows.firstOrNull { it.id == Tools.SAVED_AGENTS }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
@@ -86,7 +88,7 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             if (vm.setups.available && box.rows.isNotEmpty()) TextButton(onClick = { naming = true }) { Text("Save as setup") }
         }
         PrimaryTabRow(tab, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-            listOf("Tools", "Skills" + count(skills.count { it.on }), "Helpers" + count(agents.size.takeIf { helpers?.on == true } ?: 0)).forEachIndexed { index, title ->
+            listOf("Tools", "Skills" + count(skills.count { it.on }), "Helpers" + count(agents.size.takeIf { helpers?.on == true } ?: 0), "Phone" + count(phone.size)).forEachIndexed { index, title ->
                 Tab(tab == index, onClick = { tab = index }, text = { Text(title) })
             }
         }
@@ -102,15 +104,16 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     if (skills.isEmpty() && !box.busy) item { Hint("No skills on the server yet.") }
                     items(skills, key = { it.id }) { SwitchRow(it, Icons.Outlined.AutoStories) { on -> box.set(it, on) } }
                 }
-                else -> {
+                2 -> {
                     if (helpers == null) { if (!box.busy) item { Hint("This chat can't hand tasks to saved agents.") } }
                     else item { SwitchRow(helpers.copy(detail = helpers.detail.ifBlank { "The model may hand tasks to your saved agents." }), Icons.Outlined.SmartToy) { on -> box.set(helpers, on) } }
                     if (helpers?.on == true) items(agents, key = { it.id }) { agent ->
                         PanelRow(agent.name, agent.description.ifBlank { "Type /agent ${agent.name} and a task" }, Icons.Outlined.SmartToy)
                     }
                 }
+                else -> item { PhoneSwitches(vm.phone, phone, free = !vm.conversation.busy, onSet = vm::allowPhone) }
             }
-            item { Hint(if (box.draft) "These apply from your first message." else "Changes apply from the next reply.") }
+            if (tab != 3) item { Hint(if (box.draft) "These apply from your first message." else "Changes apply from the next reply.") }
         }
     }
     if (naming) AskText("Save as setup", "Name", Icons.Outlined.Bookmark, action = "Save", onDismiss = { naming = false }, onDone = { naming = false; onDismiss(); vm.saveSetup(it, box.rows) })

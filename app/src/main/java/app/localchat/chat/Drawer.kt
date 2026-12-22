@@ -127,7 +127,7 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose
                 item(key = "header $title") { GroupHeader(title) }
                 items(chats, key = { it.id }) { chat ->
                     ChatRow(
-                        chat, vm, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.browser.open,
+                        chat, vm, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.local.browsing,
                         working = vm.working(chat), unread = chat.id in vm.chatList.unread,
                         onOpen = { vm.open(chat); onClose() },
                     )

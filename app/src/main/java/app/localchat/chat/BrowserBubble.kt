@@ -32,8 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.browser.BrowserActivity
-import app.localchat.browser.BrowserChats
+import app.localchat.browser.BrowserAsk
 import app.localchat.browser.Engine
+import app.localchat.browser.LocalChats
+import app.localchat.browser.PhoneAsk
+import app.localchat.phone.PhoneAskCard
 import app.localchat.projects.chats
 import app.localchat.ui.Dot
 import app.localchat.ui.Hint
@@ -42,13 +45,13 @@ import app.localchat.ui.toggle
 /** The top-bar globe: asks before this chat may use the browser. Shown only while the browser is off here. */
 @Composable
 fun BrowserButton(vm: AppViewModel) {
-    if (vm.conversation.current?.id in vm.browser.open) return
+    if (vm.conversation.current?.id in vm.local.browsing) return
     var asking by remember { mutableStateOf(false) }
     IconButton(onClick = { asking = true }, enabled = !vm.conversation.busy && vm.session.config.model.isNotBlank()) { Icon(Icons.Outlined.Language, "Use the browser in this chat") }
     if (!asking) return
     val close = { asking = false }
-    if (vm.browser.open.size >= Engine.MAX_TABS) {
-        val names = vm.chatList.chats.filter { it.id in vm.browser.open }.joinToString { "“${it.title.ifBlank { "New chat" }}”" }
+    if (vm.local.browsing.size >= Engine.MAX_TABS) {
+        val names = vm.chatList.chats.filter { it.id in vm.local.browsing }.joinToString { "“${it.title.ifBlank { "New chat" }}”" }
         AlertDialog(
             onDismissRequest = close,
             icon = { Icon(Icons.Outlined.Language, null) },
@@ -78,12 +81,12 @@ fun BrowserButton(vm: AppViewModel) {
 /** The bubble that stays above the message box while this chat's browser is open: tap to watch, × to close it. */
 @Composable
 fun BrowserBubble(vm: AppViewModel) {
-    val chat = vm.conversation.current?.takeIf { it.id in vm.browser.open } ?: return
+    val chat = vm.conversation.current?.takeIf { it.id in vm.local.browsing } ?: return
     val context = LocalContext.current
-    val step = vm.browser.step(chat.id)
+    val step = vm.local.step(chat.id)
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Surface(
-            onClick = { context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, vm.browser.tab(chat.id))) },
+            onClick = { context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, vm.local.tab(chat.id))) },
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.primaryContainer,
             shadowElevation = 3.dp,
@@ -100,10 +103,16 @@ fun BrowserBubble(vm: AppViewModel) {
     }
 }
 
-/** What this chat's browser may only do when the person says so, with their answer; nothing when it waits for nothing. */
+/** What a turn here may only do when the person says so, with their answer; nothing when it waits for nothing. */
 @Composable
-fun BrowserAskCard(chat: String, browser: BrowserChats) {
-    val ask = browser.ask(chat) ?: return
+fun LocalAskCard(chat: String, local: LocalChats) = when (val ask = local.ask(chat)) {
+    is BrowserAsk -> BrowserAskCard(chat, local, ask)
+    is PhoneAsk -> PhoneAskCard(ask)
+    null -> Unit
+}
+
+@Composable
+private fun BrowserAskCard(chat: String, browser: LocalChats, ask: BrowserAsk) {
     val form = ask.form
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AskFrame(if (form == null) "Open a page on your home network?" else "Send this form?") {
