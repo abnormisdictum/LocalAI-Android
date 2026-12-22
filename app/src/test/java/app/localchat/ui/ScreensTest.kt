@@ -70,7 +70,7 @@ class ScreensTest {
         executor = Executors.newCachedThreadPool()
         createContext("/") { exchange ->
             val call = "${exchange.requestMethod} ${exchange.requestURI.path}"
-            if (call.endsWith("/events")) return@createContext heartbeats(exchange)
+            if (call.endsWith("/events")) return@createContext stream(exchange, if (call == "GET /api/chats/c1/events") events else LinkedBlockingQueue())
             sent[call] = exchange.requestBody.readBytes().decodeToString()
             val body = answers[call]
             val bytes = (body ?: "{}").toByteArray()
@@ -83,8 +83,8 @@ class ScreensTest {
     /** What the open chat's event stream says next. */
     private val events = LinkedBlockingQueue<String>()
 
-    /** A chat's event stream, open until the test ends. */
-    private fun heartbeats(exchange: HttpExchange) {
+    /** An event stream that says [events], open until the test ends. The app follows several at once, so each has its own. */
+    private fun stream(exchange: HttpExchange, events: LinkedBlockingQueue<String>) {
         exchange.sendResponseHeaders(200, 0)
         runCatching { while (true) exchange.responseBody.apply { write(((events.poll(100, TimeUnit.MILLISECONDS)?.let { "data: $it" } ?: ": heartbeat") + "\n\n").toByteArray()); flush() } }
     }
