@@ -40,6 +40,8 @@ object Agents {
     suspend fun list(config: ServerConfig) =
         Json.objects(JSONObject(Api.get(config, BASE)).getJSONArray("agents")).map(::agent)
 
+    suspend fun get(config: ServerConfig, id: String) = agent(JSONObject(Api.get(config, Api.path(BASE, id))))
+
     /**
      * Creates the agent when it has no id yet, otherwise updates it. The server replaces the whole agent, so
      * the update starts from what it has now: everything this app doesn't show stays as it was set there.

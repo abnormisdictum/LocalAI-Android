@@ -13,8 +13,12 @@ object Completions {
     suspend fun reply(config: ServerConfig, request: JSONObject): JSONObject =
         JSONObject(Api.post(config, "/v1/chat/completions", request.toString())).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
 
-    /** A request for [model] with [messages]. */
-    fun request(model: String, messages: JSONArray): JSONObject = JSONObject().put("model", model).put("messages", messages)
+    /** A request for [model] with [messages], answered as [settings] say (its instructions are the caller's to add). */
+    fun request(model: String, messages: JSONArray, settings: ChatSettings = ChatSettings()): JSONObject = JSONObject().put("model", model).put("messages", messages)
+        .putOpt("temperature", settings.temperature)
+        .putOpt("top_p", settings.topP)
+        .putOpt("top_k", settings.topK)
+        .putOpt("reasoning_effort", settings.reasoningEffort.ifBlank { null })
 
     fun message(role: String, text: String): JSONObject = JSONObject().put("role", role).put("content", text)
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -20,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,10 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.browser.BrowserActivity
+import app.localchat.browser.BrowserChats
 import app.localchat.browser.Engine
 
 /** The top-bar globe: asks before this chat may use the browser. Shown only while the browser is off here. */
@@ -60,6 +64,7 @@ fun BrowserButton(vm: AppViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("It can open websites and click, type and scroll on them for you, in a private browser on this phone.")
                     Text("A bubble stays above the message box while it's on. Tap it to watch, or to step in yourself.")
+                    Text("It asks you before it opens an address on your home network or sends a form.")
                     Text("Only this chat gets the browser. Close it when you're done: the conversation is saved, and the pages and sign-ins are forgotten.")
                 }
             },
@@ -89,6 +94,35 @@ fun BrowserBubble(vm: AppViewModel) {
                     Text(if (step != null) "Tap to watch" else "Tap to see the page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                 }
                 IconButton(onClick = vm::closeBrowser) { Icon(Icons.Outlined.Close, "Close the browser") }
+            }
+        }
+    }
+}
+
+/** What this chat's browser may only do when the person says so, with their answer; nothing when it waits for nothing. */
+@Composable
+fun BrowserAskCard(chat: String, browser: BrowserChats) {
+    val ask = browser.ask(chat) ?: return
+    val form = ask.form
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AskFrame(if (form == null) "Open a page on your home network?" else "Send this form?") {
+            if (form == null) {
+                Text("The assistant wants to open ${ask.host}. Pages there can control your devices.", style = MaterialTheme.typography.bodyMedium)
+                Hint("Allowing it covers this address until the browser closes.")
+            } else {
+                Text("To ${ask.host}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (form.isNotEmpty()) Text(form, style = MaterialTheme.typography.bodyMedium)
+            }
+            YesNo(if (form == null) "Open" else "Send", if (form == null) "Don't open" else "Don't send") { ask.answer.complete(it) }
+        }
+        if (form != null) {
+            val on = browser.asksForForms(chat)
+            Row(Modifier.toggleable(on, role = Role.Switch) { browser.askForForms(chat, it) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ask before sending forms", style = MaterialTheme.typography.bodyMedium)
+                    Hint("Searches are sent without asking. Turning this off lasts until the browser closes.")
+                }
+                Switch(on, onCheckedChange = null)
             }
         }
     }

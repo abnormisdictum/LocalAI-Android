@@ -79,7 +79,8 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **Sees the page** as text, and as a picture when your model can see images.
 - **Ad blocking built in:** uBlock Origin and Decentraleyes come with the app.
 - **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone and nothing is shared between chats. Up to three chats can use the browser at the same time.
-- **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list, and the browser is fully unloaded once no chat uses it.
+- **Asks first.** It asks you before it opens an address on your home network, and before it sends a form, showing what is filled in. Searches need no question, and you can turn the question about forms off until the browser closes.
+- **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list (as a chat of its own when the one you started from has an agent, files or other things a copy would lose), and the browser is fully unloaded once no chat uses it.
 
 ### Projects
 - Open **Projects** at the top of the side panel: filter by active, archived or broken, make a new one, or open one.
@@ -171,7 +172,7 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 - **No backups of your data.** The app's data is excluded from cloud backup and from device-to-device transfer.
 - **Files:** the app only reads files you pick yourself, to send in a chat or add to a knowledge collection. Photos taken and voice notes recorded for a message wait in the app's private cache and are deleted once sent. The Talk assistant keeps no recordings.
 - **HTTPS** trusts only the system's certificate authorities. Plain `http` is allowed because LocalAI usually runs on a home network. Use HTTPS if your network isn't trusted.
-- **The browser is the one exception**, because visiting websites is its job, and it is opt-in for each chat. It runs in its own sealed-off process, with private sessions, strict tracking protection, no saved passwords, no remote debugging and no Google Safe Browsing lookups. It opens only web pages. It refuses downloads and links to other apps, and it never gives pages your camera, microphone, location or notifications. uBlock Origin may refresh its filter lists from the internet while the browser is open. Passkeys aren't supported in this browser.
+- **The browser is the one exception**, because visiting websites is its job, and it is opt-in for each chat. It runs in its own sealed-off process, with private sessions, strict tracking protection, no saved passwords, no remote debugging and no Google Safe Browsing lookups. It opens only web pages, and one on your home network only after you allow that address; pages from the internet can't reach into your home network. It refuses downloads and links to other apps, and it never gives pages your camera, microphone, location or notifications. uBlock Origin may refresh its filter lists from the internet while the browser is open. Passkeys aren't supported in this browser.
 - **Release builds** are minified and not debuggable.
 
 ---

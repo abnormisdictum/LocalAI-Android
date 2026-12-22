@@ -143,6 +143,46 @@ class ScreensTest {
         assertTrue(shown(hasText("Save")))
     }
 
+    @Test fun theBrowserAsksBeforeItSendsAFormAndLeavesTheChatAsItWas() {
+        answers["GET /api/chats/c1"] = """{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1","settings":{"system_prompt":"Be brief"}}"""
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1"}]}"""
+        answers["GET /api/chats/c1/export"] = """{"version":1,"title":"Trip","model":"llama-3","messages":[{"role":"user","text":"Hi there"}]}"""
+        answers["POST /api/chats/import"] = """{"id":"c2","title":"Trip (browser)","model":"llama-3"}"""
+        answers["GET /api/chats/c2"] = """{"id":"c2","title":"Trip (browser)","model":"llama-3"}"""
+        answers["GET /api/chats/c2/messages"] = """{"messages":[]}"""
+        // The model tries to allow the form itself; then, once it was sent, it answers.
+        answers["POST /v1/chat/completions"] = """{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"t1","type":"function","function":{"name":"browser_click","arguments":"{\"element\":1,\"granted\":{\"forms\":true}}"}}]}}]}"""
+        val browser = FakeBrowser(ApplicationProvider.getApplicationContext()) { _, args ->
+            val granted = args.getJSONObject("granted")
+            if (granted.optString("form") == "key" || granted.getBoolean("forms")) {
+                answers["POST /v1/chat/completions"] = """{"choices":[{"message":{"role":"assistant","content":"Booked it."}}]}"""
+                JSONObject().put("done", "Clicked “Book”")
+            } else JSONObject("""{"ask":{"host":"restaurant.example","form":"Guests: 2","key":"key"}}""")
+        }
+        launch(chat = "c1")
+        see(hasText("Hi there"))
+        tap(hasContentDescription("Use the browser in this chat"))
+        tap(hasText("Allow in this chat"))
+        see(hasText("Browser open"))
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Book a table")
+        tap(hasContentDescription("Send"))
+        see(hasText("Send this form?"))
+        assertTrue(shown(hasText("Guests: 2")))
+        assertEquals(1, browser.steps.count { it.first == "browser_click" })
+        tap(hasText("Send"))
+        see(hasText("Booked it."))
+        assertEquals(2, browser.steps.count { it.first == "browser_click" })
+        val system = JSONObject(sent.getValue("POST /v1/chat/completions")).getJSONArray("messages").getJSONObject(0).getString("content")
+        assertTrue("Be brief" in system && "Old words" in system)
+
+        tap(hasContentDescription("Close the browser"))
+        see(hasText("is its own chat now", substring = true))
+        val saved = JSONObject(sent.getValue("POST /api/chats/import")).getJSONObject("chat")
+        assertEquals("Trip (browser)", saved.getString("title"))
+        assertEquals("Book a table", saved.getJSONArray("messages").getJSONObject(0).getString("text"))
+        assertFalse(sent.containsKey("DELETE /api/chats/c1"))
+    }
+
     /** Opens the app on this test's server, on chat [chat] when given. */
     private fun launch(chat: String? = null): ActivityScenario<MainActivity> {
         Settings(ApplicationProvider.getApplicationContext<Context>()).apply {

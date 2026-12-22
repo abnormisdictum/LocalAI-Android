@@ -1,5 +1,7 @@
 package app.localchat.browser
 
+import app.localchat.ChatSettings
+import app.localchat.Chats
 import app.localchat.Completions
 import app.localchat.Json
 import app.localchat.Line
@@ -23,6 +25,7 @@ object BrowserAgent {
         After each step you get the page again as text, and as a picture when you can see images.
         Never enter passwords, payment details or other secrets unless the user gave them to you in this chat for
         exactly that; ask the user to sign in themselves instead (they can open the browser and tap in it).
+        The user is asked before a form is sent or a home network address opens. If they say no, don't try another way.
         When you are done, answer the user in plain words.
     """.trimIndent().replace("\n", " ")
 
@@ -49,26 +52,34 @@ object BrowserAgent {
         ),
     )
 
+    /** The names of [tools]; the model may ask for nothing else. */
+    val names = Json.objects(tools).map { it.getJSONObject("function").getString("name") }.toSet()
+
+    /** The system message: the browser instructions, then the chat's own ([extra]: its settings' and its agent's). */
+    fun system(extra: List<String> = emptyList()) = Completions.message("system", (listOf(instructions) + extra.filter(String::isNotBlank)).joinToString("\n\n"))
+
     /** The model's starting messages: the browser instructions, then the chat so far. */
-    fun start(lines: List<Line>) = JSONArray().put(Completions.message("system", instructions)).apply {
+    fun start(lines: List<Line>) = JSONArray().put(system()).apply {
         lines.filter { it.role == "user" || it.role == "assistant" }.forEach { put(Completions.message(it.role, it.text)) }
     }
 
     /**
      * Runs one turn: asks the model, carries out the browser steps it asks for, and repeats until it
-     * answers in words. [messages] grows with the whole exchange. Returns the model's answer.
+     * answers in words. It thinks and writes as the chat's [settings] say. [messages] grows with the whole
+     * exchange. Returns the model's answer.
      */
     suspend fun turn(
         config: ServerConfig,
         model: String,
         messages: JSONArray,
+        settings: ChatSettings,
         vision: Boolean,
         act: suspend (String, JSONObject) -> JSONObject,
         onStep: (String) -> Unit,
         onLine: (Line) -> Unit,
     ): String {
         repeat(MAX_STEPS) {
-            val reply = Completions.reply(config, Completions.request(model, compact(messages)).put("tools", tools))
+            val reply = Completions.reply(config, Completions.request(model, compact(messages), settings).put("tools", tools))
             messages.put(reply)
             val calls = Json.objects(reply.optJSONArray("tool_calls"))
             if (calls.isEmpty()) return Completions.text(reply)
@@ -77,7 +88,7 @@ object BrowserAgent {
                 val args = runCatching { JSONObject(call.getJSONObject("function").optString("arguments")) }.getOrDefault(JSONObject())
                 onStep(doing(name, args))
                 val result = act(name, args)
-                onLine(Line("tool", "Browser: " + done(result)))
+                onLine(Line("tool", Chats.BROWSED + done(result)))
                 messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.optString("id")).put("content", withoutPicture(result)))
                 if (vision && result.optString("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
             }

@@ -98,16 +98,71 @@ function fill(el, text) {
   if (setter && setter.set) setter.set.call(el.wrappedJSObject || el, text); else el.value = text;
 }
 
+/** A field's name, as the page shows it. */
+const named = (el) => ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute("aria-label") || el.placeholder || el.name || "")
+  .trim().replace(/\s+/g, " ").slice(0, 60);
+
+/** What is filled into a form (or one field outside of any), a line each, for the person to check. Passwords stay hidden. */
+function filled(fields) {
+  const lines = fields.map((el) => {
+    if (el.matches("[type=checkbox], [type=radio]") && !el.checked) return "";
+    const value = el.type === "password" ? (el.value && "••••") : el.type === "checkbox" ? "yes"
+      : el.selectedOptions ? [...el.selectedOptions].map((o) => o.text).join(", ") : el.isContentEditable ? el.innerText : el.value;
+    const text = String(value || "").trim().slice(0, 200);
+    return text && (named(el) ? named(el) + ": " : "") + text;
+  }).filter(Boolean);
+  return lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\nand " + (lines.length - 12) + " more" : "");
+}
+
+/** One field that asks for words to look for. */
+const searches = (fields) => {
+  const typed = fields.filter((el) => !el.matches("select, [type=checkbox], [type=radio]"));
+  const el = typed[0];
+  return typed.length === 1 && el.type !== "password" && (el.type === "search" || el.enterKeyHint === "search" || !!el.closest("[role=search]") ||
+    el.getAttribute("role") === "searchbox" || /^(q|query|s|search.*|keywords?)$/i.test(el.name || "") || /search/i.test(named(el)));
+};
+
+/**
+ * What to ask the person before a form (or [el], a field outside of any) is sent; null when it may go:
+ * it only searches, or they allowed all forms, or this one with exactly what is in it now.
+ */
+function askFirst(form, el, granted) {
+  const fields = form ? [...form.elements].filter((f) => f.matches("input, textarea, select") && !f.matches("[type=hidden], [type=submit], [type=button], [type=reset], [type=image]")) : [el];
+  if (granted.forms || searches(fields)) return null;
+  const host = new URL((form && form.getAttribute("action")) || location.href, location.href).host;
+  const text = filled(fields);
+  const key = host + "\n" + text;
+  return granted.form === key ? null : { ask: { host, form: text, key } };
+}
+
+/** Does [act], holding back any form it would send that the person must see first; returns what to ask them, or null. */
+function holding(granted, act) {
+  let held = null;
+  const guard = (event) => {
+    const ask = askFirst(event.target, null, granted);
+    if (!ask) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    held = ask;
+  };
+  addEventListener("submit", guard, true);
+  try { act(); } finally { removeEventListener("submit", guard, true); }
+  return held;
+}
+
 const actions = {
   look,
-  click({ element: n }) {
+  click({ element: n, granted = {} }) {
     const el = element(n);
+    const words = label(el);
+    const button = el.closest("button, input");
+    const ask = button && button.form && /^(submit|image)$/.test(button.type) ? askFirst(button.form, null, granted) : null;
+    if (ask) return ask;
     mark(el, "Clicking");
     el.focus();
-    el.click();
-    return { done: "Clicked “" + label(el) + "”" };
+    return holding(granted, () => el.click()) || { done: "Clicked “" + words + "”" };
   },
-  type({ element: n, text, submit }) {
+  type({ element: n, text, submit, granted = {} }) {
     const el = element(n);
     mark(el, "Typing");
     el.focus();
@@ -115,10 +170,15 @@ const actions = {
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     if (submit) {
+      const ask = askFirst(el.form, el, granted);
+      if (ask) return ask;
       const key = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true };
-      el.dispatchEvent(new KeyboardEvent("keydown", key));
-      el.dispatchEvent(new KeyboardEvent("keyup", key));
-      if (el.form) el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit();
+      const held = holding(granted, () => {
+        el.dispatchEvent(new KeyboardEvent("keydown", key));
+        el.dispatchEvent(new KeyboardEvent("keyup", key));
+        if (el.form) el.form.requestSubmit();
+      });
+      if (held) return held;
     }
     return { done: "Typed into “" + label(el) + "”" + (submit ? " and sent it" : "") };
   },
