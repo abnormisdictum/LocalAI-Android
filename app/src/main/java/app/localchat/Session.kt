@@ -63,6 +63,14 @@ class Session(private val settings: Settings) {
         settings.saveDevMode(on)
     }
 
+    /** Whether the server may guess the age, gender and mood of people in pictures and recordings; off until the person turns it on. */
+    var guess by mutableStateOf(settings.loadGuess()); private set
+
+    fun saveGuess(on: Boolean) {
+        guess = on
+        settings.saveGuess(on)
+    }
+
     /** The chat that was open when the app was last used, on this server; null when it was a new chat. */
     val lastChat get() = settings.loadLastChat()
 

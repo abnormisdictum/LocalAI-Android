@@ -19,6 +19,8 @@ import app.localchat.MainActivity
 import app.localchat.R
 import app.localchat.chat.Chat
 import app.localchat.chat.Line
+import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.talk.Spoken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -152,6 +154,11 @@ class Alerts private constructor(private val context: Context) {
         )
     }
 
+    /** Something the person asked for is made, and is at [path]; or it isn't, and [why]. */
+    fun made(title: String, path: String?, why: String = "") {
+        if (!onScreen) post(MADE + title, REPLIES, if (path == null) "Couldn't be made" else "Ready", title, why, Opened(page = if (path == null) Page(Place.CREATE) else Page(Place.MADE, path))) {}
+    }
+
     /** Says in place of notification [tag] how its button went. */
     fun result(tag: String, title: String, text: String) = post(tag, UPDATES, "LocalAI", title, text, Opened(inbox = true)) { setTimeoutAfter(RESULT_MS) }
 
@@ -159,13 +166,13 @@ class Alerts private constructor(private val context: Context) {
 
     private fun button(label: String, call: PendingIntent, locked: Boolean) = NotificationCompat.Action.Builder(0, label, call).setAuthenticationRequired(locked).build()
 
-    /** Where a tap leads: a chat, or the inbox. */
-    private data class Opened(val chat: String? = null, val inbox: Boolean = false)
+    /** Where a tap leads: a page, a chat, or the inbox. */
+    private data class Opened(val chat: String? = null, val inbox: Boolean = false, val page: Page? = null)
 
     private fun post(tag: String, channel: Pair<String, String>, kind: String, title: String, text: String, opened: Opened, more: NotificationCompat.Builder.() -> Unit) {
         if (!allowed) return
         manager.createNotificationChannel(NotificationChannel(channel.first, channel.second, if (channel == NEEDS_YOU) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT))
-        val tap = Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN).setData(Uri.fromParts("alert", tag, null)).putExtra(MainActivity.CHAT, opened.chat)
+        val tap = Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN).setData(Uri.fromParts("alert", tag, null)).putExtra(MainActivity.CHAT, opened.chat).putExtra(MainActivity.PAGE, opened.page?.write())
         fun plain() = NotificationCompat.Builder(context, channel.first).setSmallIcon(R.drawable.ic_notification).setSubText(kind)
         manager.notify(
             tag, ID,
@@ -181,7 +188,7 @@ class Alerts private constructor(private val context: Context) {
     /** Takes away what was read, answered or deleted elsewhere. */
     private fun tidy(mail: Mail) {
         val current = mail.asks.map { ASK + it.id } + mail.news.filterNot(News::read).map { NEWS + it.id }
-        shown { !it.startsWith(CHAT) && it !in current }.forEach(::cancel)
+        shown { !it.startsWith(CHAT) && !it.startsWith(MADE) && it !in current }.forEach(::cancel)
     }
 
     private fun shown(which: (String) -> Boolean) = manager.activeNotifications.filter { it.id == ID }.mapNotNull { it.tag }.filter(which)
@@ -197,6 +204,7 @@ class Alerts private constructor(private val context: Context) {
         private const val ASK = "ask:"
         private const val NEWS = "news:"
         private const val CHAT = "chat:"
+        private const val MADE = "made:"
 
         /** The most news shown at once; the rest is in the inbox. */
         private const val MOST = 5

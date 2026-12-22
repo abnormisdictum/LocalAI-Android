@@ -11,8 +11,11 @@ import java.net.URLDecoder
 enum class Place(val web: String = "", val needs: String = "") {
     CHAT("/app/chats/{}"), INBOX, SEARCH, SETTINGS, LICENSES,
 
+    // Making things: the form of an order, what was made, looking into a picture or a recording, and one's own voices.
+    MAKE, MADE, FIND(needs = "detection"), WHO(needs = "voice_recognition"), VOICES,
+
     // The other places of the dock.
-    LIBRARY, AGENTS("/app/agents", "agents"), MORE,
+    CREATE, LIBRARY, AGENTS("/app/agents", "agents"), MORE,
 
     FILES("/app/files"), FILE,
     KNOWLEDGE("/app/collections", "collections"), COLLECTION("/app/collections/{}", "collections"),
@@ -105,7 +108,7 @@ data class Trail(val pages: List<Page> = listOf(HOME)) {
 
     companion object {
         val HOME = Page(Place.CHAT)
-        val DOCK = listOf(Place.CHAT, Place.LIBRARY, Place.AGENTS, Place.MORE)
+        val DOCK = listOf(Place.CHAT, Place.CREATE, Place.LIBRARY, Place.AGENTS, Place.MORE)
 
         fun read(text: String) = Trail(listOf(HOME) + text.lines().drop(1).mapNotNull(Page::read))
     }

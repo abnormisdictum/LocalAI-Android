@@ -12,9 +12,8 @@ import java.time.format.DateTimeFormatter
 /** Now, for naming a photo or voice note so it never replaces an earlier one in the chat's folder. */
 fun stamp(): String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss"))
 
-/** Records one voice note from the microphone into the [outbox], as AAC in an MP4 file; recording starts at once. */
-class VoiceRecorder(context: Context) {
-    private val file = File(outbox(context.cacheDir), "Voice note ${stamp()}.m4a")
+/** Records one voice note from the microphone into [file], as AAC in an MP4 file; recording starts at once. */
+class VoiceRecorder(context: Context, private val file: File = File(outbox(context.cacheDir), "Voice note ${stamp()}.m4a")) {
     private val started = SystemClock.elapsedRealtime()
     private val recorder = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()).apply {
         setAudioSource(MediaRecorder.AudioSource.MIC)

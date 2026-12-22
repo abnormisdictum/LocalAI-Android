@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.localchat.automations.Saved
@@ -30,6 +31,7 @@ import app.localchat.chat.Switches
 import app.localchat.chat.Toolbox
 import app.localchat.chat.finish
 import app.localchat.chat.outbox
+import app.localchat.chat.pending
 import app.localchat.core.Errors
 import app.localchat.core.Page
 import app.localchat.core.Place
@@ -149,6 +151,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun askAbout(path: String, newChat: Boolean) {
         if (newChat) startChat() else goTo = Trail.HOME
         draft.dictate("About my file “$path”:")
+    }
+
+    /** Starts a chat with [file] attached (a path in the person's files, or an address on this phone) and [words] in the box. */
+    fun bring(file: String, words: String = "") = feedback.attempt {
+        val app = getApplication<Application>()
+        val attached = if (!file.startsWith("/")) app.contentResolver.pending(file.toUri()) else {
+            val copy = Files.borrow(session.http, file, app.cacheDir)
+            PendingFile(copy.toUri(), copy.name, Files.mime(copy.name), copy.length(), temporary = copy)
+        }
+        startChat()
+        draft.add(attached)
+        draft.write(words)
     }
 
     /** Starts a chat that asks for an automation, which the model then proposes; the person finishes the words. */

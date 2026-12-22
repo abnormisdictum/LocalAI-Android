@@ -37,6 +37,11 @@ class Settings(private val prefs: SharedPreferences) {
 
     fun saveDevMode(on: Boolean) = prefs.edit { putBoolean(KEY_DEV_MODE, on) }
 
+    /** Guesses about people in pictures and recordings are off until the person turns them on. */
+    fun loadGuess() = prefs.getBoolean(KEY_GUESS, false)
+
+    fun saveGuess(on: Boolean) = prefs.edit { putBoolean(KEY_GUESS, on) }
+
     /** The id of the chat that was open last, reopened when the app starts; null after a new chat. */
     fun loadLastChat(): String? = prefs.getString(KEY_LAST_CHAT, null)
 
@@ -50,6 +55,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val KEY_THINK_OPEN = "think_open"
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
+        const val KEY_GUESS = "guess_people"
         const val KEY_LAST_CHAT = "last_chat"
     }
 }

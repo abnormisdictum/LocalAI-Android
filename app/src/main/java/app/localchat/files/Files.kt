@@ -97,7 +97,7 @@ data class Block(val type: String, val text: String, val level: Int, val rows: L
 data class Slide(val number: Int, val title: String, val lines: List<String>, val notes: String)
 
 /** How the app shows a file: by itself, or as the server reads it out ([PAPER]). [NONE] can only be saved or shared. */
-enum class Look { IMAGE, PDF, SOUND, VIDEO, MARKDOWN, TEXT, PAPER, NONE }
+enum class Look { IMAGE, PDF, SOUND, VIDEO, MARKDOWN, TEXT, PAPER, OBJECT, NONE }
 
 /** The person's files on the server: LocalAI's /api/chats/files. */
 object Files {
@@ -116,6 +116,7 @@ object Files {
         Look.SOUND to "mp3 wav ogg oga m4a flac opus aac",
         Look.VIDEO to "mp4 webm mov m4v mkv 3gp",
         Look.MARKDOWN to "md markdown",
+        Look.OBJECT to "glb",
         Look.PAPER to "xlsx xlsm csv tsv docx pptx",
         Look.TEXT to "txt log json jsonl yaml yml toml ini conf cfg env xml html htm css scss js jsx ts tsx mjs py go rs kt kts java c h cc cpp hpp cs rb php sh bash zsh fish bat ps1 sql lua pl r swift dart scala gradle properties diff patch srt vtt tex rst svg gitignore dockerfile makefile",
     ).flatMap { (look, endings) -> endings.split(' ').map { it to look } }.toMap()

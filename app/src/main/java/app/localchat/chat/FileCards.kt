@@ -221,3 +221,11 @@ fun MadeFiles(paths: List<String>, onFile: (String) -> Unit) {
 
 /** A reply can touch thousands of files; the rest is in Files. */
 private const val MADE_ALL = 100
+
+/** A square picture of the file at [path] on the server, or its icon; a tap does [onClick]. */
+@Composable
+fun FileThumb(http: Http, path: String, size: Dp, onClick: () -> Unit) {
+    val mime = Files.mime(path)
+    val image = if (mime.startsWith("image/")) rememberThumbnail(path) { thumbnail(Chats.file(http, path)) } else null
+    Picture(image, mime, size, Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open", onClick = onClick).semantics { contentDescription = Files.name(path) })
+}

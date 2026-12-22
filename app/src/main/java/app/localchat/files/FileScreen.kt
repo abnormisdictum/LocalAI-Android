@@ -125,7 +125,7 @@ private fun ColumnScope.Preview(http: Http, path: String) = when (Files.look(pat
     Look.SOUND, Look.VIDEO -> Copied(http, path) { Playing(it) }
     Look.MARKDOWN, Look.TEXT -> Words(http, path)
     Look.PAPER -> Office(http, path)
-    Look.NONE -> Unseen()
+    Look.OBJECT, Look.NONE -> Unseen()
 }
 
 /** What is shown for a file the app can't draw. */
@@ -134,7 +134,7 @@ private fun Unseen(why: String = "This kind of file can't be shown here.") = Emp
 
 /** Shows a copy of the file that is on the phone only while it is looked at. */
 @Composable
-private fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
+fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
     val cache = LocalContext.current.cacheDir
     val copy = rememberRemote { Files.borrow(http, path, cache) }
     DisposableEffect(copy.data) { val held = copy.data; onDispose { held?.let(Files::giveBack) } }
@@ -145,7 +145,7 @@ private fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
 /** The longest side a photo is decoded to: sharp when zoomed in, without filling the phone's memory. */
 private const val PHOTO_PX = 3000
 
-private fun photo(file: File): Bitmap? =
+fun photo(file: File): Bitmap? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
         decoder.setTargetSampleSize(maxOf(1, (maxOf(info.size.width, info.size.height) + PHOTO_PX - 1) / PHOTO_PX))
     } else {
@@ -197,32 +197,45 @@ private fun Pages(file: File) {
     }
 }
 
-/** A sound or a video, with a button to play it and a line to move along. It pauses when the app is left. */
+/** A sound or a video, filling the screen. */
 @Composable
 private fun Playing(file: File) {
-    val context = LocalContext.current
-    val player = remember(file) { Player(context, file) }
-    var at by remember { mutableIntStateOf(0) }
-    DisposableEffect(player) { onDispose { player.close() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
-    LaunchedEffect(player.playing) { while (player.playing) { at = player.at; delay(200) } }
+    val player = rememberPlayer(file)
     if (player.failed) return Unseen("This phone can't play this file.")
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (player.shape > 0) {
-            AndroidView(
-                factory = { SurfaceView(it).apply { holder.addCallback(Screen(player)) } },
-                modifier = Modifier.weight(1f, fill = false).aspectRatio(player.shape).semantics { contentDescription = "Video" },
-            )
-        } else {
-            Icon(Icons.Outlined.Audiotrack, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+        if (player.shape > 0) Film(player, Modifier.weight(1f, fill = false)) else Icon(Icons.Outlined.Audiotrack, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+        PlayBar(player, Modifier.padding(bottom = 80.dp))
+    }
+}
+
+/** A player for [file], let go when it is no longer shown. It pauses when the app is left. */
+@Composable
+fun rememberPlayer(file: File): Player {
+    val context = LocalContext.current
+    val player = remember(file) { Player(context, file) }
+    DisposableEffect(player) { onDispose { player.close() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    return player
+}
+
+/** The picture of a video. */
+@Composable
+fun Film(player: Player, modifier: Modifier = Modifier) = AndroidView(
+    factory = { SurfaceView(it).apply { holder.addCallback(Screen(player)) } },
+    modifier = modifier.aspectRatio(player.shape).semantics { contentDescription = "Video" },
+)
+
+/** A button to play, and a line to move along. */
+@Composable
+fun PlayBar(player: Player, modifier: Modifier = Modifier) {
+    var at by remember(player) { mutableIntStateOf(0) }
+    LaunchedEffect(player.playing) { while (player.playing) { at = player.at; delay(200) } }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilledIconButton(onClick = { if (player.playing) player.pause() else player.play() }, enabled = player.length > 0) {
+            if (player.playing) Icon(Icons.Outlined.Pause, "Pause") else Icon(Icons.Outlined.PlayArrow, "Play")
         }
-        Row(Modifier.padding(bottom = 80.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledIconButton(onClick = { if (player.playing) player.pause() else player.play() }, enabled = player.length > 0) {
-                if (player.playing) Icon(Icons.Outlined.Pause, "Pause") else Icon(Icons.Outlined.PlayArrow, "Play")
-            }
-            SettingSlider(at.toFloat(), 0f..maxOf(player.length, 1).toFloat(), onChange = { at = it.toInt(); player.seek(at) }, enabled = player.length > 0, modifier = Modifier.weight(1f).semantics { contentDescription = "Position" })
-            Text("${duration(at / 1000)} / ${duration(player.length / 1000)}", style = MaterialTheme.typography.labelMedium)
-        }
+        SettingSlider(at.toFloat(), 0f..maxOf(player.length, 1).toFloat(), onChange = { at = it.toInt(); player.seek(at) }, enabled = player.length > 0, modifier = Modifier.weight(1f).semantics { contentDescription = "Position" })
+        Text("${duration(at / 1000)} / ${duration(player.length / 1000)}", style = MaterialTheme.typography.labelMedium)
     }
 }
 
