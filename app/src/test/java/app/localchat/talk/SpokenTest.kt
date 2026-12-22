@@ -1,5 +1,6 @@
 package app.localchat.talk
 
+import app.localchat.core.text
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -16,14 +16,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
+import app.localchat.core.text
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
@@ -34,7 +36,6 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
-import java.io.ByteArrayOutputStream
 
 /**
  * One chat's browser page. It is private and has its own cookie jar (its own context id),
@@ -122,16 +123,16 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
      */
     suspend fun act(tool: String, args: JSONObject): JSONObject {
         if (!session.isOpen) session.open(runtime) // after a page crash
-        args.optJSONObject(GRANTED)?.optString(HOST)?.takeIf(String::isNotEmpty)?.let(allowed::add)
+        args.optJSONObject(GRANTED)?.text(HOST)?.takeIf(String::isNotEmpty)?.let(allowed::add)
         refused = null
         acting = true
         val done = try {
             val done = runCatching {
                 when (tool) {
-                    "browser_open" -> webAddress(args.optString("url")).let { session.loadUri(it); "Opened ${it.toUri().host}" }
+                    "browser_open" -> webAddress(args.text("url")).let { session.loadUri(it); "Opened ${it.toUri().host}" }
                     "browser_back" -> "Went back".also { session.goBack() }
                     "browser_look" -> "Looked at the page"
-                    else -> ask(tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.optString("done") }
+                    else -> ask(tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.text("done") }
                 }
             }
             settle()
@@ -217,7 +218,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         } finally {
             replies.remove(id)
         }
-        if (!answer.optBoolean("ok")) error(answer.optString("error"))
+        if (!answer.optBoolean("ok")) error(answer.text("error"))
         return answer.optJSONObject("result") ?: JSONObject()
     }
 

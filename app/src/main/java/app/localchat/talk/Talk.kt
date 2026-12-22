@@ -1,31 +1,33 @@
 package app.localchat.talk
 
 import android.content.Context
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaRecorder
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.localchat.Agents
-import app.localchat.Ask
-import app.localchat.Asks
-import app.localchat.ServerConfig
-import app.localchat.Chat
-import app.localchat.Chats
-import app.localchat.Errors
-import app.localchat.Models
-import app.localchat.Thinking
-import app.localchat.Titles
+import app.localchat.agents.Agents
+import app.localchat.chat.Chat
+import app.localchat.chat.Chats
+import app.localchat.chat.Standing
+import app.localchat.chat.Thinking
+import app.localchat.chat.Titles
+import app.localchat.core.Errors
+import app.localchat.core.Http
+import app.localchat.core.models
+import app.localchat.core.text
+import app.localchat.inbox.Ask
+import app.localchat.inbox.answer
+import app.localchat.inbox.asks
+import app.localchat.inbox.saysYes
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
@@ -61,7 +63,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     private val store = TalkStore.of(context)
     private val settings = store.load()
     /** Talk's own server. */
-    val connection: ServerConfig = settings.connection
+    val connection: Http = settings.http
     private val threads = TalkThreads(store, settings)
 
     var target by mutableStateOf(settings.target); private set
@@ -155,23 +157,21 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     /** Who can answer: the saved agents on Talk's server, then its models. */
     suspend fun targets(): List<Target> = withContext(Dispatchers.IO) {
-        runCatching { Agents.list(connection).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList()) + Models.installed(connection).map { Target(it) }
+        runCatching { Agents.list(connection).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList()) + connection.models().map { Target(it) }
     }
 
     private suspend fun run() = Mic.use {
-        val audio = context.getSystemService(AudioManager::class.java)
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(assistantAudio).build()
         try {
-            check(connection.baseUrl.isNotBlank()) { "Set up Talk's server first, in Settings › Talk assistant." }
-            audio.requestAudioFocus(focus)
-            opened()
-            converse()
+            check(connection.config.baseUrl.isNotBlank()) { "Set up Talk's server first, in Settings › Talk assistant." }
+            overOtherSound(context) {
+                opened()
+                converse()
+            }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
             problem = Errors.describe(failure, settings.advanced)
         } finally {
-            audio.abandonAudioFocusRequest(focus)
             phase = Phase.DONE
         }
     }
@@ -194,8 +194,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     /** Listens straight away; speech to text and the voice load meanwhile, if they aren't loaded already. */
     private suspend fun converse() = coroutineScope {
         // The microphone runs for the whole talk; frames wait here while the reply is worked on.
-        val mic = Channel<FloatArray>(capacity = 300, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-        val feed = launch { microphone(MediaRecorder.AudioSource.VOICE_COMMUNICATION).collect { mic.trySend(it) } }
+        val mic = listening(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
         val detector = VoiceDetector(VoiceModels.folder(context, Stage.VAD), settings.pauseMs)
         val engines = Engines.get(context, settings)
         val mine = if (settings.onlyMyVoice) VoicePrint.load(context) else null
@@ -218,7 +217,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
             }
         } finally {
             withContext(NonCancellable) {
-                feed.cancel()
+                mic.cancel()
                 detector.close()
                 prints?.close()
                 Engines.idle(keep = settings.alwaysListen)
@@ -289,20 +288,25 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     private fun settling(heard: String): (suspend () -> Unit)? {
         if (isLocked(context)) return null
         val ask = asks.firstOrNull { it.open && !it.web && (it.reply != null || it.voice) } ?: return null
-        ask.reply?.let { call -> return { Asks.answer(connection, call, heard); asks = asks - ask } }
-        val call = Asks.saysYes(heard)?.let { if (it) ask.yes else ask.no } ?: return null
-        return { Asks.answer(connection, call); asks = asks - ask }
+        ask.reply?.let { call -> return { connection.answer(call, heard); settled(ask) } }
+        val call = saysYes(heard)?.let { if (it) ask.yes else ask.no } ?: return null
+        return { connection.answer(call); settled(ask) }
     }
 
     /** Answers [ask] with yes or no, from a tap on the talk sheet. */
-    fun decide(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle(ask) { Asks.answer(connection, call) } }
+    fun decide(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle(ask) { connection.answer(call) } }
 
     /** Answers [ask], a question, with typed [words]. */
-    fun decide(ask: Ask, words: String) = ask.reply?.let { call -> settle(ask) { Asks.answer(connection, call, words) } }
+    fun decide(ask: Ask, words: String) = ask.reply?.let { call -> settle(ask) { connection.answer(call, words) } }
+
+    /** [ask] no longer waits; a tap and a voice may say so at the same time. */
+    @Synchronized private fun settled(ask: Ask) {
+        asks = asks - ask
+    }
 
     private fun settle(ask: Ask, call: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
         runCatching { check(!isLocked(context)) { UNLOCK }; call() }
-            .onSuccess { asks = asks - ask }
+            .onSuccess { settled(ask) }
             .onFailure { problem = Errors.describe(it, settings.advanced) }
     }
 
@@ -349,7 +353,11 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     /** Reads out what the thread waits on the person for, and keeps it to answer by voice or tap. On a locked phone it only says that something waits. */
     private suspend fun waiting(chat: Chat, voice: Voice?) {
-        asks = runCatching { Asks.of(connection, chat.id, Chats.lines(connection, chat.id)).filter(Ask::open) }.getOrDefault(emptyList())
+        try {
+            asks = connection.asks(chat.id, Chats.lines(connection, chat.id), Standing.look(connection, chat.id)).filter(Ask::open)
+        } catch (failure: IOException) {
+            problem = "What waits for your answer couldn't be read: " + Errors.describe(failure, settings.advanced)
+        }
         if (asks.isNotEmpty() && isLocked(context)) {
             asks = emptyList()
             note = UNLOCK
@@ -403,7 +411,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
      */
     private suspend fun threadFor(target: Target): Pair<Chat, Boolean> {
         val known = talked[key(target)] ?: threads.recent(target).takeUnless { isLocked(context) }
-        val model = target.model.ifBlank { known?.model?.ifBlank { null } ?: Models.installed(connection).firstOrNull() ?: error("Talk's server has no models yet") }
+        val model = target.model.ifBlank { known?.model?.ifBlank { null } ?: connection.models().firstOrNull() ?: error("Talk's server has no models yet") }
         val current = known ?: threads.create(target, model)
         val switched = if (!target.isAgent && current.model != model) {
             Chats.switchModel(connection, current.id, model)

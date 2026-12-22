@@ -21,29 +21,32 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import app.localchat.Mail
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.inbox.Mail
+import app.localchat.projects.chats
 
 /** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable
-fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (String) -> Unit) = Places("Library", dock) {
-    Place(Screens.PROJECTS, "Projects", "Files, memory and tool choices that chats share.", Icons.Outlined.Layers, onOpen)
-    Place(Screens.FILES, "Files", "Everything you and your chats keep on your server.", Icons.Outlined.Folder, onOpen)
-    Place(Screens.KNOWLEDGE, "Knowledge", "Documents and web pages your chats can search.", Icons.AutoMirrored.Outlined.MenuBook, onOpen)
-    Place(Screens.SKILLS, "Skills", "Instructions your chats and agents open when they fit.", Icons.Outlined.AutoStories, onOpen)
+fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places("Library", dock) {
+    Entry(Place.PROJECTS, "Projects", "Files, memory and tool choices that chats share.", Icons.Outlined.Layers, onOpen)
+    Entry(Place.FILES, "Files", "Everything you and your chats keep on your server.", Icons.Outlined.Folder, onOpen)
+    Entry(Place.KNOWLEDGE, "Knowledge", "Documents and web pages your chats can search.", Icons.AutoMirrored.Outlined.MenuBook, onOpen)
+    Entry(Place.SKILLS, "Skills", "Instructions your chats and agents open when they fit.", Icons.Outlined.AutoStories, onOpen)
 }
 
 /** Every place that isn't in the dock itself: what is for the person, this phone's settings, and the server's for administrators. */
 @Composable
-fun MoreScreen(mail: Mail, dock: @Composable () -> Unit, onOpen: (String) -> Unit) = Places("More", dock) {
+fun MoreScreen(mail: Mail, dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places("More", dock) {
     ListHeader("For you")
-    Place(Screens.INBOX, "Inbox", summary(mail), Icons.Outlined.Inbox, onOpen, mail.count)
-    if (LocalDevMode.current) Place(Screens.CONNECTORS, "Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onOpen)
+    Entry(Place.INBOX, "Inbox", summary(mail), Icons.Outlined.Inbox, onOpen, mail.count)
+    if (LocalDevMode.current) Entry(Place.CONNECTORS, "Tool connections", "MCP servers that give chats and agents more tools.", Icons.Outlined.Extension, onOpen)
     ListHeader("This phone and you")
-    Place(Screens.SETTINGS, "App settings", "Connection, notifications, Talk and your account.", Icons.Outlined.Settings, onOpen)
+    Entry(Place.SETTINGS, "App settings", "Connection, notifications, Talk and your account.", Icons.Outlined.Settings, onOpen)
     if (LocalAccess.current.admin) {
         ListHeader("Your server")
-        Place(Screens.MODELS, "Models", "Load, install and remove models.", Icons.Outlined.Memory, onOpen)
-        Place(Screens.SERVER_SETTINGS, "Server settings", "Memory, updates, web access and more, for everyone.", Icons.Outlined.Tune, onOpen)
+        Entry(Place.MODELS, "Models", "Load, install and remove models.", Icons.Outlined.Memory, onOpen)
+        Entry(Place.SERVER_SETTINGS, "Server settings", "Memory, updates, web access and more, for everyone.", Icons.Outlined.Tune, onOpen)
     }
 }
 
@@ -61,8 +64,8 @@ private fun Places(title: String, dock: @Composable () -> Unit, content: @Compos
 
 /** One place, when the person may use it, with how many things in it are new. */
 @Composable
-private fun Place(screen: String, title: String, detail: String, icon: ImageVector, onOpen: (String) -> Unit, count: Int = 0) {
-    if (LocalAccess.current.shows(screen)) Item(title, icon, detail, onClick = { onOpen(screen) }) {
+private fun Entry(place: Place, title: String, detail: String, icon: ImageVector, onOpen: (Page) -> Unit, count: Int = 0) {
+    if (place.opensFor(LocalAccess.current)) Item(title, icon, detail, onClick = { onOpen(Page(place)) }) {
         if (count > 0) CountBadge(count) else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
     }
 }

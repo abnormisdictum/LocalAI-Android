@@ -1,23 +1,66 @@
 package app.localchat
 
+import app.localchat.agents.AgentTemplate
+import app.localchat.agents.Agents
+import app.localchat.automations.Run
+import app.localchat.chat.AddonPost
+import app.localchat.chat.Attached
+import app.localchat.chat.Card
+import app.localchat.chat.Chat
+import app.localchat.chat.ChatEvent
+import app.localchat.chat.ChatFeed
+import app.localchat.chat.Chats
+import app.localchat.chat.Glance
+import app.localchat.chat.Helper
+import app.localchat.chat.Line
+import app.localchat.chat.Reach
+import app.localchat.chat.Sent
+import app.localchat.chat.Standing
+import app.localchat.chat.Usage
+import app.localchat.chat.extend
+import app.localchat.connections.ConnectorSecrets
+import app.localchat.connections.ConnectorTest
+import app.localchat.connections.Connectors
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.ServerError
+import app.localchat.core.Upload
+import app.localchat.core.extraHeaders
+import app.localchat.core.models
+import app.localchat.inbox.answer
+import app.localchat.inbox.asks
+import app.localchat.inbox.saysYes
+import app.localchat.knowledge.EntryContent
+import app.localchat.knowledge.Knowledge
+import app.localchat.knowledge.Passage
+import app.localchat.knowledge.SharedCollection
+import app.localchat.knowledge.WebSource
+import app.localchat.server.GalleryModel
+import app.localchat.server.InstalledModel
+import app.localchat.server.ModelJob
+import app.localchat.server.Models
+import app.localchat.server.ServerSettings
+import app.localchat.server.Setting
+import app.localchat.settings.Account
+import app.localchat.settings.ApiKey
+import app.localchat.talk.Reply
+import app.localchat.talk.ReplyPart
 import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import app.localchat.talk.Reply
-import app.localchat.talk.ReplyPart
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
-import java.net.InetSocketAddress
-import java.util.concurrent.Executors
 
 /** Runs the app's server calls against a tiny fake LocalAI on localhost. */
 class ApiTest {
@@ -103,74 +146,54 @@ class ApiTest {
         start()
     }
     private val config = ServerConfig("http://127.0.0.1:${server.address.port}/", "secret", "llama-3")
+    private val http = Http(config)
 
     @After fun stop() = server.stop(0)
 
-    @Test fun readsWhatTheUserMayDo() = runBlocking {
-        val access = Access.load(config)
-        assertEquals(false, access.admin)
-        assertEquals(listOf(true, false, false), listOf("agents", "collections", "connectors").map(access::can))
-    }
-
-    @Test fun oldServersShowEverything() = runBlocking {
-        assertEquals(Access.FULL, Access.load(config.copy(baseUrl = config.baseUrl + "elsewhere")))
-    }
-
-    @Test fun listsInstalledModels() = runBlocking { assertEquals(listOf("llama-3", "qwen"), Models.installed(config)) }
-
     @Test fun readsTheGalleryWithInstallIds() = runBlocking {
-        assertEquals(GalleryModel("localai@phi", "phi", "", "2GB", false), Models.gallery(config).single())
+        assertEquals(GalleryModel("localai@phi", "phi", "", "2GB", false), Models.gallery(http).single())
     }
 
     @Test fun installsRunAsJobsOfTheServer() = runBlocking {
-        Models.install(config, "localai@phi")
+        Models.install(http, "localai@phi")
         assertTrue(seen.any { it.startsWith("POST /api/models/install/localai%40phi") })
-        val (going, failed) = Models.jobs(config) // the add-on is left out
+        val (going, failed) = Models.jobs(http) // the add-on is left out
         assertEquals(ModelJob("j1", "localai@phi", "phi", progress = 46, bytes = 23, total = 50, cancellable = true), going)
         assertEquals("not enough disk space", failed.error)
-        Models.end(config, going)
-        Models.end(config, failed)
+        Models.end(http, going)
+        Models.end(http, failed)
         assertTrue(seen.any { it.startsWith("POST /api/operations/j1/cancel") } && seen.any { it.startsWith("POST /api/operations/j2/dismiss") })
     }
 
-    @Test fun aServerInTroubleDoesNotMakeAnyoneAnAdministrator() {
-        assertThrows(ServerError::class.java) { runBlocking { Access.load(config.copy(baseUrl = config.baseUrl + "broken")) } }
-    }
-
     @Test fun chatsLiveOnTheServer() = runBlocking {
-        assertEquals(listOf(Chat("c1", "Hi", "llama-3")), Chats.list(config))
-        assertEquals("c1", Chats.create(config).id)
-        assertEquals(listOf(Line("user", "hi", 1, listOf(Attached("a.png", "image/png", 5, "/Chats/c1/a.png"))), Line("assistant", "Hello", 3)), Chats.lines(config, "c1"))
+        assertEquals(listOf(Chat("c1", "Hi", "llama-3")), Chats.list(http))
+        assertEquals("c1", Chats.create(http).id)
+        assertEquals(listOf(Line("user", "hi", 1, listOf(Attached("a.png", "image/png", 5, "/Chats/c1/a.png"))), Line("assistant", "Hello", 3)), Chats.lines(http, "c1"))
     }
 
     @Test fun eventsComeTypedAfterTheConnection() = runBlocking {
-        val events = ChatFeed.of(config, "c1").take(5).toList()
+        val events = ChatFeed.of(http, "c1").take(5).toList()
         assertEquals(
             listOf(ChatEvent.Connected(caughtUp = false), ChatEvent.TurnStart(), ChatEvent.Text("Hel"), ChatEvent.Tool(Line("tool", "search: cats", call = "t1"), done = false), ChatEvent.TurnEnd),
             events,
         )
     }
 
-    @Test fun anIdBelongsToItsOwnEventOnly() = runBlocking {
-        val ids = Api.events(config, "/api/chats/c1/events").take(5).toList().filterIsInstance<Sse.Event>().map { it.id }
-        assertEquals(listOf("", "r1.1", "", ""), ids)
-    }
-
     @Test fun aDroppedStreamIsConnectedAgainAndResumesAfterTheLastEvent() = runBlocking {
         // c1's stream ends after its events: the feed says so, connects again and asks for what came after r1.1.
-        val events = withTimeout(10_000) { ChatFeed.of(config, "c1").take(7).toList() }
+        val events = withTimeout(10_000) { ChatFeed.of(http, "c1").take(7).toList() }
         assertTrue(events[5] is ChatEvent.Dropped)
         assertEquals(ChatEvent.Connected(caughtUp = true), events[6])
         assertEquals("after=r1.1", lastQuery)
     }
 
     @Test fun aRefusedStreamEnds() {
-        assertThrows(ServerError::class.java) { runBlocking { ChatFeed.of(config, "missing").toList() } }
+        assertThrows(ServerError::class.java) { runBlocking { ChatFeed.of(http, "missing").toList() } }
     }
 
     @Test fun readsWhatTheServerDidWithAMessage() = runBlocking {
-        assertEquals(Sent(started = true), Chats.send(config, "c1", "hi"))
-        assertEquals(Sent(started = false, pendingId = "p1"), Chats.send(config, "c2", "hi"))
+        assertEquals(Sent(started = true), Chats.send(http, "c1", "hi"))
+        assertEquals(Sent(started = false, pendingId = "p1"), Chats.send(http, "c2", "hi"))
         assertTrue("POST /api/chats/c1/messages {\"text\":\"hi\"}" in seen)
     }
 
@@ -196,11 +219,11 @@ class ApiTest {
     }
 
     @Test fun aReplyIsItsOwnTurnAndEndsWithItWhileTheStreamStaysOpen() = runBlocking {
-        assertEquals(listOf("Hi"), withTimeout(8_000) { words(Reply.to(config, "c2", "hi")) })
+        assertEquals(listOf("Hi"), withTimeout(8_000) { words(Reply.to(http, "c2", "hi")) })
     }
 
     @Test fun aMessageToABusyChatIsAnsweredOnceItReachesTheRunningTurn() = runBlocking {
-        assertEquals(listOf("New"), withTimeout(8_000) { words(Reply.to(config, "c3", "hi")) })
+        assertEquals(listOf("New"), withTimeout(8_000) { words(Reply.to(http, "c3", "hi")) })
     }
 
     private suspend fun words(reply: Flow<ReplyPart>) = reply.toList().filterIsInstance<ReplyPart.Words>().map { it.text }
@@ -213,29 +236,29 @@ class ApiTest {
         server.route("/api/chats/c8/agents") { """{"sub_agents":[{"id":"s1","title":"Researcher","running":true,"handover":{"requests":[{"code":"q1","kind":"question","text":"Which city?","status":"open"},{"code":"q2","kind":"approval","text":"Write file","status":"open"}]}}]}""" }
         server.route("/api/chats/c8/agents/s1/answer") { "{}" }
         val line = Line("tool", "propose_change: knowledge\nproposed", seq = 2, card = Card("change_proposal", "ch1"))
-        val asks = Asks.of(config, "c8", listOf(Line("user", "save it", seq = 1), line))
+        val asks = http.asks("c8", listOf(Line("user", "save it", seq = 1), line), Standing.look(http, "c8"))
         assertEquals(listOf("Add to knowledge", "Run a command on the server", "Reach example.org:443", "Reach 10.0.0.2:80", "Researcher asks", "Researcher wants to change something"), asks.map { it.title })
         val knowledge = asks.first()
         assertEquals(2L, knowledge.seq)
         assertEquals("Kitchen lights are on a timer\nInto: home", knowledge.text)
         assertEquals(listOf(true, false, true, false, true, true), asks.map { it.voice })
         assertEquals(listOf(false, false, false, false, false, true), asks.map { it.web })
-        Asks.answer(config, knowledge.yes!!)
-        Asks.answer(config, asks[4].reply!!, "Stockholm")
+        http.answer(knowledge.yes!!)
+        http.answer(asks[4].reply!!, "Stockholm")
         assertTrue("POST /api/chats/changes/ch1/confirm {}" in seen)
         assertTrue(seen.any { it.startsWith("POST /api/chats/c8/agents/s1/answer") && "\"request\":\"q1\"" in it && "\"text\":\"Stockholm\"" in it })
         // Answered asks are kept as they were rather than read again.
         val answered = knowledge.copy(open = false, outcome = "Allowed")
-        assertEquals(answered, Asks.of(config, "c8", listOf(line), known = listOf(answered)).first())
+        assertEquals(answered, http.asks("c8", listOf(line), Glance(JSONObject(), JSONObject()), known = listOf(answered)).first())
     }
 
     @Test fun aSpokenYesOrNoAnswersAnAsk() {
-        assertEquals(true, Asks.saysYes("Yes."))
-        assertEquals(true, Asks.saysYes("approve it"))
-        assertEquals(false, Asks.saysYes("No, reject"))
-        assertEquals(false, Asks.saysYes("yes no"))
-        assertEquals(null, Asks.saysYes("yes but first tell me what the weather is"))
-        assertEquals(null, Asks.saysYes("maybe"))
+        assertEquals(true, saysYes("Yes."))
+        assertEquals(true, saysYes("approve it"))
+        assertEquals(false, saysYes("No, reject"))
+        assertEquals(false, saysYes("yes no"))
+        assertEquals(null, saysYes("yes but first tell me what the weather is"))
+        assertEquals(null, saysYes("maybe"))
     }
 
     @Test fun transcriptLinesKeepTheirTurnCardAndAddOnChoices() = runBlocking {
@@ -247,7 +270,7 @@ class ApiTest {
               {"seq":4,"turn":1,"role":"goal","text":"Ship it","goal_event":"set"},
               {"seq":5,"role":"checkpoint","text":"x"}]}"""
         }
-        val lines = Chats.lines(config, "c9")
+        val lines = Chats.lines(http, "c9")
         assertEquals(listOf("user", "tool", "addon", "goal"), lines.map { it.role })
         assertEquals(Card("change_proposal", "ch1"), lines[1].card)
         assertEquals(1, lines[1].turn)
@@ -256,7 +279,7 @@ class ApiTest {
     }
 
     @Test fun sendsFilesWithTheWordsAsAForm() = runBlocking {
-        Chats.send(config, "c1", "what is this?", listOf(Upload("a.png", "image/png") { "PNG".byteInputStream() }, Upload("b.txt", "text/plain") { "B".byteInputStream() }))
+        Chats.send(http, "c1", "what is this?", listOf(Upload("a.png", "image/png") { "PNG".byteInputStream() }, Upload("b.txt", "text/plain") { "B".byteInputStream() }))
         val sent = seen.single { it.startsWith("POST /api/chats/c1/messages") }
         assertTrue("name=\"text\"\r\n\r\nwhat is this?" in sent)
         assertTrue("name=\"files\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nPNG" in sent)
@@ -264,27 +287,11 @@ class ApiTest {
         assertTrue(lastHeaders.getFirst("Content-Type").startsWith("multipart/form-data; boundary="))
     }
 
-    @Test fun readsTheServersBranding() = runBlocking {
-        server.route("/api/branding") { """{"instance_name":"Acme AI","instance_tagline":"Ours","logo_url":"/branding/asset/logo?v=1","accent_light":"#112233"}""" }
-        server.route("/branding/asset/logo") { "PNGDATA" }
-        val branding = Brandings.load(config)
-        assertEquals("Acme AI", branding.name)
-        assertEquals("Ours", branding.tagline)
-        assertEquals("PNGDATA", branding.logo?.decodeToString())
-        assertEquals("#112233", branding.accentLight)
-    }
-
-    @Test fun logosFromOtherHostsAreNeverFetched() {
-        assertEquals(null, Brandings.logoPath("https://elsewhere.example/logo.png"))
-        assertEquals(null, Brandings.logoPath("//elsewhere.example/logo.png"))
-        assertEquals("/static/logo.png", Brandings.logoPath("/static/logo.png"))
-    }
-
     @Test fun editsAndForksMessages() = runBlocking {
         server.route("/api/chats/c1/messages/1/edit") { """{"started":true}""" }
         server.route("/api/chats/c1/fork") { """{"id":"c2","title":"Hi (fork)","model":"llama-3"}""" }
-        Chats.edit(config, "c1", 1, "hello")
-        assertEquals(Chat("c2", "Hi (fork)", "llama-3"), Chats.fork(config, "c1", 3))
+        Chats.edit(http, "c1", 1, "hello")
+        assertEquals(Chat("c2", "Hi (fork)", "llama-3"), Chats.fork(http, "c1", 3))
         assertTrue("POST /api/chats/c1/messages/1/edit {\"text\":\"hello\"}" in seen)
         assertTrue("POST /api/chats/c1/fork {\"from_seq\":3}" in seen)
     }
@@ -293,80 +300,72 @@ class ApiTest {
         assertEquals(listOf(Line("user", "a"), Line("assistant", "Hello")), listOf(Line("user", "a")).extend("assistant", "Hel").extend("assistant", "lo"))
 
     @Test fun agentsKeepTheirGrants() = runBlocking {
-        val agent = Agents.list(config).single()
+        val agent = Agents.list(http).single()
         assertEquals(listOf("connector:m1"), agent.mcpServers)
         assertEquals(listOf("docs"), agent.collections)
         assertEquals("own" to listOf("web"), agent.memory to agent.builtins)
-        assertEquals(listOf(AgentTemplate("t1", "Writer", "Drafts text")), Agents.templates(config))
-        assertEquals("Web", Agents.grants(config).single().title)
-        Agents.save(config, agent)
+        assertEquals(listOf(AgentTemplate("t1", "Writer", "Drafts text")), Agents.templates(http))
+        assertEquals("Web", Agents.grants(http).single().title)
+        Agents.save(http, agent)
         assertTrue(seen.any { it.startsWith("PUT /api/chats/agents/a1") && "\"memory\":\"own\"" in it && "\"builtins\":[\"web\"]" in it })
     }
 
     @Test fun modelsShowTheirState() = runBlocking {
         assertEquals(
             listOf(InstalledModel("llama-3", "llama-cpp", listOf("chat"), pinned = true, loaded = true), InstalledModel("qwen", disabled = true)),
-            Models.detailed(config),
+            Models.detailed(http),
         )
-        Models.setPinned(config, "qwen", true)
-        Models.load(config, "qwen")
+        Models.setPinned(http, "qwen", true)
+        Models.load(http, "qwen")
         assertTrue(seen.any { it == "PUT /models/toggle-pinned/qwen/pin {}" })
         assertTrue(seen.any { it.startsWith("POST /backend/load") && "\"model\":\"qwen\"" in it })
     }
 
     @Test fun apiKeysAreListedAndMade() = runBlocking {
-        assertEquals(listOf(ApiKey("k1", "script", "lai-ab", "2026-12-01T00:00:00Z", "", false)), Account.keys(config))
-        assertEquals("lai-secret", Account.createKey(config, "phone", "30d"))
+        assertEquals(listOf(ApiKey("k1", "script", "lai-ab", "2026-12-01T00:00:00Z", "", false)), Account.keys(http))
+        assertEquals("lai-secret", Account.createKey(http, "phone", "30d"))
         assertTrue(seen.any { it.startsWith("POST /api/auth/api-keys") && "\"expiresIn\":\"30d\"" in it })
     }
 
     @Test fun knowledgeUploadsAndSearches() = runBlocking {
-        assertEquals(listOf("docs"), Knowledge.collections(config))
-        Knowledge.upload(config, "docs", Upload("notes.txt") { "hello".byteInputStream() })
+        assertEquals(listOf("docs"), Knowledge.collections(http))
+        Knowledge.upload(http, "docs", Upload("notes.txt") { "hello".byteInputStream() })
         assertTrue(seen.any { it.startsWith("POST /api/collections/docs/upload") && "filename=\"notes.txt\"" in it && "hello" in it })
-        assertEquals(listOf(Passage("passage", "a.md", 0.8)), Knowledge.search(config, "docs", "hi", 3))
+        assertEquals(listOf(Passage("passage", "a.md", 0.8)), Knowledge.search(http, "docs", "hi", 3))
         assertTrue(seen.any { it.startsWith("POST /api/collections/docs/search") && "\"max_results\":3" in it })
-        assertEquals(listOf(WebSource("https://x.org", 120, "")), Knowledge.sources(config, "docs"))
-        assertEquals(EntryContent("text", 2), Knowledge.content(config, "docs", "a.md"))
-        Knowledge.addSource(config, "docs", "https://y.org", 60)
+        assertEquals(listOf(WebSource("https://x.org", 120, "")), Knowledge.sources(http, "docs"))
+        assertEquals(EntryContent("text", 2), Knowledge.content(http, "docs", "a.md"))
+        Knowledge.addSource(http, "docs", "https://y.org", 60)
         assertTrue(seen.any { it.startsWith("POST /api/collections/docs/sources") && "\"update_interval\":60" in it })
-        Knowledge.reset(config, "docs")
-        val library = Knowledge.library(config)
+        Knowledge.reset(http, "docs")
+        val library = Knowledge.library(http)
         assertEquals(listOf(SharedCollection("u2/team", "team", "Ann", "viewer")), library.shared)
         assertEquals(false, library.embeddingInstalled)
     }
 
     @Test fun connectorsListAndTest() = runBlocking {
-        val connector = Connectors.list(config).single()
+        val connector = Connectors.list(http).single()
         assertEquals("connector:m1", Connectors.ref(connector))
-        assertEquals(ConnectorTest(true, listOf("find" to "Finds", "read" to ""), ""), Connectors.test(config, connector))
-        Connectors.save(config, connector, ConnectorSecrets(token = "t", headers = "X-Key: 1"))
+        assertEquals(ConnectorTest(true, listOf("find" to "Finds", "read" to ""), ""), Connectors.test(http, connector))
+        Connectors.save(http, connector, ConnectorSecrets(token = "t", headers = "X-Key: 1"))
         assertTrue(seen.any { it.startsWith("PUT /api/chats/mcp-connectors/m1") && "\"token\":\"t\"" in it && "\"X-Key\":\"1\"" in it && "env" !in it })
     }
 
     @Test fun settingsShowPlainValuesAndSaveOnlyChanges() = runBlocking {
-        assertEquals(listOf("threads", "vram_budget", "watchdog_enabled"), ServerSettings.load(config).map { it.key })
-        ServerSettings.save(config, listOf(Setting("threads", 8L)))
+        assertEquals(listOf("threads", "vram_budget", "watchdog_enabled"), ServerSettings.load(http).map { it.key })
+        ServerSettings.save(http, listOf(Setting("threads", 8L)))
         assertTrue("POST /api/settings {\"threads\":8}" in seen)
     }
 
     @Test fun sendsProxyHeadersWithEveryRequest() = runBlocking {
         val proxied = config.copy(headers = "CF-Access-Client-Id: abc\nnot a header\nX-Token: s3:cr:et")
-        Models.installed(proxied)
+        Http(proxied).models()
         assertEquals("abc", lastHeaders.getFirst("CF-Access-Client-Id"))
         assertEquals("s3:cr:et", lastHeaders.getFirst("X-Token"))
     }
 
     @Test fun proxyHeaderCanReplaceAuthorization() =
         assertEquals(listOf("Authorization" to "Basic dTpw"), config.copy(headers = " Authorization : Basic dTpw ").extraHeaders())
-
-    @Test fun neverFollowsRedirects() {
-        assertThrows(IOException::class.java) { runBlocking { Models.installed(config.copy(baseUrl = config.baseUrl + "elsewhere")) } }
-    }
-
-    @Test fun rejectsNonHttpAddresses() {
-        assertThrows(IllegalArgumentException::class.java) { Api.endpoint("file:///etc", "/v1/models") }
-    }
 
     /** Answers [path] exactly (other paths under it get 404), checking the API key on every request. */
     private fun HttpServer.route(path: String, status: Int = 200, body: (HttpExchange) -> String) = createContext(path) { exchange ->

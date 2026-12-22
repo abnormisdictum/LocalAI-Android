@@ -34,7 +34,7 @@ object Engines {
     @Synchronized
     fun get(context: Context, settings: TalkSettings): Loaded {
         release?.cancel()
-        val wanted = listOf(settings.connection, settings.onPhone, settings.readAloud, settings.phoneVoice, settings.speed, settings.serverStt, settings.serverTts, settings.serverVoice, settings.sources)
+        val wanted = listOf(settings.http, settings.onPhone, settings.readAloud, settings.phoneVoice, settings.speed, settings.serverStt, settings.serverTts, settings.serverVoice, settings.sources)
         loaded?.takeIf { key == wanted && !it.failed }?.let { return it }
         drop()
         val app = context.applicationContext

@@ -1,14 +1,17 @@
 package app.localchat.browser
 
-import app.localchat.Attached
-import app.localchat.Chat
-import app.localchat.ChatSettings
-import app.localchat.Chats
-import app.localchat.Completions
-import app.localchat.Json
-import app.localchat.Line
-import app.localchat.ServerConfig
+import app.localchat.chat.Attached
+import app.localchat.chat.Chat
+import app.localchat.chat.ChatSettings
+import app.localchat.chat.Chats
+import app.localchat.chat.Completions
+import app.localchat.chat.Line
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.objects
 import com.sun.net.httpserver.HttpServer
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,8 +20,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetAddress
-import java.net.InetSocketAddress
 
 class BrowserAgentTest {
     private val requests = mutableListOf<JSONObject>()
@@ -32,7 +33,7 @@ class BrowserAgentTest {
         }
         start()
     }
-    private val config = ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama")
+    private val http = Http(ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama"))
 
     @After fun stop() = server.stop(0)
 
@@ -44,7 +45,7 @@ class BrowserAgentTest {
         val steps = mutableListOf<String>()
         val lines = mutableListOf<Line>()
         val answer = BrowserAgent.turn(
-            config, "llama", messages, ChatSettings(temperature = 0.2, reasoningEffort = "low"), vision = true,
+            http, "llama", messages, ChatSettings(temperature = 0.2, reasoningEffort = "low"), vision = true,
             act = { tool, args -> JSONObject().put("done", "Opened ${args.getString("url")}").put("title", tool).put("screenshot", "AAAA") },
             onStep = steps::add, onLine = lines::add,
         )
@@ -69,18 +70,19 @@ class BrowserAgentTest {
         val picture = { JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "image_url"))) }
         val page = { done: String -> Completions.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("text", "long page text").toString()) }
         val messages = JSONArray().put(page("Opened a.b")).put(picture()).put(page("Clicked “Go”")).put(picture())
-        val sent = BrowserAgent.compact(messages)
-        assertTrue(sent.getJSONObject(1).get("content") is String)
-        assertTrue(sent.getJSONObject(3).get("content") is JSONArray)
-        val older = JSONObject(sent.getJSONObject(0).getString("content"))
+        BrowserAgent.compact(messages)
+        assertTrue(messages.getJSONObject(1).get("content") is String)
+        assertTrue(messages.getJSONObject(3).get("content") is JSONArray)
+        val older = JSONObject(messages.getJSONObject(0).getString("content"))
         assertEquals(2, older.length())
         assertEquals("Opened a.b", older.getString("done"))
-        assertTrue(sent.getJSONObject(2).getString("content").contains("long page text"))
-        assertTrue(messages.getJSONObject(0).getString("content").contains("long page text")) // the history itself keeps everything
+        assertTrue(messages.getJSONObject(2).getString("content").contains("long page text"))
+        BrowserAgent.compact(messages) // again, before the next step: nothing more is lost
+        assertEquals("Opened a.b", JSONObject(messages.getJSONObject(0).getString("content")).getString("done"))
     }
 
     @Test fun scrollCanTargetAnAreaOrElement() {
-        val scroll = Json.objects(BrowserAgent.tools).map { it.getJSONObject("function") }.first { it.getString("name") == "browser_scroll" }
+        val scroll = BrowserAgent.tools.objects().map { it.getJSONObject("function") }.first { it.getString("name") == "browser_scroll" }
         val parameters = scroll.getJSONObject("parameters")
         assertTrue(parameters.getJSONObject("properties").has("element"))
         assertEquals(0, parameters.getJSONArray("required").length())

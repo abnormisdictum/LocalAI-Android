@@ -1,11 +1,11 @@
 package app.localchat.talk
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
 
 class WakePhraseTest {
     /** Log probabilities from the bundled model's vocabulary, enough to spell the phrases below. */

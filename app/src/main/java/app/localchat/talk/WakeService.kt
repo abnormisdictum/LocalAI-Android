@@ -2,48 +2,33 @@ package app.localchat.talk
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import app.localchat.R
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
+import app.localchat.core.LastingService
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /**
  * Always listening: hears the wake phrase on this phone and opens a talk. Nothing leaves the phone
  * until the phrase is heard. Android requires a notification while the microphone is in use in the
  * background; it is kept on the quietest channel (no sound, no dot, folded at the bottom).
  */
-class WakeService : Service() {
-    /** A failure no step below expected (a model file that can't be read) ends listening rather than the app. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> stopSelf() })
-
+class WakeService : LastingService(1, R.drawable.ic_listening, Triple("listening", "Always listening", "Shown while the app listens for your wake phrase. Silent, and never a dot on the app icon.")) {
     /** What the service does now: listening, or paused until a time. Starting one ends the other. */
     private var state: Job? = null
-
-    override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -60,7 +45,6 @@ class WakeService : Service() {
     }
 
     override fun onDestroy() {
-        scope.cancel()
         Engines.idle(keep = false)
         super.onDestroy()
     }
@@ -76,7 +60,7 @@ class WakeService : Service() {
         val until = TalkStore.of(this).pausedUntil
         val alarms = getSystemService(AlarmManager::class.java)
         if (until > 0) {
-            if (!show(notification("Paused until ${clock(until)}", paused = true))) return
+            if (!show("Paused until ${clock(until)}", paused = true)) return
             Engines.idle(keep = false)
             // A sleeping phone stops the wait below; the alarm wakes it and says to listen.
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, action(LISTEN))
@@ -98,7 +82,7 @@ class WakeService : Service() {
      */
     private suspend fun listen() {
         val settings = TalkStore.of(this).load()
-        if (!show(notification("Listening for “${settings.wakePhrase}”"))) return
+        if (!show("Listening for “${settings.wakePhrase}”")) return
         val models = VoiceModels.folder(this, Stage.WAKE)
         val pieces = WakePhrase.pieces(settings.wakePhrase, WakePhrase.scores(models.bytes("bpe.model"))) ?: return stopSelf()
         // Speech to text and the voice stay loaded while listening, so a talk starts at once.
@@ -128,43 +112,19 @@ class WakeService : Service() {
         }
     }
 
-    /** Puts the service in the foreground with [notification]; false (and stopped) when Android won't allow it now. */
-    private fun show(notification: Notification): Boolean = runCatching {
-        ServiceCompat.startForeground(this, ID, notification, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-    }.onFailure { stopSelf() }.isSuccess
-
-    private fun notification(title: String, paused: Boolean = false): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Always listening", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Shown while the app listens for your wake phrase. Silent, and never a dot on the app icon."
-                setShowBadge(false)
-                setSound(null, null)
-                enableVibration(false)
-                enableLights(false)
-            },
-        )
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_listening)
-            .setContentTitle(title)
-            .setContentText(if (paused) "The microphone is off. Listening starts again by itself." else "Heard only on this phone. Nothing is sent until you say the phrase.")
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, TalkSettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, if (paused) "Listen now" else "Pause for an hour", action(if (paused) LISTEN else PAUSE))
-            .addAction(0, "Turn off", action(OFF))
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setOngoing(true)
-            .setSilent(true)
-            .setShowWhen(false)
-            .build()
-    }
-
-    private fun action(name: String) =
-        PendingIntent.getService(this, name.hashCode(), Intent(this, WakeService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
+    /** Says what the service does now; false when Android won't allow it. */
+    private fun show(title: String, paused: Boolean = false) = show(
+        notification(
+            title,
+            if (paused) "The microphone is off. Listening starts again by itself." else "Heard only on this phone. Nothing is sent until you say the phrase.",
+            Intent(this, TalkSettingsActivity::class.java),
+            if (paused) "Listen now" to action(LISTEN) else "Pause for an hour" to action(PAUSE),
+            "Turn off" to action(OFF),
+        ),
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0,
+    )
 
     companion object {
-        private const val ID = 1
-        private const val CHANNEL = "listening"
         private const val PAUSE = "pause"
         private const val OFF = "off"
         private const val LISTEN = "listen"
@@ -183,14 +143,12 @@ class WakeService : Service() {
             val wanted = TalkStore.of(context).load().alwaysListen &&
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
                 AssistantService.isDefault(context)
-            val intent = Intent(context, WakeService::class.java)
-            // Android may refuse to start it from the background (after a restart); it then starts the next time the app or a talk opens.
-            if (wanted) runCatching { context.startForegroundService(intent) } else context.stopService(intent)
+            run(context, WakeService::class.java, wanted)
         }
 
         /** Ends a pause; from the app's own screen. */
         fun listenNow(context: Context) {
-            runCatching { context.startForegroundService(Intent(context, WakeService::class.java).setAction(LISTEN)) }
+            run(context, WakeService::class.java, wanted = true, LISTEN)
         }
 
         /** A moment of the phone's clock as people read it, such as 15:40. */
@@ -198,7 +156,7 @@ class WakeService : Service() {
 
         /** Starts listening again with changed settings (the phrase, its model, the sensitivity). */
         fun restart(context: Context) {
-            context.stopService(Intent(context, WakeService::class.java))
+            run(context, WakeService::class.java, wanted = false)
             sync(context)
         }
     }

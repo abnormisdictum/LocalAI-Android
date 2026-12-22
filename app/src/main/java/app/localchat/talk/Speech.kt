@@ -1,11 +1,14 @@
 package app.localchat.talk
 
 import android.content.Context
-import app.localchat.Api
-import app.localchat.InstalledModel
-import app.localchat.Models
-import app.localchat.ServerConfig
-import app.localchat.Upload
+import app.localchat.core.Body
+import app.localchat.core.Http
+import app.localchat.core.Upload
+import app.localchat.core.all
+import app.localchat.core.optional
+import app.localchat.core.text
+import app.localchat.server.InstalledModel
+import app.localchat.server.Models
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -21,19 +24,19 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Turns speech into text. */
-fun interface Transcriber {
+fun interface Transcriber : AutoCloseable {
     suspend fun text(speech: FloatArray): String
 
     /** Frees the model's memory, for one on the phone. */
-    fun close() {}
+    override fun close() {}
 }
 
 /** Turns text into speech. */
-fun interface Voice {
+fun interface Voice : AutoCloseable {
     suspend fun speech(text: String): Pcm
 
     /** Frees the model's memory, for one on the phone. */
-    fun close() {}
+    override fun close() {}
 }
 
 /** Speech to text and voice on this phone, or on the server, as the person chose. */
@@ -45,36 +48,36 @@ object Speech {
 
     /** Speech to text as Talk's [settings] say, on the phone or on Talk's server. */
     suspend fun transcriber(context: Context, settings: TalkSettings): Transcriber = withContext(Dispatchers.IO) {
-        val config = settings.connection
+        val http = settings.http
         if (settings.onPhone) phoneTranscriber(VoiceModels.folder(context, Stage.STT))
-        else settings.serverStt.ifBlank { serverModels(config, HEARS).firstOrNull() ?: error("Talk's server has no speech to text model yet") }
-            .let { model -> Transcriber { speech -> serverText(config, model, speech) } }
+        else settings.serverStt.ifBlank { serverModels(http, HEARS).firstOrNull() ?: error("Talk's server has no speech to text model yet") }
+            .let { model -> Transcriber { speech -> serverText(http, model, speech) } }
     }
 
     /** The voice replies are read with, as Talk's [settings] say, on the phone or on Talk's server. */
     suspend fun voice(context: Context, settings: TalkSettings): Voice = withContext(Dispatchers.IO) {
-        val config = settings.connection
+        val http = settings.http
         if (settings.onPhone) phoneVoice(VoiceModels.folder(context, Stage.TTS), settings.phoneVoice, settings.speed)
         else serverVoiceModel(settings)?.let { model ->
             val speed = settings.speed.takeIf { takesSpeed(model) && it != 1f }
-            Voice { text -> serverSpeech(config, model.id, settings.serverVoice, speed, text) }
+            Voice { text -> serverSpeech(http, model.id, settings.serverVoice, speed, text) }
         } ?: error("Talk's server has no voice model yet")
     }
 
     /** The server's models that can be used with [capability]. */
-    suspend fun serverModels(config: ServerConfig, capability: String): List<String> = serverDetails(config, capability).map { it.id }
+    suspend fun serverModels(http: Http, capability: String): List<String> = serverDetails(http, capability).map { it.id }
 
     /** The server's voice model replies are read with: the chosen one, or the first it has. */
     suspend fun serverVoiceModel(settings: TalkSettings): InstalledModel? =
-        serverDetails(settings.connection, SPEAKS).let { models -> models.firstOrNull { it.id == settings.serverTts } ?: models.firstOrNull() }
+        serverDetails(settings.http, SPEAKS).let { models -> models.firstOrNull { it.id == settings.serverTts } ?: models.firstOrNull() }
 
     /** Whether a server voice model reads at a chosen speed: only some of LocalAI's voice backends take one per request. */
     fun takesSpeed(model: InstalledModel) = SPEED_BACKENDS.any { it in model.backend.lowercase() }
 
     private val SPEED_BACKENDS = listOf("kokoro", "mlx-audio")
 
-    private suspend fun serverDetails(config: ServerConfig, capability: String) =
-        Models.detailed(config).filter { capability in it.capabilities && !it.disabled }
+    private suspend fun serverDetails(http: Http, capability: String) =
+        Models.detailed(http).filter { capability in it.capabilities && !it.disabled }
 
     /** Moonshine on the phone. */
     private fun phoneTranscriber(models: ModelFolder): Transcriber {
@@ -127,16 +130,16 @@ object Speech {
     }
 
     /** The server's /v1/audio/transcriptions. */
-    private suspend fun serverText(config: ServerConfig, model: String, speech: FloatArray): String {
+    private suspend fun serverText(http: Http, model: String, speech: FloatArray): String {
         val wav = Wav.encode(Pcm(speech, RATE))
-        val reply = Api.form(config, "/v1/audio/transcriptions", "file", listOf(Upload("speech.wav", "audio/wav") { wav.inputStream() }), mapOf("model" to model))
-        return JSONObject(reply).optString("text").trim()
+        val reply = http.form("/v1/audio/transcriptions", "file", listOf(Upload("speech.wav", "audio/wav") { wav.inputStream() }), mapOf("model" to model))
+        return reply.text("text").trim()
     }
 
     /** The server's /v1/audio/speech, as a WAV file; without a [voice] the model's own, without a [speed] its own pace. */
-    private suspend fun serverSpeech(config: ServerConfig, model: String, voice: String, speed: Float?, text: String): Pcm {
+    private suspend fun serverSpeech(http: Http, model: String, voice: String, speed: Float?, text: String): Pcm {
         val request = JSONObject().put("model", model).put("input", text).put("response_format", "wav").putOpt("voice", voice.ifBlank { null })
             .putOpt("speed", speed?.toDouble())
-        return Wav.decode(Api.postBytes(config, "/v1/audio/speech", request.toString()))
+        return Wav.decode(http.call("POST", "/v1/audio/speech", Body.Json(request)) { it.all(50 shl 20) })
     }
 }

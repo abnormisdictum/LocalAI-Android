@@ -1,8 +1,10 @@
 package app.localchat.talk
 
-import app.localchat.ChatSettings
-import app.localchat.ServerConfig
-import app.localchat.ThinkTags
+import app.localchat.chat.ChatSettings
+import app.localchat.chat.ThinkTags
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.text
 import org.json.JSONObject
 
 /** The models the Talk assistant runs on the phone, each in its own folder (assets/voice/<folder> when built in). */
@@ -70,6 +72,9 @@ data class TalkSettings(
     /** Talk's own server: it never sends anything anywhere else. */
     val connection get() = ServerConfig(serverUrl.trim(), apiKey.trim(), model = "", headers = headers.trim())
 
+    /** The way to it. */
+    val http get() = Http(connection)
+
     val target get() = Target(model, agentId, agentName)
 
     /** What each new talk thread is set to: the instructions as its system prompt, and the model settings. */
@@ -111,22 +116,22 @@ data class TalkSettings(
             val sources = json.optJSONObject("sources")
             val d = TalkSettings()
             return TalkSettings(
-                serverUrl = json.optString("serverUrl"),
-                apiKey = json.optString("apiKey"),
-                headers = json.optString("headers"),
-                model = json.optString("model"),
-                agentId = json.optString("agentId"),
-                agentName = json.optString("agentName"),
+                serverUrl = json.text("serverUrl"),
+                apiKey = json.text("apiKey"),
+                headers = json.text("headers"),
+                model = json.text("model"),
+                agentId = json.text("agentId"),
+                agentName = json.text("agentName"),
                 instructions = if (json.has("instructions")) json.getString("instructions") else null,
                 temperature = if (json.has("temperature")) json.getDouble("temperature") else null,
                 topP = if (json.has("topP")) json.getDouble("topP") else null,
-                reasoningEffort = json.optString("reasoningEffort"),
+                reasoningEffort = json.text("reasoningEffort"),
                 contextSize = json.optInt("contextSize").coerceAtLeast(0),
                 onPhone = json.optBoolean("onPhone", d.onPhone),
                 readAloud = json.optBoolean("readAloud", d.readAloud),
                 thinkingSound = json.optBoolean("thinkingSound", d.thinkingSound),
                 phoneVoice = json.optInt("phoneVoice", d.phoneVoice).coerceIn(phoneVoices.indices),
-                serverVoice = json.optString("serverVoice"),
+                serverVoice = json.text("serverVoice"),
                 speed = json.optDouble("speed", d.speed.toDouble()).toFloat().coerceIn(SPEEDS),
                 alwaysListen = json.optBoolean("alwaysListen", d.alwaysListen),
                 wakePhrase = json.optString("wakePhrase", d.wakePhrase),
@@ -137,14 +142,14 @@ data class TalkSettings(
                 tapToInterrupt = json.optBoolean("tapToInterrupt", d.tapToInterrupt),
                 continueMinutes = json.optInt("continueMinutes", d.continueMinutes).coerceIn(0, 120),
                 advanced = json.optBoolean("advanced", d.advanced),
-                serverStt = json.optString("serverStt"),
-                serverTts = json.optString("serverTts"),
+                serverStt = json.text("serverStt"),
+                serverTts = json.text("serverTts"),
                 sources = Stage.entries.mapNotNull { stage -> sources?.optString(stage.folder)?.takeIf(String::isNotEmpty)?.let { stage to it } }.toMap(),
                 pauseMs = json.optInt("pauseMs", d.pauseMs),
                 sensitivity = json.optDouble("sensitivity", d.sensitivity.toDouble()).toFloat(),
                 keepGoing = json.optBoolean("keepGoing", d.keepGoing),
-                thinkOpen = json.optString("thinkOpen"),
-                thinkClose = json.optString("thinkClose"),
+                thinkOpen = json.text("thinkOpen"),
+                thinkClose = json.text("thinkClose"),
             )
         }
     }

@@ -1,11 +1,12 @@
 package app.localchat.browser
 
-import app.localchat.ChatSettings
-import app.localchat.Chats
-import app.localchat.Completions
-import app.localchat.Json
-import app.localchat.Line
-import app.localchat.ServerConfig
+import app.localchat.chat.ChatSettings
+import app.localchat.chat.Chats
+import app.localchat.chat.Completions
+import app.localchat.chat.Line
+import app.localchat.core.Http
+import app.localchat.core.objects
+import app.localchat.core.text
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -53,7 +54,7 @@ object BrowserAgent {
     )
 
     /** The names of [tools]; the model may ask for nothing else. */
-    val names = Json.objects(tools).map { it.getJSONObject("function").getString("name") }.toSet()
+    val names = tools.objects().map { it.getJSONObject("function").getString("name") }.toSet()
 
     /** The system message: the browser instructions, then the chat's own ([extra]: its settings' and its agent's). */
     fun system(extra: List<String> = emptyList()) = Completions.message("system", (listOf(instructions) + extra.filter(String::isNotBlank)).joinToString("\n\n"))
@@ -69,7 +70,7 @@ object BrowserAgent {
      * exchange. Returns the model's answer.
      */
     suspend fun turn(
-        config: ServerConfig,
+        http: Http,
         model: String,
         messages: JSONArray,
         settings: ChatSettings,
@@ -79,18 +80,18 @@ object BrowserAgent {
         onLine: (Line) -> Unit,
     ): String {
         repeat(MAX_STEPS) {
-            val reply = Completions.reply(config, Completions.request(model, compact(messages), settings).put("tools", tools))
+            val reply = Completions.reply(http, Completions.request(model, messages.also(::compact), settings).put("tools", tools))
             messages.put(reply)
-            val calls = Json.objects(reply.optJSONArray("tool_calls"))
+            val calls = reply.objects("tool_calls")
             if (calls.isEmpty()) return Completions.text(reply)
             calls.forEach { call ->
                 val name = call.getJSONObject("function").getString("name")
-                val args = runCatching { JSONObject(call.getJSONObject("function").optString("arguments")) }.getOrDefault(JSONObject())
+                val args = runCatching { JSONObject(call.getJSONObject("function").text("arguments")) }.getOrDefault(JSONObject())
                 onStep(doing(name, args))
                 val result = act(name, args)
                 onLine(Line("tool", Chats.BROWSED + done(result)))
-                messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.optString("id")).put("content", withoutPicture(result)))
-                if (vision && result.optString("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
+                messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.text("id")).put("content", withoutPicture(result)))
+                if (vision && result.text("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
             }
         }
         return "I stopped after $MAX_STEPS browser steps. Tell me if I should carry on."
@@ -98,10 +99,10 @@ object BrowserAgent {
 
     /** What the browser is about to do, for the bubble. */
     fun doing(tool: String, args: JSONObject) = when (tool) {
-        "browser_open" -> "Opening ${args.optString("url").substringAfter("://").substringBefore('/')}"
+        "browser_open" -> "Opening ${args.text("url").substringAfter("://").substringBefore('/')}"
         "browser_click" -> "Clicking"
         "browser_type" -> "Typing"
-        "browser_scroll" -> when (args.optString("direction")) {
+        "browser_scroll" -> when (args.text("direction")) {
             "up" -> "Scrolling up"
             "down" -> "Scrolling down"
             "top" -> "Scrolling to the top"
@@ -113,29 +114,22 @@ object BrowserAgent {
     }
 
     /** What happened, in plain words, for the chat. */
-    fun done(result: JSONObject) = result.optString("error").takeIf(String::isNotEmpty)?.let { "Couldn't do that: $it" }
-        ?: result.optString("done").ifEmpty { "Looked at the page" }
+    fun done(result: JSONObject) = result.text("error").takeIf(String::isNotEmpty)?.let { "Couldn't do that: $it" }
+        ?: result.text("done").ifEmpty { "Looked at the page" }
 
     /** The tool result as the model reads it: everything but the picture, which goes separately. */
     fun withoutPicture(result: JSONObject) = JSONObject(result.toString()).apply { remove("screenshot") }.toString()
 
     /**
-     * What is sent to the model: the whole exchange, but only the newest page description and picture
-     * in full. Older ones shrink to what was done and where, so long tasks still fit small models.
+     * Keeps only the newest page description and picture of [messages] in full. Older ones shrink to
+     * what was done and where, so long tasks still fit small models and this phone's memory.
      */
-    fun compact(messages: JSONArray): JSONArray {
-        val all = Json.objects(messages)
-        val pictures = all.indices.filter { all[it].opt("content") is JSONArray }.dropLast(1).toSet()
-        val pages = all.indices.filter { all[it].optString("role") == "tool" }.dropLast(1).toSet()
-        return JSONArray(
-            all.mapIndexed { i, m ->
-                when (i) {
-                    in pictures -> Completions.message(m.getString("role"), "(An older picture of the page was here.)")
-                    in pages -> JSONObject(m.toString()).put("content", brief(m.getString("content")))
-                    else -> m
-                }
-            },
-        )
+    fun compact(messages: JSONArray) {
+        val all = messages.objects()
+        all.indices.filter { all[it].opt("content") is JSONArray }.dropLast(1)
+            .forEach { messages.put(it, Completions.message(all[it].getString("role"), "(An older picture of the page was here.)")) }
+        all.indices.filter { all[it].text("role") == "tool" }.dropLast(1)
+            .forEach { all[it].put("content", brief(all[it].getString("content"))) }
     }
 
     /** An older page description cut down to what happened and which page it was. */

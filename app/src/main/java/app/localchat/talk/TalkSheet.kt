@@ -22,16 +22,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Hexagon
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -43,16 +51,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Hexagon
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -64,16 +64,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.localchat.Branding
-import app.localchat.Asks
-import app.localchat.Replies
-import app.localchat.ui.AskCard
+import app.localchat.chat.AskCard
+import app.localchat.chat.Replies
+import app.localchat.core.Branding
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.core.webPage
+import app.localchat.talk.Talk.Phase
 import app.localchat.ui.BrandLogo
 import app.localchat.ui.Hint
-import app.localchat.talk.Talk.Phase
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
  * The talk sheet: what it is doing at the moment, what was heard, the reply as it is written and then read aloud, and
@@ -181,7 +183,7 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
     )
     talk.doing?.let { if (talk.reply.isEmpty() && it.waits) Waiting(it, talk) else DoingRow(it, talk) }
     talk.asks.forEach { ask ->
-        AskCard(ask, Asks.webPage(talk.connection, talk.thread?.id.orEmpty()), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
+        AskCard(ask, talk.connection.webPage(Page(Place.CHAT, talk.thread?.id.orEmpty()).web.orEmpty()).orEmpty(), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
     }
     if (talk.phase == Phase.ANSWERING) Hint(
         when {

@@ -1,20 +1,19 @@
 package app.localchat.talk
 
-import app.localchat.Api
-import app.localchat.ChatEvent
-import app.localchat.ChatFeed
-import app.localchat.Chats
-import app.localchat.Json
-import app.localchat.Sent
-import app.localchat.ServerConfig
-import app.localchat.ToolCall
+import app.localchat.chat.ChatEvent
+import app.localchat.chat.ChatFeed
+import app.localchat.chat.Chats
+import app.localchat.chat.Sent
+import app.localchat.chat.ToolCall
+import app.localchat.core.Http
+import app.localchat.core.objects
+import app.localchat.core.text
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
 
 /** What a talk hears of a reply as it is written: its words, where a piece of it ends, and what the model does meanwhile. */
 sealed interface ReplyPart {
@@ -49,22 +48,22 @@ object Reply {
     /** How many drops in a row a reply waits through before it gives up. */
     private const val DROPS = 5
 
-    fun to(config: ServerConfig, id: String, text: String): Flow<ReplyPart> = parts(
-        ChatFeed.of(config, id),
-        send = { Chats.send(config, id, text) },
-        transcript = { lastReply(config, id) },
-        working = { working(config, id) },
+    fun to(http: Http, id: String, text: String): Flow<ReplyPart> = parts(
+        ChatFeed.of(http, id),
+        send = { Chats.send(http, id, text) },
+        transcript = { lastReply(http, id) },
+        working = { working(http, id) },
     )
 
     /**
      * What the thread says next without a message: after the person answered something it waited
      * on (a command allowed, a sub-agent's question answered), the work goes on and its words come here.
      */
-    fun after(config: ServerConfig, id: String): Flow<ReplyPart> = parts(
-        ChatFeed.of(config, id),
+    fun after(http: Http, id: String): Flow<ReplyPart> = parts(
+        ChatFeed.of(http, id),
         send = null,
-        transcript = { lastReply(config, id) },
-        working = { working(config, id) },
+        transcript = { lastReply(http, id) },
+        working = { working(http, id) },
     )
 
     /**
@@ -161,13 +160,13 @@ object Reply {
      * Whether the chat still works by itself: a turn runs, or a sub-agent does (one that waits on the
      * person doesn't count: the talk asks them).
      */
-    private suspend fun working(config: ServerConfig, id: String) = runCatching {
-        Chats.get(config, id).running ||
-            Json.objects(JSONObject(Api.get(config, Chats.path(id, "/agents"))).optJSONArray("sub_agents"))
-                .any { it.optBoolean("running") && it.optJSONObject("handover")?.optString("state") !in setOf("waiting_answer", "waiting_approval") }
+    private suspend fun working(http: Http, id: String) = runCatching {
+        Chats.get(http, id).running ||
+            http.get(Chats.path(id, "/agents")).objects("sub_agents")
+                .any { it.optBoolean("running") && it.optJSONObject("handover")?.text("state") !in setOf("waiting_answer", "waiting_approval") }
     }.getOrDefault(false)
 
     /** The words of the chat's last reply, as the transcript keeps them. */
-    private suspend fun lastReply(config: ServerConfig, id: String) =
-        Chats.lines(config, id).takeLastWhile { it.role != "user" }.filter { it.role == "assistant" }.joinToString("") { it.text }
+    private suspend fun lastReply(http: Http, id: String) =
+        Chats.lines(http, id).takeLastWhile { it.role != "user" }.filter { it.role == "assistant" }.joinToString("") { it.text }
 }

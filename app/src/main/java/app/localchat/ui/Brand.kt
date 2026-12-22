@@ -12,8 +12,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
-import app.localchat.Branding
 import app.localchat.R
+import app.localchat.core.Branding
 
 /**
  * The server's logo, as set in LocalAI. Until the server answers, or when its logo is a kind Android

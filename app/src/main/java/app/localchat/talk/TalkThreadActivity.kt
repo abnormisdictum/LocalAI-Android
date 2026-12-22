@@ -38,11 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.localchat.Chat
-import app.localchat.Chats
-import app.localchat.Errors
-import app.localchat.Line
-import app.localchat.Thinking
+import app.localchat.chat.Chat
+import app.localchat.chat.Chats
+import app.localchat.chat.Line
+import app.localchat.chat.Thinking
+import app.localchat.core.Errors
 import app.localchat.ui.Confirm
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
@@ -89,7 +89,7 @@ private fun TalkThreadScreen(id: String, shown: Int, onBack: () -> Unit) {
     var failure by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     val read by produceState<Read?>(null, shown) {
-        runCatching { Read(Chats.get(settings.connection, id), Chats.lines(settings.connection, id)) }
+        runCatching { Read(Chats.get(settings.http, id), Chats.lines(settings.http, id)) }
             .onSuccess { value = it; failure = null }
             .onFailure { failure = Errors.describe(it, settings.advanced) }
     }
@@ -117,7 +117,7 @@ private fun TalkThreadScreen(id: String, shown: Int, onBack: () -> Unit) {
     }
     if (deleting) Confirm("Delete “$title”?", "This removes the talk thread from the server.", "Delete", onDismiss = { deleting = false }, onConfirm = {
         deleting = false
-        scope.launch { runCatching { Chats.delete(settings.connection, id) }.onSuccess { onBack() }.onFailure { failure = Errors.describe(it, settings.advanced) } }
+        scope.launch { runCatching { Chats.delete(settings.http, id) }.onSuccess { onBack() }.onFailure { failure = Errors.describe(it, settings.advanced) } }
     })
 }
 

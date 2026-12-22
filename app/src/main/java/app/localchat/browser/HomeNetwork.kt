@@ -1,9 +1,9 @@
 package app.localchat.browser
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.InetAddress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Tells addresses on this phone or its local network (a router, a camera, a VPN) from ones on the internet. */
 object HomeNetwork {

@@ -12,18 +12,18 @@ import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
+import app.localchat.core.text
+import kotlin.math.log10
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.log10
-import kotlin.math.sqrt
 
 /** Whether the phone is locked now: whoever is near it may not be its owner. */
 fun isLocked(context: Context) = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -139,5 +139,5 @@ class SpeechService : RecognitionService() {
     }
 
     /** How loud [frame] is, in the decibel scale speech apps draw their level meters with. */
-    private fun decibels(frame: FloatArray) = 20 * log10(sqrt(frame.fold(0f) { sum, x -> sum + x * x } / frame.size).coerceAtLeast(1e-5f))
+    private fun decibels(frame: FloatArray) = 20 * log10(loudness(frame).coerceAtLeast(1e-5f))
 }

@@ -1,9 +1,20 @@
 package app.localchat
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.localchat.chat.ThinkTags
+import app.localchat.core.Access
+import app.localchat.core.Branding
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.access
+import app.localchat.core.branding
+import app.localchat.core.models
+import app.localchat.settings.Settings
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * The connection and what it brings: where the server is, what the signed-in user may do there, how
@@ -19,13 +30,22 @@ class Session(private val settings: Settings) {
     var branding by mutableStateOf(Branding()); private set
     var models by mutableStateOf(emptyList<String>()); private set
 
+    /** The way to the server. */
+    val http by derivedStateOf { Http(config) }
+
     val connected get() = config.baseUrl.isNotBlank()
 
-    /** Reads access, branding and models from the server, and makes sure a model the server has is chosen. */
+    /** Reads access, branding and models from the server at the same time, and makes sure a model the server has is chosen. */
     suspend fun load() {
-        branding = runCatching { Brandings.load(config) }.getOrDefault(Branding()) // never worth an error
-        access = Access.load(config)
-        models = Models.installed(config)
+        coroutineScope {
+            val http = http
+            val looks = async { http.branding() }
+            val rights = async { http.access() }
+            val installed = async { http.models() }
+            branding = looks.await() ?: Branding()
+            access = rights.await()
+            models = installed.await()
+        }
         if (config.model !in models) models.firstOrNull()?.let(::selectModel)
     }
 
