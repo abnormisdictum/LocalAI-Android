@@ -34,12 +34,13 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +77,7 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { agents = runCatching { Agents.list(vm.session.config) }.getOrDefault(emptyList()) }
     val skills = box.rows.filter { it.kind == SwitchKind.SKILL }
     val helpers = box.rows.firstOrNull { it.id == Tools.SAVED_AGENTS }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
         Row(Modifier.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("This chat can use", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (vm.setups.available && box.rows.isNotEmpty()) TextButton(onClick = { naming = true }) { Text("Save as setup") }

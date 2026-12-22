@@ -1,6 +1,8 @@
 package app.localchat
 
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.json.JSONObject
@@ -86,6 +88,7 @@ object ChatFeed {
                 if (failure is ServerError && failure.code < 500 && failure.code != 429) throw failure
                 failure
             }
+            currentCoroutineContext().ensureActive() // leaving the chat closes the stream too, and then nobody listens any more
             emit(ChatEvent.Dropped(++drops, failure))
             delay(minOf(MAX_WAIT_MS, 1_000L shl minOf(drops - 1, 5)))
         }

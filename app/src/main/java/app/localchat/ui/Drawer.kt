@@ -89,22 +89,24 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (String) -> Unit, onClo
     ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         val context = LocalContext.current
         val search = rememberTextFieldState()
-        var shown by rememberSaveable { mutableStateOf("") }
+        var filter by rememberSaveable { mutableStateOf("") }
         val talks = remember { TalkThreadList(context) }
         val focus = LocalFocusManager.current
         LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
         val today = LocalDate.now()
         // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
         val chats = vm.chatList.chats.filter { talks.project == null || it.projectId != talks.project }
+        // A filter whose last chat is gone has no chip to turn it off, so it no longer counts.
+        val shown = filter.takeIf { chats.any { chat -> if (it == AGENTS) chat.agentId.isNotEmpty() else chat.automated } }.orEmpty()
         val groups = chats
             .filter { it.title.contains(search.text, ignoreCase = true) && (shown != AGENTS || it.agentId.isNotEmpty()) && (shown != AUTOMATED || it.automated) }
             .groupBy { period(it.updated, today) }
         DrawerHeader(vm.session.branding, onSearch = { vm.searchFor = search.text.toString(); onGo(Screens.SEARCH); onClose() }) { vm.conversation.newChat(); onClose() }
         SearchField(search)
         if (chats.any { it.agentId.isNotEmpty() || it.automated }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = shown.isEmpty(), onClick = { shown = "" }, label = { Text("All") })
-            if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { shown = AGENTS }, label = { Text("Agents") })
-            if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { shown = AUTOMATED }, label = { Text("Automated") })
+            FilterChip(selected = shown.isEmpty(), onClick = { filter = "" }, label = { Text("All") })
+            if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { filter = AGENTS }, label = { Text("Agents") })
+            if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { filter = AUTOMATED }, label = { Text("Automated") })
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             if (search.text.isNotBlank()) item(key = "search") {
