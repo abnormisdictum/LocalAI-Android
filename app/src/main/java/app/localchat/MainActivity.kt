@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
 
     /** The "New chat" shortcut or a notification was used. */
     private fun openFrom(intent: Intent) = when (intent.action) {
-        NEW_CHAT -> vm.startChat()
+        NEW_CHAT -> intent.getStringExtra(AGENT)?.let(vm::startWith) ?: vm.startChat()
         OPEN -> intent.getStringExtra(PAGE)?.let(Page::read)?.let { vm.goTo = it } ?: vm.openNews(intent.getStringExtra(CHAT))
         else -> Unit
     }
@@ -55,5 +55,8 @@ class MainActivity : ComponentActivity() {
         const val OPEN = "app.localchat.action.OPEN"
         const val CHAT = "chat"
         const val PAGE = "page"
+
+        /** With [NEW_CHAT]: the agent to talk to. */
+        const val AGENT = "agent"
     }
 }

@@ -65,6 +65,7 @@ import app.localchat.inbox.Ask
 import app.localchat.inbox.News
 import app.localchat.inbox.answer
 import app.localchat.inbox.proposedAutomations
+import app.localchat.phone.PinButton
 import app.localchat.ui.ActionButton
 import app.localchat.ui.Confirm
 import app.localchat.ui.DeleteButton
@@ -192,6 +193,7 @@ fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () 
     editing?.let { draft -> return AutomationEditor(http, draft, onSaved = { editing = null; remote.reload() }, onBack = { editing = null }) }
     Section(automation?.name ?: "Automation", onBack, remote, actions = {
         if (automation != null) {
+            PinButton(automation.name, page)
             IconButton(onClick = { remote.reload() }) { Icon(Icons.Outlined.Refresh, "Refresh") }
             if (automation.id.isNotEmpty()) IconButton(onClick = { remote.act { editing = Automations.edit(http, automation) } }) { Icon(Icons.Outlined.Edit, "Edit ${automation.name}") }
             DeleteButton(automation.name) { remote.finish { Automations.delete(http, automation); onBack() } }

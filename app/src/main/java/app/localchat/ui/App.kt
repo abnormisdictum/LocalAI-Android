@@ -24,6 +24,7 @@ import app.localchat.automations.AutomationPage
 import app.localchat.automations.RunPage
 import app.localchat.chat.ChatScreen
 import app.localchat.chat.DictateButton
+import app.localchat.chat.LiveScreen
 import app.localchat.chat.SearchScreen
 import app.localchat.connections.ConnectorsScreen
 import app.localchat.core.Access
@@ -105,6 +106,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
     }
     pages.SaveableStateProvider(here.write()) {
         when (here.place) {
+            Place.LIVE -> LiveScreen(vm, here.name, back)
             Place.CREATE -> CreateScreen(http, dictate = { DictateButton(vm.session, vm.feedback, it) }, dock, go)
             Place.MAKE -> MakeScreen(http, here, go, back)
             Place.MADE -> MadeScreen(vm, here, go, back)

@@ -158,6 +158,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                         onTools = { tools = true },
                         onSend = vm::send,
                         onStop = vm::stop,
+                        onLive = { vm.live { onGo(Page(Place.LIVE, it)) } }.takeIf { vm.canAttach },
                         trailing = { if (started) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
                     )
                     if (!started && !WindowInsets.isImeVisible) Dock(Place.CHAT, vm.inbox.mail.count, onGo)

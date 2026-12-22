@@ -54,6 +54,68 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- What other apps share, or text selected in them. It only shows what it got; nothing is sent until the person says so. -->
+        <activity
+            android:name=".phone.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.LocalChat.Talk">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter android:label="@string/ask_localai">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Home-screen widgets, and choosing what one shows. Only Android itself updates them. -->
+        <receiver
+            android:name=".phone.AskWidget"
+            android:exported="false"
+            android:label="@string/widget_ask">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ask" />
+        </receiver>
+        <receiver
+            android:name=".phone.AutomationWidget"
+            android:exported="false"
+            android:label="@string/widget_automation">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_automation" />
+        </receiver>
+        <receiver
+            android:name=".phone.ServerWidget"
+            android:exported="false"
+            android:label="@string/widget_server">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_server" />
+        </receiver>
+        <activity
+            android:name=".phone.AutomationWidgetActivity"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- The in-chat browser runs in its own process, so closing it frees all of its memory. Neither is exported. -->
         <service
             android:name=".browser.BrowserService"
