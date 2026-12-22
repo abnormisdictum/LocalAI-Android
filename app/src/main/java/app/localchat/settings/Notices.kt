@@ -55,6 +55,11 @@ object Notices {
             "The standard library, kotlinx.coroutines and kotlinx.serialization.",
         ),
         Notice(
+            "ZXing", SCREENS, "Apache-2.0", "The ZXing authors", "3.6.0",
+            "github.com/zxing/zxing", "Copyright 2007-2026 ZXing authors.", listOf("Apache-2.0"),
+            "Draws the QR code that pairs a device.",
+        ),
+        Notice(
             "CommonMark Java", SCREENS, "BSD-2-Clause", "Atlassian, Robin Stocker", "0.33.0",
             "github.com/commonmark/commonmark-java", "Copyright (c) 2015, Atlassian Pty Ltd.\nCopyright (c) 2015, Robin Stocker.\nAll rights reserved.", listOf("BSD-2-Clause"),
             "With its GitHub tables and strikethrough extensions.",

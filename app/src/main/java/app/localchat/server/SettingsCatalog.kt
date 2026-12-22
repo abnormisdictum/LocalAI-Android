@@ -1,7 +1,10 @@
 package app.localchat.server
 
+import androidx.compose.runtime.key
 import app.localchat.chat.Chats
+import app.localchat.core.all
 import app.localchat.knowledge.Knowledge
+import kotlinx.coroutines.flow.filter
 
 /** A section of the server settings: a key belongs to the first group with a prefix the key starts with. */
 class SettingGroup(val title: String, vararg val prefixes: String)

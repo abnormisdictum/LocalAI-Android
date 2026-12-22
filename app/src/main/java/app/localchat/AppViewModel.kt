@@ -180,6 +180,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         draft.write("Set up an automation for me: ")
     }
 
+    /** Starts a chat about the server itself, with LocalAI's own tools to look after it. */
+    fun askServer(words: String) {
+        startChat()
+        conversation.switches = Switches(builtinsOn = listOf("localai_admin"))
+        draft.write(words)
+    }
+
     /** Starts a chat with the skill [name] called; the person adds what it is for. */
     fun useSkill(name: String) {
         startChat()

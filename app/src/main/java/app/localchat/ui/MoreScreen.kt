@@ -10,12 +10,17 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
@@ -57,9 +62,15 @@ fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Pa
     pinned.data.orEmpty().forEach { Item(it.title, Icons.Outlined.PushPin, it.shown, onClick = { onOpen(Page(Place.ADDON, it.id)) }) }
     ListHeader("This phone and you")
     Entry(Place.SETTINGS, "App settings", "Connection, notifications, Talk and your account.", Icons.Outlined.Settings, onOpen)
+    if (!access.admin) Entry(Place.USAGE, "Usage", "How much you used.", Icons.Outlined.QueryStats, onOpen)
     if (access.admin) {
         ListHeader("Your server")
+        Entry(Place.OVERVIEW, "Your server", "Whether anything needs you, and how full it is.", Icons.Outlined.MonitorHeart, onOpen)
+        Entry(Place.UPDATES, "Updates", "New versions, engines and storage.", Icons.Outlined.SystemUpdateAlt, onOpen)
         Entry(Place.MODELS, "Models", "Load, install and remove models.", Icons.Outlined.Memory, onOpen)
+        if (access.signedIn) Entry(Place.PEOPLE, "People", "Accounts, invitations and what each may use.", Icons.Outlined.Group, onOpen)
+        Entry(Place.USAGE, "Usage and activity", "Tokens, requests and logs.", Icons.Outlined.QueryStats, onOpen)
+        Entry(Place.CLUSTER, "Cluster", "Machines that work together, and paired devices.", Icons.Outlined.Lan, onOpen)
         Entry(Place.SERVER_SETTINGS, "Server settings", "Memory, updates, web access and more, for everyone.", Icons.Outlined.Tune, onOpen)
     }
 }

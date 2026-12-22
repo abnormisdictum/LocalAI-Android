@@ -177,6 +177,10 @@ sealed class Body(val headers: Map<String, String>, val streamed: Boolean) {
         override fun write(out: OutputStream) = out.write(json.toString().toByteArray())
     }
 
+    class Text(private val text: String, mime: String) : Body(mapOf("Content-Type" to mime), streamed = false) {
+        override fun write(out: OutputStream) = out.write(text.toByteArray())
+    }
+
     class File(private val file: Upload) : Body(mapOf("Content-Type" to "application/octet-stream"), streamed = true) {
         override fun write(out: OutputStream) = file.copyTo(out)
     }

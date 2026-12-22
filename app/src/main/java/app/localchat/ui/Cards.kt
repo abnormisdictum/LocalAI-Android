@@ -1,10 +1,13 @@
 package app.localchat.ui
 
+import android.text.format.Formatter
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,16 +24,31 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.localchat.core.number
+import app.localchat.core.text
+import app.localchat.create.icon
+import kotlinx.coroutines.delay
 
 /** A plain card that holds [content], under a [title] when it has one. */
 @Composable
@@ -89,5 +107,50 @@ fun <T> Picker(label: String, icon: ImageVector, selected: T, options: Map<T, St
     Item(options[selected] ?: gone, icon, label, onClick = { open = true }, trailing = { Icon(Icons.Filled.ArrowDropDown, null) })
     DropdownMenu(open, onDismissRequest = { open = false }) {
         options.forEach { (value, text) -> DropdownMenuItem({ Text(text) }, onClick = { open = false; onSelect(value) }) }
+    }
+}
+
+/** An amount of [bytes] in words, such as "4.8 GB". */
+@Composable
+fun amount(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+
+/** How full something is: a name, the amount in words and a bar. */
+@Composable
+fun Meter(title: String, detail: String, part: Float, color: Color = MaterialTheme.colorScheme.primary) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    LinearProgressIndicator(progress = { part.coerceIn(0f, 1f) }, color = color, modifier = Modifier.fillMaxWidth())
+}
+
+/** A few numbers side by side, each over what it counts. */
+@Composable
+fun Figures(vararg figures: Pair<String, String>) = Row(Modifier.fillMaxWidth()) {
+    figures.forEach { (number, name) ->
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(number, style = MaterialTheme.typography.headlineSmall)
+            Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The parts of a screen, of which one ([at]) is shown. */
+@Composable
+fun Tabs(at: Int, vararg titles: String, onPick: (Int) -> Unit) = PrimaryTabRow(at, containerColor = MaterialTheme.colorScheme.background) {
+    titles.forEachIndexed { index, title -> Tab(at == index, onClick = { onPick(index) }, text = { Text(title) }) }
+}
+
+/** Does [work] now and every [pace] milliseconds after it, while the screen is looked at. */
+@Composable
+fun WhileSeen(key: Any?, pace: () -> Long, work: suspend () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, key) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                work()
+                delay(pace())
+            }
+        }
     }
 }

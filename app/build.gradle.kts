@@ -200,6 +200,8 @@ dependencies {
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0")
+    // Draws the QR code that pairs a device.
+    implementation("com.google.zxing:core:3.6.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // Firefox's engine for the in-chat browser (arm64 phones only, to keep the app small).

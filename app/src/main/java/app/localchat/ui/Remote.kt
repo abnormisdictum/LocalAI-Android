@@ -42,6 +42,19 @@ class Remote<T>(private val scope: CoroutineScope, private val detail: Boolean, 
         }
     }
 
+    /** Loads again without a word: what is shown stays when that fails, or while something else is on its way. */
+    suspend fun renew() {
+        if (!turn.tryLock()) return
+        try {
+            data = load()
+        } catch (left: CancellationException) {
+            throw left
+        } catch (_: Exception) {
+        } finally {
+            turn.unlock()
+        }
+    }
+
     /** Runs a change that closes the screen: once, however often it is tapped, unless it failed. */
     fun finish(change: suspend () -> Unit) {
         if (finishing) return

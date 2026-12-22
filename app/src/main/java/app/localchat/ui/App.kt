@@ -35,6 +35,9 @@ import app.localchat.core.Access
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.Trail
+import app.localchat.core.access
+import app.localchat.core.branding
+import app.localchat.core.start
 import app.localchat.create.CreateScreen
 import app.localchat.create.FindScreen
 import app.localchat.create.MadeScreen
@@ -45,14 +48,28 @@ import app.localchat.files.FileScreen
 import app.localchat.files.Files
 import app.localchat.files.FilesScreen
 import app.localchat.inbox.InboxScreen
+import app.localchat.inbox.mail
 import app.localchat.knowledge.CollectionScreen
 import app.localchat.knowledge.KnowledgeScreen
 import app.localchat.phone.PhoneToolsScreen
 import app.localchat.projects.ProjectScreen
 import app.localchat.projects.ProjectsScreen
 import app.localchat.projects.SharedProjectScreen
+import app.localchat.server.AddByLinkScreen
+import app.localchat.server.AddModelScreen
+import app.localchat.server.ClusterScreen
+import app.localchat.server.FarServersScreen
+import app.localchat.server.InviteScreen
+import app.localchat.server.ModelScreen
 import app.localchat.server.ModelsScreen
+import app.localchat.server.NodeLogScreen
+import app.localchat.server.OverviewScreen
+import app.localchat.server.PeopleScreen
+import app.localchat.server.PersonScreen
+import app.localchat.server.RequestScreen
 import app.localchat.server.ServerSettingsScreen
+import app.localchat.server.UpdatesScreen
+import app.localchat.server.UsageScreen
 import app.localchat.settings.ApiKeysScreen
 import app.localchat.settings.LicensesScreen
 import app.localchat.settings.PhoneScreen
@@ -70,7 +87,7 @@ val LocalDevMode = compositionLocalOf { false }
 val LocalAccess = compositionLocalOf { Access.FULL }
 
 /** After these the models or what the person may do can be other ones. */
-private val CHANGE_MODELS = setOf(Place.MODELS, Place.SERVER_SETTINGS)
+private val CHANGE_MODELS = setOf(Place.MODELS, Place.MODEL, Place.ADD_MODEL, Place.FAR_SERVERS, Place.SERVER_SETTINGS)
 
 fun Page.isShown(access: Access) = place.opensFor(access)
 
@@ -134,7 +151,20 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.AGENT -> AgentPage(http, here, back)
             Place.AUTOMATION, Place.WORKFLOW -> AutomationPage(vm, here, go, back)
             Place.RUN -> RunPage(vm, here, back)
-            Place.MODELS -> ModelsScreen(http, back)
+            Place.OVERVIEW -> OverviewScreen(http, vm::askServer, go, back)
+            Place.UPDATES -> UpdatesScreen(http, go, back)
+            Place.CLUSTER -> ClusterScreen(http, go, back)
+            Place.NODE_LOG -> NodeLogScreen(http, here.name, here.names.getOrElse(1) { "" }, back)
+            Place.MODELS -> ModelsScreen(http, go, back)
+            Place.MODEL -> ModelScreen(http, here.name, back)
+            Place.ADD_MODEL -> AddModelScreen(http, go, back)
+            Place.ADD_BY_LINK -> AddByLinkScreen(http, here.name, onAdded = { go(Page(Place.ADD_MODEL)) }, onBack = back)
+            Place.FAR_SERVERS -> FarServersScreen(http, back)
+            Place.PEOPLE -> PeopleScreen(http, go, back)
+            Place.PERSON -> PersonScreen(http, here.name, back)
+            Place.INVITE -> InviteScreen(http, back)
+            Place.USAGE -> UsageScreen(http, go, back)
+            Place.REQUEST -> RequestScreen(http, here.name, back)
             Place.SETTINGS -> SettingsScreen(vm, back, go)
             Place.SERVERS -> ServersScreen(vm, go, back)
             Place.SERVER -> ServerScreen(vm, here, back)

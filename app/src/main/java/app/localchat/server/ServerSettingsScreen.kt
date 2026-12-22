@@ -3,6 +3,7 @@ package app.localchat.server
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.core.Http
+import app.localchat.core.all
+import app.localchat.core.start
+import app.localchat.core.text
 import app.localchat.ui.ActionButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.Hint
@@ -37,6 +41,7 @@ import app.localchat.ui.Panel
 import app.localchat.ui.Section
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.rememberRemote
+import kotlinx.coroutines.flow.filter
 
 /** Icons of the setting groups, in the catalog's order. */
 private val groupIcons = listOf(

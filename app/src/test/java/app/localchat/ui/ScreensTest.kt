@@ -209,10 +209,53 @@ class ScreensTest {
         tap(hasText("Models"))
         see(hasText("Installing · 46%"))
         assertTrue(shown(hasText("Couldn't install it: no space left")))
-        tap(hasText("Gallery"))
+        tap(hasContentDescription("Add a model"))
         see(hasText("Installing · 46%"))
         tap(hasContentDescription("Cancel phi"))
         rule.waitUntil(WAIT) { sent.containsKey("POST /api/operations/j1/cancel") }
+    }
+
+    @Test fun aModelsSettingsAreNotLostByGoingBack() {
+        answers["GET /api/models/capabilities"] = """{"data":[{"id":"llama-3","capabilities":["chat"]}]}"""
+        answers["GET /api/models/config-json/llama-3"] = """{"name":"llama-3","context_size":4096,"gpu_layers":null}"""
+        answers["GET /api/models/config-metadata"] = """{"sections":[{"id":"llm","label":"Model"}],"fields":[{"path":"context_size","label":"Context Size","ui_type":"int","section":"llm"},{"path":"gpu_layers","label":"GPU Layers","ui_type":"int","section":"llm"}]}"""
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Models"))
+        tap(hasText("llama-3"))
+        tap(hasText("Settings"))
+        see(hasText("4096"))
+        assertFalse(shown(hasContentDescription("Save changes")))
+        rule.onNode(hasSetTextAction() and hasText("4096")).performTextReplacement("8192")
+        see(hasContentDescription("Save changes")) // sending it is a PATCH, which the desktop's Java doesn't know
+        tap(hasContentDescription("Back"))
+        see(hasText("Discard your changes?"))
+    }
+
+    @Test fun theServersPagesShowHowItIs() {
+        answers["GET /api/resources"] = """{"type":"gpu","aggregate":{"total_memory":16000000000,"used_memory":9000000000},"disk":{"total":100000000000,"available":31000000000}}"""
+        answers["GET /system"] = """{"loaded_models":[{"id":"llama-3"}]}"""
+        answers["GET /api/traces/summary"] = """{"total":1284,"errors":4,"p95_ms":842}"""
+        answers["GET /api/auth/admin/users"] = """{"users":[{"id":"u2","name":"Jonas","status":"pending","role":"user"}]}"""
+        answers["PUT /api/auth/admin/users/u2/status"] = "{}"
+        answers["GET /api/p2p/status"] = """{"mode":"share","running":true}"""
+        answers["GET /api/p2p/devices"] = """{"devices":[{"id":"d1","label":"Marta's phone","online":true}]}"""
+        answers["POST /api/p2p/invites"] = """{"link":"localai://pair/abc","expires_at":"2026-12-22T12:10:00Z"}"""
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Your server"))
+        see(hasText("Jonas asked for an account"))
+        assertTrue(shown(hasText("GPU memory")) && shown(hasText("0.3%")))
+        tap(hasText("Approve"))
+        rule.waitUntil(WAIT) { sent["PUT /api/auth/admin/users/u2/status"] == """{"status":"active"}""" }
+        tap(hasContentDescription("Back"))
+        tap(hasText("Cluster"))
+        tap(hasText("Sharing"))
+        see(hasText("1 paired device"))
+        tap(hasText("Pair a device"))
+        rule.onNode(hasSetTextAction()).performTextReplacement("Tablet")
+        tap(hasText("Show the code"))
+        see(hasContentDescription("QR code"))
     }
 
     @Test fun aSettingThatIsNotANumberIsNotSaved() {
