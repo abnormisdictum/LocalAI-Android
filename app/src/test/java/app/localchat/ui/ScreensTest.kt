@@ -294,6 +294,26 @@ class ScreensTest {
         assertEquals(emptyList<String>(), nameless)
     }
 
+    @Test fun someoneWhoWroteToABotCanBeAllowed() {
+        val bot = """{"id":"b1","name":"Garden bot","kind":"telegram","agent_id":"a1","enabled":true,"active":true,"allow":["7"],"caps":[]}"""
+        answers["GET /api/chats/connectors"] = """{"connectors":[$bot]}"""
+        answers["GET /api/chats/connectors/b1"] = bot
+        answers["GET /api/chats/connectors/kinds"] = """{"kinds":[{"kind":"telegram","title":"Telegram"}],"capabilities":[]}"""
+        answers["GET /api/chats/connectors/b1/senders"] = """{"senders":[{"id":"9","name":"Lena","allowed":false},{"id":"7","name":"Jonas","allowed":true}]}"""
+        answers["POST /api/chats/connectors/b1/senders/9/allow"] = bot
+        answers["POST /api/chats/connectors/b1/pairing"] = """{"code":"4821-77"}"""
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Connections"))
+        see(hasText("Telegram · Helper"))
+        tap(hasText("Review"))
+        see(hasText("Jonas"))
+        tap(hasText("Make a code"))
+        see(hasText("4821-77"))
+        tap(hasText("Allow"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/connectors/b1/senders/9/allow") }
+    }
+
     @Test fun filesCanBeDeletedBroughtBackAndAskedAbout() {
         answers["GET /api/chats/files"] = """{"path":"/","entries":[{"path":"/plan.md","name":"plan.md","kind":"file","size":12},{"path":"/Chats","name":"Chats","kind":"dir","managed":"chats"}]}"""
         answers["DELETE /api/chats/files"] = """{"deleted":true}"""

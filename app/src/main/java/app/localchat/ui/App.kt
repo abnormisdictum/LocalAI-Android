@@ -26,7 +26,11 @@ import app.localchat.chat.ChatScreen
 import app.localchat.chat.DictateButton
 import app.localchat.chat.LiveScreen
 import app.localchat.chat.SearchScreen
-import app.localchat.connections.ConnectorsScreen
+import app.localchat.connections.AddonScreen
+import app.localchat.connections.AddonsScreen
+import app.localchat.connections.ConnectionScreen
+import app.localchat.connections.ConnectionsScreen
+import app.localchat.connections.SendersScreen
 import app.localchat.core.Access
 import app.localchat.core.Page
 import app.localchat.core.Place
@@ -115,7 +119,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.WHO -> WhoScreen(vm, here, back)
             Place.VOICES -> VoicesScreen(http, back)
             Place.LIBRARY -> LibraryScreen(dock, go)
-            Place.MORE -> MoreScreen(vm.inbox.mail, dock, go)
+            Place.MORE -> MoreScreen(http, vm.inbox.mail, dock, go)
             Place.INBOX -> InboxScreen(vm, dock, go, back)
             Place.PROJECTS -> ProjectsScreen(vm, go, back)
             Place.PROJECT -> ProjectScreen(vm, here.name, go, back)
@@ -137,7 +141,11 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.PHONE -> PhoneScreen(back)
             Place.PHONE_TOOLS -> PhoneToolsScreen(back)
             Place.SERVER_SETTINGS -> ServerSettingsScreen(http, back)
-            Place.CONNECTORS -> ConnectorsScreen(http, back)
+            Place.CONNECTIONS -> ConnectionsScreen(http, go, back)
+            Place.CONNECTION -> ConnectionScreen(http, here, go, back)
+            Place.SENDERS -> SendersScreen(http, here.name, back)
+            Place.ADDONS -> AddonsScreen(http, go, back)
+            Place.ADDON -> AddonScreen(http, here.name, back)
             Place.API_KEYS -> ApiKeysScreen(http, back)
             Place.LICENSES -> LicensesScreen(back)
             else -> AgentsScreen(vm, automations = here.place == Place.AUTOMATIONS, dock, go)

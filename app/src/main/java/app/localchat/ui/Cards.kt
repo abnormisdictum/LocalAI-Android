@@ -1,6 +1,7 @@
 package app.localchat.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -10,15 +11,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -71,4 +80,14 @@ fun SideButton(label: String, icon: ImageVector, enabled: Boolean = true, onClic
 private fun Labelled(label: String, icon: ImageVector) {
     Icon(icon, null, Modifier.padding(end = 8.dp).size(18.dp))
     Text(label)
+}
+
+/** A row that shows which of [options] (value to words) is [selected] and lists them when tapped; [gone] stands for one that isn't offered. */
+@Composable
+fun <T> Picker(label: String, icon: ImageVector, selected: T, options: Map<T, String>, gone: String = "", onSelect: (T) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    Item(options[selected] ?: gone, icon, label, onClick = { open = true }, trailing = { Icon(Icons.Filled.ArrowDropDown, null) })
+    DropdownMenu(open, onDismissRequest = { open = false }) {
+        options.forEach { (value, text) -> DropdownMenuItem({ Text(text) }, onClick = { open = false; onSelect(value) }) }
+    }
 }

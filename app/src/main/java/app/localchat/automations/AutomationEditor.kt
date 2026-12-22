@@ -1,7 +1,6 @@
 package app.localchat.automations
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Folder
@@ -28,11 +26,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,7 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -75,6 +69,7 @@ import app.localchat.ui.Item
 import app.localchat.ui.LocalDevMode
 import app.localchat.ui.NumberField
 import app.localchat.ui.Panel
+import app.localchat.ui.Picker
 import app.localchat.ui.Section
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.rememberRemote
@@ -323,14 +318,4 @@ private fun MayPart(draft: AutomationDraft, data: AutomationChoices, onChange: (
 private fun Limits(draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) = Panel("Limits", Icons.Outlined.Speed, "Empty uses the server's own", startOpen = false) {
     NumberField("Most runs in a day", draft.mostRuns) { onChange(draft.copy(mostRuns = it)) }
     Field(draft.runLimit, { onChange(draft.copy(runLimit = it)) }, "Longest run, such as 30m or 2h", Icons.Outlined.Timer)
-}
-
-/** A row that shows which of [options] (value to words) is [selected] and lists them when tapped; [gone] stands for one that isn't offered. */
-@Composable
-private fun <T> Picker(label: String, icon: ImageVector, selected: T, options: Map<T, String>, gone: String = "", onSelect: (T) -> Unit) = Box {
-    var open by remember { mutableStateOf(false) }
-    Item(options[selected] ?: gone, icon, label, onClick = { open = true }, trailing = { Icon(Icons.Filled.ArrowDropDown, null) })
-    DropdownMenu(open, onDismissRequest = { open = false }) {
-        options.forEach { (value, text) -> DropdownMenuItem({ Text(text) }, onClick = { open = false; onSelect(value) }) }
-    }
 }
