@@ -58,20 +58,14 @@ import app.localchat.Files
 import app.localchat.Project
 import app.localchat.ProjectMemory
 import app.localchat.Projects
-import app.localchat.Saved
-import app.localchat.Skill
-import app.localchat.SkillDraft
-import app.localchat.SkillSource
 import app.localchat.ToolLists
 import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.core.Trail
-import java.io.Serializable
+import app.localchat.core.optional
 
 /** The project page's tabs, in the web interface's order. */
 private val tabs = listOf("Overview", "Chats", "Files", "Memory", "Skills", "Tool defaults", "Agents", "Automations", "Connections")
-
-/** What is open over the project page, if anything: a folder or file of it, a skill (or a new one), an automation or a new one's agent. */
-private data class Nested(val folder: String = "", val file: String = "", val skill: Skill? = null, val newSkill: Boolean = false, val automation: Saved? = null, val agent: String = "") : Serializable
 
 /**
  * One project (mockups C to F, J): its name and state, Edit, a menu to archive, restore or delete it,
@@ -85,13 +79,9 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
     var tab by rememberSaveable { mutableStateOf(0) }
     var asking by remember { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
-    var newAgent by rememberSaveable { mutableStateOf(false) }
     val project = remote.data
     // Tool defaults changed and not saved yet: kept while other tabs are read.
     var tools by rememberSaveable { mutableStateOf<Pair<ToolLists, ToolLists>?>(null) }
-    if (newAgent && project != null) return AgentEditor(http, Agent(model = http.config.model, projectId = project.id), onDone = { newAgent = false; tab = tabs.indexOf("Agents") })
-    var opened by rememberSaveable { mutableStateOf<Nested?>(null) }
-    if (project != null) opened?.let { return ProjectPage(vm, project, it, onOpen = { next -> opened = next }) }
     if (editing && project != null) return ProjectEditor(vm, project, onDone = { editing = false; remote.reload() }, onBack = { editing = false })
     val usedByTalk = id == talkProject(LocalContext.current, http)
     val chat = { chat: Chat -> vm.open(chat); go(Trail.HOME) }
@@ -111,12 +101,12 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
             when (tabs[tab]) {
                 "Overview" -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Trail.HOME) })
                 "Chats" -> ChatsTab(vm, project, onChat = chat)
-                "Files" -> ProjectFiles(http, project) { folder, path -> opened = if (folder) Nested(folder = path) else Nested(file = path) }
+                "Files" -> ProjectFiles(http, project) { folder, path -> go(if (folder) Page(Place.FILES, path, if (path == project.files) "Files of ${project.name}" else Files.name(path)) else Page(Place.FILE, path)) }
                 "Memory" -> MemoryTab(vm, project)
-                "Skills" -> ProjectSkills(http, project, onNew = { opened = Nested(newSkill = true) }, onOpen = { opened = Nested(skill = it) })
+                "Skills" -> ProjectSkills(http, project, onNew = { go(Page(Place.SKILL, "", "", "project=${project.id}")) }, onOpen = { go(Page(Place.SKILL, it.names)) })
                 "Tool defaults" -> ToolsTab(vm, project, tools, onEdit = { tools = it }, onSaved = { tools = null; remote.reload() })
-                "Agents" -> AgentsTab(vm, project, onNew = { newAgent = true }, onChat = { agent -> vm.conversation.newChat(agent); go(Trail.HOME) })
-                "Automations" -> ProjectAutomations(http, project, onNew = { opened = Nested(agent = it.id) }, onOpen = { opened = Nested(automation = Saved(it)) }, onChat = vm::openChat)
+                "Agents" -> AgentsTab(vm, project, onNew = { go(Page(Place.AGENT, "", project.id)) }, onChat = { agent -> vm.conversation.newChat(agent); go(Trail.HOME) })
+                "Automations" -> ProjectAutomations(http, project, onNew = { go(Page(Place.AUTOMATION, "", it.id)) }, onOpen = { go(Page(Place.AUTOMATION, it)) }, onChat = vm::openChat)
                 "Connections" -> ProjectConnections(http, project)
             }
         }
@@ -128,22 +118,6 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
             onConfirm = { close(); remote.act { Projects.archive(http, id) } }, onDismiss = close,
         )
         "delete" -> project?.let { DeleteProject(vm, it, usedByTalk, onConfirm = { close(); vm.projects.delete(it); onBack() }, onDismiss = close) }
-    }
-}
-
-/** What was [opened] from a tab of the project, on a page of its own. */
-@Composable
-private fun ProjectPage(vm: AppViewModel, project: Project, opened: Nested, onOpen: (Nested?) -> Unit) {
-    val http = vm.session.http
-    val back = { onOpen(null) }
-    val ask = { path: String -> vm.askAbout(path, newChat = true) }
-    when {
-        opened.folder.isNotEmpty() -> FilesScreen(http, vm.fileUploads, ask, back, start = opened.folder, title = if (opened.folder == project.files) "Files of ${project.name}" else Files.name(opened.folder))
-        opened.file.isNotEmpty() -> FileScreen(http, opened.file, ask, back)
-        opened.skill != null -> SkillPage(vm, opened.skill, back)
-        opened.newSkill -> SkillEditor(http, SkillDraft(source = SkillSource.PROJECT, project = project.id), onDone = back, onBack = back)
-        opened.automation != null -> AutomationPage(vm, opened.automation, agents = null, back)
-        else -> AutomationEditor(http, AutomationDraft(agentId = opened.agent), onSaved = { onOpen(Nested(automation = it)) }, onBack = back)
     }
 }
 
@@ -228,7 +202,7 @@ private fun Block(title: String = "", link: String = "", onLink: () -> Unit = {}
 private fun Overview(vm: AppViewModel, project: Project, onTab: (String) -> Unit, onChat: (Chat) -> Unit, onStart: () -> Unit) {
     val http = vm.session.http
     val chats = rememberRemote { Projects.chats(http, project.id) }
-    val memory = rememberRemote { runCatching { Projects.memory(http, project.id) }.getOrDefault(ProjectMemory()) }
+    val memory = rememberRemote { optional(ProjectMemory()) { Projects.memory(http, project.id) } }
     Block("Start here") {
         Hint(if (project.archived) "Restore the project to start chats in it." else "A new chat gets this project's files, memory and tool choices.")
         Button(onClick = onStart, enabled = project.active) {
@@ -253,7 +227,8 @@ private fun Overview(vm: AppViewModel, project: Project, onTab: (String) -> Unit
     Block("Project memory", link = "Open", onLink = { onTab("Memory") }) {
         Text("index.md", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
         val start = memory.data?.index.orEmpty().lines().filter { it.isNotBlank() && !it.trimStart().startsWith("#") }.take(4).joinToString(" ")
-        if (start.isBlank()) Hint("Nothing in the memory yet.") else Text(start, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Status(memory)
+        if (start.isBlank()) { if (memory.data != null) Hint("Nothing in the memory yet.") } else Text(start, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
 }
 

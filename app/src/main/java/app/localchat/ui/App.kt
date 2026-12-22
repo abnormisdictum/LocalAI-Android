@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.localchat.AppViewModel
+import app.localchat.Files
 import app.localchat.core.Access
 import app.localchat.core.Page
 import app.localchat.core.Place
@@ -34,13 +35,10 @@ val LocalDevMode = compositionLocalOf { false }
 /** What the signed-in user may do on the server; screens show only that. */
 val LocalAccess = compositionLocalOf { Access.FULL }
 
-/** The pages this version shows; a link to another one opens on LocalAI's web page. */
-private val SHOWN = Place.entries - setOf(Place.COLLECTION, Place.SKILL, Place.AGENT, Place.AUTOMATIONS, Place.AUTOMATION, Place.WORKFLOW)
-
 /** After these the models or what the person may do can be other ones. */
 private val CHANGE_MODELS = setOf(Place.MODELS, Place.SERVER_SETTINGS)
 
-fun Page.isShown(access: Access) = place in SHOWN && place.opensFor(access)
+fun Page.isShown(access: Access) = place.opensFor(access)
 
 /** Shows Settings until a server is set, then the chat or another place of the dock. */
 @Composable
@@ -70,7 +68,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
 private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) {
     val http = vm.session.http
     val here = trail.here
-    val dock: @Composable () -> Unit = { Dock(if (here.place == Place.INBOX) Place.MORE else here.place, vm.inbox.mail.count, go) }
+    val dock: @Composable () -> Unit = { Dock(when (here.place) { Place.INBOX -> Place.MORE; Place.AUTOMATIONS -> Place.AGENTS; else -> here.place }, vm.inbox.mail.count, go) }
     val overChat = here.place == Place.FILE && trail.back()?.here?.place == Place.CHAT
     if (here.place == Place.CHAT || overChat) return Box {
         // The chat stays under a file opened from it, so it is where it was when the file is closed.
@@ -86,17 +84,22 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.PROJECT -> ProjectScreen(vm, here.name, go, back)
             Place.SHARED_PROJECT -> SharedProjectScreen(vm, here.name, back)
             Place.SEARCH -> SearchScreen(vm, here.name, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
-            Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
+            Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { "Files" })
             Place.FILE -> FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
-            Place.KNOWLEDGE -> KnowledgeScreen(http, vm.uploads, back)
-            Place.SKILLS -> SkillsScreen(vm, back)
+            Place.KNOWLEDGE -> KnowledgeScreen(http, go, back)
+            Place.COLLECTION -> CollectionScreen(http, here, vm.uploads, back)
+            Place.SKILLS -> SkillsScreen(http, go, back)
+            Place.SKILL -> SkillPage(vm, here, back)
+            Place.AGENT -> AgentPage(http, here, back)
+            Place.AUTOMATION, Place.WORKFLOW -> AutomationPage(vm, here, go, back)
+            Place.RUN -> RunPage(vm, here, back)
             Place.MODELS -> ModelsScreen(http, back)
             Place.SETTINGS -> SettingsScreen(vm, back, go)
             Place.SERVER_SETTINGS -> ServerSettingsScreen(http, back)
             Place.CONNECTORS -> ConnectorsScreen(http, back)
             Place.API_KEYS -> ApiKeysScreen(http, back)
             Place.LICENSES -> LicensesScreen(back)
-            else -> AgentsScreen(vm, dock, onChat = { vm.conversation.newChat(it); go(Trail.HOME) })
+            else -> AgentsScreen(vm, automations = here.place == Place.AUTOMATIONS, dock, go)
         }
     }
 }

@@ -111,6 +111,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** The automation made last, whose secret the server gives only then; kept in memory alone, for its page. */
+    var made: Saved? = null
+
     /** The page that something outside the app's screens (a shortcut, a notification) asked for; the app then shows it. */
     var goTo by mutableStateOf<Page?>(null)
 

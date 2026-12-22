@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -58,10 +59,11 @@ import app.localchat.Automations
 import app.localchat.Files
 import app.localchat.Flow
 import app.localchat.Run
-import app.localchat.Saved
 import app.localchat.Start
 import app.localchat.StepRun
 import app.localchat.core.Http
+import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.core.optional
 import app.localchat.core.webPage
 import app.localchat.inbox.Ask
@@ -79,11 +81,8 @@ private data class Automated(val all: List<Automation>, val proposed: List<Ask>,
  * to the rest of the Agents place.
  */
 @Composable
-fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock: @Composable () -> Unit, tabs: @Composable () -> Unit) {
+fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock: @Composable () -> Unit, tabs: @Composable () -> Unit, go: (Page) -> Unit) {
     val http = vm.session.http
-    var open by rememberSaveable { mutableStateOf<Saved?>(null) }
-    var steps by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
-    var making by rememberSaveable { mutableStateOf(false) }
     val remote = key(runs) {
         rememberRemote {
             val all = Automations.list(http)
@@ -92,19 +91,13 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
     }
     val place = key(runs) { rememberLazyListState() }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
-    if (making) return AutomationEditor(http, AutomationDraft(model = http.config.model), onSaved = { making = false; open = it }, onBack = { making = false })
-    steps?.let { (key, run) ->
-        val automation = remote.data?.all?.find { it.key == key }
-        return FlowRunPage(http, run, automation?.name ?: "Run", automation?.flow, vm::openChat, onBack = { steps = null })
-    }
-    open?.let { return AutomationPage(vm, it, agents, onBack = { open = null; remote.reload() }) }
     val data = remote.data
-    Section("Agents", remote = remote, dock = dock, button = { ActionButton("New automation", Icons.Outlined.Add) { making = true } }) {
+    Section("Agents", remote = remote, dock = dock, button = { ActionButton("New automation", Icons.Outlined.Add) { go(Page(Place.AUTOMATION, "")) } }) {
         tabs()
         LazyColumn(state = place, contentPadding = ListPadding) {
             if (runs) {
                 items(data?.runs.orEmpty(), key = { (_, run) -> run.id }) { (automation, run) ->
-                    RunItem(run, automation.name) { if (run.steps) steps = automation.key to run.id else if (run.chat.isNotEmpty()) vm.openChat(run.chat) else open = Saved(automation.key) }
+                    RunItem(run, automation.name) { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else if (run.chat.isNotEmpty()) vm.openChat(run.chat) else go(Page(Place.AUTOMATION, automation.key)) }
                 }
                 if (data?.runs?.isEmpty() == true) item { Nothing("Nothing has run yet. Each time an automation runs, it shows here with what came of it.") }
                 return@LazyColumn
@@ -116,7 +109,7 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
                 }
             }
             items(data?.all.orEmpty(), key = Automation::key) { automation ->
-                Item(automation.name, automation.icon, automation.line(agents), onClick = { open = Saved(automation.key) }, trailing = {
+                Item(automation.name, automation.icon, automation.line(agents), onClick = { go(Page(Place.AUTOMATION, automation.key)) }, trailing = {
                     // Without a trigger there is nothing to turn on: only a hand starts it.
                     if (automation.start != Start.HAND) Switch(automation.on, onCheckedChange = { on -> remote.act { Automations.turn(http, automation, on) } }, Modifier.semantics { contentDescription = automation.name })
                 })
@@ -166,20 +159,26 @@ private fun RunItem(run: Run, title: String, onClick: (() -> Unit)?) = Item(
     onClick = onClick,
 )
 
-/** One automation: whether it is on, what it does, when, where its answers go, and its runs. [opened] carries its secret when it was just made; [agents] name who does the work, and are read when not given. */
+/**
+ * The automation that [page] names: whether it is on, what it does, when, where its answers go, and its
+ * runs. Without a name it is the form of a new one, for the agent of its second name.
+ */
 @Composable
-fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>?, onBack: () -> Unit) {
+fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () -> Unit) {
     val http = vm.session.http
+    if (page.isNew) {
+        val agent = page.names.getOrElse(1) { "" }
+        return AutomationEditor(http, AutomationDraft(agentId = agent, model = if (agent.isEmpty()) http.config.model else ""), onSaved = { vm.made = it; go(Page(Place.AUTOMATION, it.id)) }, onBack = onBack)
+    }
     val browser = LocalUriHandler.current
-    var secret by rememberSaveable { mutableStateOf(opened.secret) }
+    var secret by remember { mutableStateOf(vm.made?.takeIf { it.id == page.name }?.secret.orEmpty()) }
+    DisposableEffect(Unit) { onDispose { if (vm.made?.id == page.name) vm.made = null } }
     var editing by rememberSaveable { mutableStateOf<AutomationDraft?>(null) }
-    var steps by rememberSaveable { mutableStateOf<String?>(null) }
-    val named = agents ?: rememberRemote { optional(emptyList()) { Agents.list(http) } }.data.orEmpty()
-    val remote = rememberRemote { Automations.find(http, opened.id)?.let { it to optional(emptyList()) { Automations.runs(http, it) } } to true }
+    val named = rememberRemote { optional(emptyList()) { Agents.list(http) } }.data.orEmpty()
+    val remote = rememberRemote { Automations.find(http, page.name)?.let { it to optional(emptyList()) { Automations.runs(http, it) } } to true }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
     val automation = remote.data?.first?.first
     editing?.let { draft -> return AutomationEditor(http, draft, onSaved = { editing = null; remote.reload() }, onBack = { editing = null }) }
-    steps?.let { run -> return FlowRunPage(http, run, automation?.name ?: "Run", automation?.flow, vm::openChat, onBack = { steps = null; remote.reload() }) }
     Section(automation?.name ?: "Automation", onBack, remote, actions = {
         if (automation != null) {
             IconButton(onClick = { remote.reload() }) { Icon(Icons.Outlined.Refresh, "Refresh") }
@@ -187,7 +186,7 @@ fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>?, onBack
             DeleteButton(automation.name) { remote.finish { Automations.delete(http, automation); onBack() } }
         }
     }, button = {
-        if (automation != null) ActionButton("Run now", Icons.Outlined.PlayArrow) { remote.act { Automations.run(http, automation)?.let { steps = it.id } } }
+        if (automation != null) ActionButton("Run now", Icons.Outlined.PlayArrow) { remote.act { Automations.run(http, automation)?.let { go(Page(Place.RUN, it.id, automation.key)) } } }
     }) {
         if (remote.data != null && automation == null) return@Section EmptyState(Icons.Outlined.Bolt, "This automation is gone.")
         automation ?: return@Section
@@ -215,7 +214,7 @@ fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>?, onBack
             }
             item { ListHeader("Runs") }
             val runs = remote.data?.first?.second.orEmpty()
-            items(runs, key = Run::id) { run -> RunItem(run, run.label, onClick = { if (run.steps) steps = run.id else vm.openChat(run.chat) }.takeIf { run.steps || run.chat.isNotEmpty() }) }
+            items(runs, key = Run::id) { run -> RunItem(run, run.label, onClick = { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else vm.openChat(run.chat) }.takeIf { run.steps || run.chat.isNotEmpty() }) }
             if (runs.isEmpty()) item { Hint("It hasn't run yet.") }
         }
     }
@@ -223,7 +222,7 @@ fun AutomationPage(vm: AppViewModel, opened: Saved, agents: List<Agent>?, onBack
 
 /** Where [automation] is changed on LocalAI's own web page. */
 private fun webPage(http: Http, automation: Automation) =
-    http.webPage(if (automation.id.isNotEmpty()) Http.path("/app/automations", automation.id) else Http.path("/app/automations/workflows", automation.key))
+    Page(if (automation.id.isNotEmpty()) Place.AUTOMATION else Place.WORKFLOW, automation.key).web?.let(http::webPage)
 
 /** What a service needs to start the automation: the address, and the secret, which the server shows only when it is made. */
 @Composable
@@ -243,15 +242,18 @@ private fun WebCall(http: Http, automation: Automation, secret: String, onNew: (
     if (asking) Confirm("Make a new secret?", "The old one stops working at once: give the new one to the service that calls.", "Make it", onConfirm = { asking = false; onNew() }, onDismiss = { asking = false })
 }
 
-/** A run of the steps of [flow], followed live until it ends: how each step went, why one failed, and the chat of one that asked an agent. */
+/** The run that [page] names, of the automation of its second name, followed live until it ends: how each step went, why one failed, and the chat of one that asked an agent. */
 @Composable
-private fun FlowRunPage(http: Http, id: String, title: String, flow: Flow?, onChat: (String) -> Unit, onBack: () -> Unit) {
+fun RunPage(vm: AppViewModel, page: Page, onBack: () -> Unit) {
+    val http = vm.session.http
+    val id = page.name
     val remote = rememberRemote { Automations.flowRunSteps(http, id) }
+    val automation = rememberRemote { optional(null) { Automations.find(http, page.names.getOrElse(1) { "" }) } }.data
     var live by remember { mutableStateOf<Pair<Run, List<StepRun>>?>(null) }
     val going = remote.data?.first?.going == true
     LaunchedEffect(going) { if (going) Automations.follow(http, id).collect { live = it } }
     val (run, steps) = live ?: remote.data ?: (null to emptyList())
-    Section(title, onBack, remote, button = {
+    Section(automation?.name ?: "Run", onBack, remote, button = {
         if (run?.going == true) ActionButton("Stop", Icons.Outlined.StopCircle) { remote.act { Automations.stop(http, run) } }
     }) {
         run ?: return@Section
@@ -261,7 +263,7 @@ private fun FlowRunPage(http: Http, id: String, title: String, flow: Flow?, onCh
             if (run.status == "waiting") item { NoticeBanner("A step waits for your answer. It is in your inbox.") }
             itemsIndexed(steps) { _, step ->
                 Column {
-                    RunItem(step.run, flow?.steps?.find { it.id == step.step }?.name ?: step.step, onClick = { onChat(step.run.chat) }.takeIf { step.run.chat.isNotEmpty() })
+                    RunItem(step.run, automation?.flow?.steps?.find { it.id == step.step }?.name ?: step.step, onClick = { vm.openChat(step.run.chat) }.takeIf { step.run.chat.isNotEmpty() })
                     if (LocalDevMode.current && step.output.isNotEmpty()) SelectionContainer(Modifier.padding(horizontal = 16.dp)) { Hint(step.output.take(4000)) }
                 }
             }

@@ -75,23 +75,24 @@ import app.localchat.Passage
 import app.localchat.SharedCollection
 import app.localchat.Uploads
 import app.localchat.core.Http
+import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.pending
-import java.io.Serializable
 
 /** An open collection: its address, the name to show, and whether you may change it (viewers of a shared one may not). */
-private data class Opened(val name: String, val title: String, val canEdit: Boolean) : Serializable
+private data class Opened(val name: String, val title: String, val canEdit: Boolean) {
+    constructor(page: Page) : this(page.name, page.names.getOrElse(1) { page.name }, page.names.getOrNull(2) != VIEWER)
+}
+
+/** Marks the page of a shared collection that may only be read. */
+private const val VIEWER = "viewer"
 
 /** The knowledge base: your collections and those shared with you, with search warnings from the server. */
 @Composable
-fun KnowledgeScreen(http: Http, uploads: Uploads, onBack: () -> Unit) {
+fun KnowledgeScreen(http: Http, go: (Page) -> Unit, onBack: () -> Unit) {
     val remote = rememberRemote { Knowledge.library(http) }
-    var open by rememberSaveable { mutableStateOf<Opened?>(null) }
     var naming by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("") }
-    open?.let { opened ->
-        CollectionScreen(http, opened, uploads, onBack = { open = null; remote.reload() })
-        return
-    }
     val library = remote.data ?: Library(emptyList())
     Section("Knowledge", onBack = onBack, remote = remote, button = {
         ActionButton("New collection", Icons.Outlined.Add) { naming = true }
@@ -106,12 +107,12 @@ fun KnowledgeScreen(http: Http, uploads: Uploads, onBack: () -> Unit) {
             val shared = library.shared.filter { it.title.contains(filter, ignoreCase = true) }
             if (shared.isNotEmpty() && mine.isNotEmpty()) item { ListHeader("Yours") }
             items(mine) { name ->
-                Item(name, Icons.Outlined.FolderOpen, onClick = { open = Opened(name, name, canEdit = true) }, trailing = {
+                Item(name, Icons.Outlined.FolderOpen, onClick = { go(Page(Place.COLLECTION, name)) }, trailing = {
                     CollectionMenu(name, onReset = { remote.act { Knowledge.reset(http, name) } }, onDelete = { remote.act { Knowledge.delete(http, name) } })
                 })
             }
             if (shared.isNotEmpty()) item { ListHeader("Shared with you") }
-            items(shared) { item -> SharedItem(item) { open = Opened(item.name, item.title, canEdit = item.role == "editor") } }
+            items(shared) { item -> SharedItem(item) { go(Page(Place.COLLECTION, item.name, item.title, item.role)) } }
         }
     }
     if (naming) {
@@ -169,7 +170,8 @@ private fun CollectionMenu(name: String, onReset: () -> Unit, onDelete: () -> Un
 
 /** One collection in three tabs: its documents, the web pages it follows, and a search to try it. */
 @Composable
-private fun CollectionScreen(http: Http, opened: Opened, uploads: Uploads, onBack: () -> Unit) {
+fun CollectionScreen(http: Http, page: Page, uploads: Uploads, onBack: () -> Unit) {
+    val opened = Opened(page)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val resolver = LocalContext.current.contentResolver
     val documents = rememberRemote { Knowledge.entries(http, opened.name) }

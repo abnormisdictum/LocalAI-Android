@@ -98,7 +98,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     // The voice and the microphone belong to the chat on screen.
     DisposableEffect(vm.conversation.current?.id) { onDispose { vm.readAloud.stop(); vm.dictation.finish() } }
     val typing = Commands.looksLike(vm.draft.text) && vm.canAttach
-    LaunchedEffect(typing, vm.conversation.current?.id) { if (typing) vm.commands.load() }
+    LaunchedEffect(typing, vm.conversation.current?.id) { if (typing) vm.feedback.report { vm.commands.load() } }
     // Everything before the last message of yours stays as it is while a reply is written, so it isn't grouped again.
     val tags = vm.session.thinkTags
     val last = lines.indexOfLast { it.role == "user" }.coerceAtLeast(0)

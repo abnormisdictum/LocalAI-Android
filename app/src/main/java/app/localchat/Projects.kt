@@ -7,6 +7,9 @@ import app.localchat.core.optional
 import app.localchat.core.text
 import app.localchat.core.texts
 import java.io.Serializable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -246,22 +249,21 @@ object Projects {
      * What is installed that a project can name, by kind; a kind that couldn't be read is left out, so
      * its entries are neither offered nor marked missing. MCP servers come from the chat [models]' own settings.
      */
-    suspend fun choices(http: Http, models: List<String>): Map<ToolKind, List<ToolChoice>> {
-        val tools = runCatching { http.get("/api/chats/draft/tools") }.getOrNull()
-        return listOfNotNull(
-            runCatching {
-                ToolKind.SKILLS to Skills.working(http.get("/api/chats/skills"))
-                    .map { ToolChoice(it.getString("name"), it.getString("name"), !it.optBoolean("locked")) }
-            }.getOrNull(),
-            tools?.let { json -> ToolKind.ADDONS to json.objects("addons").map { ToolChoice(it.getString("id"), it.text("title").ifBlank { it.getString("id") }) } },
-            tools?.let { json -> ToolKind.CONNECTORS to json.objects("connectors").map { ToolChoice(it.getString("id"), it.text("name").ifBlank { it.getString("id") }, it.optBoolean("usable", true)) } },
-            runCatching { ToolKind.COLLECTIONS to Knowledge.collections(http).map { ToolChoice(it, it) } }.getOrNull(),
-            runCatching {
-                ToolKind.MCP_SERVERS to models.take(MAX_MODELS).flatMap { model ->
-                    http.get(Http.path("/v1/mcp/servers", model)).objects("servers").map { it.getString("name") }
-                }.distinct().map { ToolChoice(it, it) }
-            }.getOrNull(),
-        ).associate { (kind, list) -> kind to list.distinctBy(ToolChoice::value).sortedBy { it.label.lowercase() } }
+    suspend fun choices(http: Http, models: List<String>): Map<ToolKind, List<ToolChoice>> = coroutineScope {
+        fun <T> read(call: suspend () -> T) = async { runCatching { call() }.getOrNull() }
+        val tools = read { http.get("/api/chats/draft/tools") }
+        val skills = read { Skills.working(http.get("/api/chats/skills")).map { ToolChoice(it.getString("name"), it.getString("name"), !it.optBoolean("locked")) } }
+        val collections = read { Knowledge.collections(http).map { ToolChoice(it, it) } }
+        val servers = models.take(MAX_MODELS).map { model ->
+            read { http.get(Http.path("/v1/mcp/servers", model)).objects("servers").map { ToolChoice(it.getString("name"), it.getString("name")) } }
+        }.awaitAll()
+        mapOf(
+            ToolKind.SKILLS to skills.await(),
+            ToolKind.ADDONS to tools.await()?.objects("addons")?.map { ToolChoice(it.getString("id"), it.text("title").ifBlank { it.getString("id") }) },
+            ToolKind.CONNECTORS to tools.await()?.objects("connectors")?.map { ToolChoice(it.getString("id"), it.text("name").ifBlank { it.getString("id") }, it.optBoolean("usable", true)) },
+            ToolKind.COLLECTIONS to collections.await(),
+            ToolKind.MCP_SERVERS to servers.filterNotNull().takeIf { it.size == servers.size }?.flatten(),
+        ).mapNotNull { (kind, list) -> list?.let { kind to it.distinctBy(ToolChoice::value).sortedBy { choice -> choice.label.lowercase() } } }.toMap()
     }
 
     /** The most models whose MCP servers are read for [choices]. */

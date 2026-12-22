@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.core.Http
+import app.localchat.core.optional
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -41,7 +42,7 @@ class Toolbox(
         busy = true
         try {
             coroutineScope {
-                val where = async { runCatching { Tools.reach(http, chat) }.getOrDefault(Reach("unknown")) }
+                val where = async { optional(Reach("unknown")) { Tools.reach(http, chat) } }
                 val fresh = Tools.of(http, chat, attached)
                 val now = where.await()
                 if (seen == changes) {

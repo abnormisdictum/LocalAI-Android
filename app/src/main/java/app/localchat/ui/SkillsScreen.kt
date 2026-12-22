@@ -46,6 +46,8 @@ import app.localchat.SkillDraft
 import app.localchat.SkillSource
 import app.localchat.Skills
 import app.localchat.core.Http
+import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.core.optional
 import app.localchat.pending
 import kotlinx.coroutines.Dispatchers
@@ -53,12 +55,10 @@ import kotlinx.coroutines.withContext
 
 /** The skills of the person's chats and agents (mockup B5), by where they come from: read one, use it, write or import one. */
 @Composable
-fun SkillsScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val http = vm.session.http
+fun SkillsScreen(http: Http, go: (Page) -> Unit, onBack: () -> Unit) {
     val remote = rememberRemote { Skills.list(http) }
     val place = rememberLazyListState()
     var words by rememberSaveable { mutableStateOf("") }
-    var open by rememberSaveable { mutableStateOf<Skill?>(null) }
     var writing by rememberSaveable { mutableStateOf<SkillDraft?>(null) }
     var imported by rememberSaveable { mutableStateOf("") }
     val resolver = LocalContext.current.contentResolver
@@ -70,7 +70,6 @@ fun SkillsScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
     }
     writing?.let { return SkillEditor(http, it, onDone = { writing = null; remote.reload() }, onBack = { writing = null }) }
-    open?.let { return SkillPage(vm, it, onBack = { open = null; remote.reload() }) }
     Section("Skills", onBack, remote, button = {
         AddSkill(onWrite = { writing = SkillDraft() }, onImport = { picker.launch(arrayOf("*/*")) })
     }) {
@@ -81,7 +80,7 @@ fun SkillsScreen(vm: AppViewModel, onBack: () -> Unit) {
             val shown = remote.data.orEmpty().filter { words.trim() in it.name || it.description.contains(words.trim(), ignoreCase = true) }
             shown.groupBy(Skill::source).forEach { (source, skills) ->
                 item(key = source) { ListHeader(source.title) }
-                items(skills, key = Skill::key) { skill -> SkillItem(skill) { open = skill } }
+                items(skills, key = Skill::key) { skill -> SkillItem(skill) { go(Page(Place.SKILL, skill.names)) } }
             }
             if (remote.data?.isEmpty() == true) item { Box(Modifier.padding(vertical = 48.dp)) { EmptyState(Icons.Outlined.AutoStories, "No skills yet. Write one, or import one from this phone.") } }
             else if (remote.data != null && shown.isEmpty()) item { Hint("No skill matches.") }
@@ -123,9 +122,23 @@ private fun java.io.InputStream.readNBytesUpTo(count: Int): ByteArray {
 
 private const val LONGEST = 256 * 1024
 
+/** The skill that [page] names; the form of a new one of a project when it only names that. */
+@Composable
+fun SkillPage(vm: AppViewModel, page: Page, onBack: () -> Unit) {
+    val http = vm.session.http
+    val project = page.names.getOrElse(2) { "" }.substringAfter("project=", "")
+    if (page.isNew) return SkillEditor(http, SkillDraft(source = SkillSource.PROJECT, project = project), onDone = onBack, onBack = onBack)
+    val remote = rememberRemote { Skills.find(http, page.names) to true }
+    // An archived project's skills stay as they are.
+    val fixed = vm.projects.named(project)?.active == false
+    val skill = remote.data?.first?.let { if (fixed) it.copy(editable = false, removable = false) else it }
+    if (skill != null) SkillView(vm, skill, onBack)
+    else Section(page.names.getOrElse(1) { "Skill" }, onBack, remote) { if (remote.data != null) EmptyState(Icons.Outlined.AutoStories, "This skill is gone.") }
+}
+
 /** One skill with its instructions: use it in a new chat, change it, save it to the phone or delete it, as far as the person may. */
 @Composable
-fun SkillPage(vm: AppViewModel, skill: Skill, onBack: () -> Unit) {
+private fun SkillView(vm: AppViewModel, skill: Skill, onBack: () -> Unit) {
     val http = vm.session.http
     // The server gives no text for some sources, such as the .skills folders of the person's files.
     val remote = rememberRemote { optional(SkillDraft(skill.name, skill.description, isNew = false)) { Skills.open(http, skill) } }
@@ -153,7 +166,7 @@ fun SkillPage(vm: AppViewModel, skill: Skill, onBack: () -> Unit) {
 
 /** Writes a new skill or changes one; a skill keeps its name. */
 @Composable
-fun SkillEditor(http: Http, original: SkillDraft, onDone: () -> Unit, onBack: () -> Unit) {
+private fun SkillEditor(http: Http, original: SkillDraft, onDone: () -> Unit, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf(original) }
     var problem by remember { mutableStateOf<String?>(null) }
     val saving = rememberRemote { }

@@ -19,7 +19,7 @@ enum class Place(val web: String = "", val needs: String = "") {
     SKILLS("/app/skills"), SKILL("/app/skills/edit/{}/{}"),
     PROJECTS("/app/projects"), PROJECT("/app/projects/{}"), SHARED_PROJECT("/app/projects/shared/{}"),
     AGENT("/app/agents/{}", "agents"),
-    AUTOMATIONS("/app/automations", "triggers"), AUTOMATION("/app/automations/{}", "triggers"), WORKFLOW("/app/automations/workflows/{}", "triggers"),
+    AUTOMATIONS("/app/automations", "triggers"), AUTOMATION("/app/automations/{}", "triggers"), WORKFLOW("/app/automations/workflows/{}", "triggers"), RUN(needs = "triggers"),
 
     API_KEYS("/app/account"), CONNECTORS("/app/mcp-connectors", "connectors"),
     MODELS("/app/manage", ADMIN), SERVER_SETTINGS("/app/settings", ADMIN),
@@ -35,12 +35,15 @@ enum class Place(val web: String = "", val needs: String = "") {
 
 private const val ADMIN = "admin"
 
-/** One page: its kind, and the [names] of what it shows (such as the id of a project). */
+/** One page: its kind, and the [names] of what it shows (such as the id of a project). One whose first name is empty is the form of a new one. */
 data class Page(val place: Place, val names: List<String> = emptyList()) {
     constructor(place: Place, vararg names: String) : this(place, names.toList())
 
     /** What it shows, "" when it is a page of its own. */
     val name get() = names.firstOrNull().orEmpty()
+
+    /** Whether it is the form of something that isn't there yet: Back never returns to it. */
+    val isNew get() = names.isNotEmpty() && name.isEmpty()
 
     /** Its address on LocalAI's web page, null when the web doesn't have it. */
     val web: String? get() = place.web.takeIf { it.isNotEmpty() && it.split("{}").size - 1 == names.size }
@@ -89,7 +92,7 @@ data class Trail(val pages: List<Page> = listOf(HOME)) {
     fun to(next: Page): Trail = when {
         next.place == Place.CHAT -> Trail()
         next.place in DOCK -> Trail(listOf(HOME, next))
-        else -> Trail(pages.takeWhile { it != next } + next)
+        else -> Trail(pages.takeWhile { it != next }.filterNot(Page::isNew) + next)
     }
 
     /** The page before this one; null at the start. */

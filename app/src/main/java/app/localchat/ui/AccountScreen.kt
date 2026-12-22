@@ -39,14 +39,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.localchat.Account
+import app.localchat.ApiKey
 import app.localchat.Profile
 import app.localchat.core.Http
-import app.localchat.ApiKey
+import app.localchat.core.optional
 
 /** The Account panel of Settings: who you are, your name and password, and a way to your API keys. */
 @Composable
 fun AccountPanel(http: Http, onKeys: () -> Unit) {
-    val remote = rememberRemote { runCatching { Account.profile(http) }.getOrNull() }
+    val remote = rememberRemote { optional(null) { Account.profile(http) } }
+    remote.error?.let { ErrorBanner(it, onAction = { remote.reload(); Unit }.takeIf { remote.data == null }) }
     val profile = remote.data ?: return
     var dialog by remember { mutableStateOf("") }
     Panel("Your account", Icons.Outlined.Person, listOf(profile.name, profile.email).filter(String::isNotBlank).joinToString(" · "), startOpen = false) {
@@ -54,7 +56,6 @@ fun AccountPanel(http: Http, onKeys: () -> Unit) {
         if (profile.provider == "local") PanelRow("Change password", "", Icons.Outlined.Password, onClick = { dialog = "password" })
         PanelRow("API keys", "Keys for other apps and scripts to use your account.", Icons.Outlined.Key, onClick = onKeys)
     }
-    remote.error?.let { ErrorBanner(it) }
     when (dialog) {
         "name" -> AskText("Your name", "Name", Icons.Outlined.Badge, initial = profile.name, action = "Save", onDismiss = { dialog = "" }, onDone = { name ->
             dialog = ""

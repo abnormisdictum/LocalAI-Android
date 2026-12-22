@@ -3,8 +3,11 @@ package app.localchat
 import app.localchat.core.Http
 import app.localchat.core.models
 import app.localchat.core.objects
+import app.localchat.core.optional
 import app.localchat.core.text
 import app.localchat.core.texts
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 
 /** A model the server's galleries offer. id is "gallery@name", the form install expects. */
@@ -41,11 +44,12 @@ data class ModelJob(
 object Models {
 
     /** Installed models with their state; servers without the detailed list give names only. */
-    suspend fun detailed(http: Http): List<InstalledModel> {
-        val loaded = runCatching { http.get("/system").objects("loaded_models").map { it.text("id") }.toSet() }.getOrDefault(emptySet())
-        val list = runCatching { http.get("/api/models/capabilities") }.getOrNull()
-            ?: return http.models().map { InstalledModel(it, loaded = it in loaded) }
-        return list.objects("data").map {
+    suspend fun detailed(http: Http): List<InstalledModel> = coroutineScope {
+        val running = async { optional(emptySet()) { http.get("/system").objects("loaded_models").map { it.text("id") }.toSet() } }
+        val list = optional(null) { http.get("/api/models/capabilities") }
+        val loaded = running.await()
+        list ?: return@coroutineScope http.models().map { InstalledModel(it, loaded = it in loaded) }
+        list.objects("data").map {
             val id = it.getString("id")
             InstalledModel(id, it.text("backend"), it.texts("capabilities"), it.optBoolean("disabled"), it.optBoolean("pinned"), id in loaded)
         }

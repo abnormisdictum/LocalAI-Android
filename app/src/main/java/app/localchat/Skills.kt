@@ -30,6 +30,9 @@ data class Skill(
     val broken: Boolean = false,
 ) : Serializable {
     val key get() = "${source.key}/$owner/$name"
+
+    /** The names of its page. */
+    val names get() = listOfNotNull(source.key, name, owner.ifEmpty { null })
 }
 
 /** A skill as its form holds it; [isNew] until the server has it. */
@@ -78,6 +81,10 @@ object Skills {
     /** Every skill the person has, those of their agents too; or only those of [project]. */
     suspend fun list(http: Http, project: String = "") =
         read(http.get(if (project.isEmpty()) "$BASE?agents=true" else "$BASE?layer=project&project=${Http.encode(project)}"), project)
+
+    /** The skill whose page has these [names]; null when it is gone. */
+    suspend fun find(http: Http, names: List<String>) =
+        list(http, names.getOrElse(2) { "" }.substringAfter("project=", "")).find { it.names == names }
 
     fun read(json: JSONObject, project: String = "") = json.objects("skills").map { skill(it, project) }
         .sortedWith(compareBy<Skill> { it.source }.thenBy(Skill::name))

@@ -69,7 +69,7 @@ fun ProjectSkills(http: Http, project: Project, onNew: () -> Unit, onOpen: (Skil
     if (project.skillsBlocked) NoticeBanner("These skills are off while someone else may change the project's folder.")
     Status(skills)
     if (skills.data?.isEmpty() == true) Hint("No skills of its own yet.")
-    skills.data.orEmpty().forEach { skill -> SkillItem(if (project.active) skill else skill.copy(editable = false, removable = false)) { onOpen(if (project.active) skill else skill.copy(editable = false, removable = false)) } }
+    skills.data.orEmpty().forEach { skill -> SkillItem(skill) { onOpen(skill) } }
 }
 
 /** What runs by itself with this project's agents, and what its chats repeat; [onNew] gets the agent a new automation starts with. */

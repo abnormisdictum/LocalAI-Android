@@ -61,6 +61,7 @@ import app.localchat.Switch as ToolSwitch
 import app.localchat.SwitchKind
 import app.localchat.Toolbox
 import app.localchat.Tools
+import app.localchat.core.optional
 
 /**
  * What this chat can use: where its words can go, then a switch for each tool, skill and helper (saved
@@ -70,11 +71,11 @@ import app.localchat.Tools
 @Composable
 fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val box = remember { vm.toolbox() }
-    var agents by remember { mutableStateOf(emptyList<Agent>()) }
+    val saved = rememberRemote { optional(emptyList()) { Agents.list(vm.session.http) } }
+    val agents = saved.data.orEmpty()
     var tab by remember { mutableIntStateOf(0) }
     var naming by remember { mutableStateOf(false) }
     LaunchedEffect(box) { box.load() }
-    LaunchedEffect(Unit) { agents = runCatching { Agents.list(vm.session.http) }.getOrDefault(emptyList()) }
     val skills = box.rows.filter { it.kind == SwitchKind.SKILL }
     val helpers = box.rows.firstOrNull { it.id == Tools.SAVED_AGENTS }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
@@ -88,6 +89,7 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             }
         }
         Status(box)
+        if (tab == 2) Status(saved)
         LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (tab) {
                 0 -> {

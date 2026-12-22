@@ -59,6 +59,9 @@ import app.localchat.Grant
 import app.localchat.Knowledge
 import app.localchat.Models
 import app.localchat.core.Http
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.core.Trail
 import app.localchat.core.models
 import app.localchat.core.optional
 
@@ -70,22 +73,17 @@ private enum class AgentTab(val label: String) { AGENTS("Agents"), AUTOMATIONS("
  * listed, started blank or from a template, chatted with (tap one) or edited (its settings button).
  */
 @Composable
-fun AgentsScreen(vm: AppViewModel, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
+fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () -> Unit, go: (Page) -> Unit) {
     val http = vm.session.http
     val remote = rememberRemote { Agents.list(http) }
-    var tab by rememberSaveable { mutableStateOf(AgentTab.AGENTS) }
-    var editing by rememberSaveable { mutableStateOf<Agent?>(null) }
+    var tab by rememberSaveable { mutableStateOf(if (automations) AgentTab.AUTOMATIONS else AgentTab.AGENTS) }
     var starting by remember { mutableStateOf(false) }
-    editing?.let { agent ->
-        AgentEditor(http, agent, onDone = { editing = null; remote.reload() })
-        return
-    }
     val tabs: @Composable () -> Unit = {
         if (LocalAccess.current.can("triggers")) PrimaryTabRow(tab.ordinal, containerColor = MaterialTheme.colorScheme.background) {
             AgentTab.entries.forEach { each -> Tab(tab == each, onClick = { tab = each }, text = { Text(each.label) }) }
         }
     }
-    if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), dock, tabs)
+    if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), dock, tabs, go)
     Section("Agents", remote = remote, dock = dock, button = {
         ActionButton("New agent", Icons.Outlined.Add) { starting = true }
     }) {
@@ -93,14 +91,14 @@ fun AgentsScreen(vm: AppViewModel, dock: @Composable () -> Unit, onChat: (Agent)
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "Agents are assistants with their own instructions, tools and knowledge. Make one with New agent.")
         LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { agent ->
-                Item(agent.name, Icons.Outlined.SmartToy, listOfNotNull(from(agent), agent.description.ifBlank { agent.model }).joinToString(" · "), onClick = { onChat(agent) }, trailing = {
-                    if (!agent.shared) FilledTonalIconButton(onClick = { editing = agent }) { Icon(Icons.Outlined.Settings, "Settings for ${agent.name}") }
+                Item(agent.name, Icons.Outlined.SmartToy, listOfNotNull(from(agent), agent.description.ifBlank { agent.model }).joinToString(" · "), onClick = { vm.conversation.newChat(agent); go(Trail.HOME) }, trailing = {
+                    if (!agent.shared) FilledTonalIconButton(onClick = { go(Page(Place.AGENT, agent.id)) }) { Icon(Icons.Outlined.Settings, "Settings for ${agent.name}") }
                 })
             }
         }
     }
     if (starting) {
-        StartSheet(http, onBlank = { starting = false; editing = Agent(model = http.config.model) }, onTemplate = { template ->
+        StartSheet(http, onBlank = { starting = false; go(Page(Place.AGENT, "")) }, onTemplate = { template ->
             starting = false
             remote.act { Agents.fromTemplate(http, template) }
         }, onDismiss = { starting = false })
@@ -114,11 +112,12 @@ private fun from(agent: Agent) = if (!agent.shared) null else if (agent.sharedBy
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StartSheet(http: Http, onBlank: () -> Unit, onTemplate: (AgentTemplate) -> Unit, onDismiss: () -> Unit) {
-    val templates = rememberRemote { runCatching { Agents.templates(http) }.getOrDefault(emptyList()) }
+    val templates = rememberRemote { optional(emptyList()) { Agents.templates(http) } }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 12.dp), contentPadding = ListPadding) {
             item { Text("New agent", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
             item { Item("Start from scratch", Icons.Outlined.Add, "Write its instructions yourself.", onClick = onBlank) }
+            item { Status(templates) }
             if (templates.data.orEmpty().isNotEmpty()) item { ListHeader("Or start from a template") }
             items(templates.data.orEmpty(), key = { it.id }) { template ->
                 Item(template.name, Icons.Outlined.AutoAwesome, template.description, onClick = { onTemplate(template) })
@@ -143,12 +142,20 @@ private val saveChoices = listOf(
     "never" to ("Never save" to "Reads notes but saves none."),
 )
 
+/** The form of the agent that [page] names; a new one when it names none, in the project of its second name. */
+@Composable
+fun AgentPage(http: Http, page: Page, onBack: () -> Unit) {
+    if (page.isNew) return AgentEditor(http, Agent(model = http.config.model, projectId = page.names.getOrElse(1) { "" }), onBack)
+    val remote = rememberRemote { Agents.get(http, page.name) }
+    remote.data?.let { AgentEditor(http, it, onBack) } ?: Section("Agent", onBack, remote) {}
+}
+
 /**
  * Every part of one agent, in folding groups, with the server's models, tools, collections and abilities
  * to pick from. A new agent given a project (from that project's page) is made in it.
  */
 @Composable
-fun AgentEditor(http: Http, original: Agent, onDone: () -> Unit) {
+private fun AgentEditor(http: Http, original: Agent, onDone: () -> Unit) {
     var agent by rememberSaveable { mutableStateOf(original) }
     var deleting by remember { mutableStateOf(false) }
     val access = LocalAccess.current

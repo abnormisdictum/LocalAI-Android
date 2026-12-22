@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.core.objects
+import app.localchat.core.optional
 import app.localchat.core.text
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -144,13 +145,13 @@ object Commands {
 class CommandBook(private val session: Session, private val chat: () -> ToolsOf) {
     var names by mutableStateOf(CommandNames()); private set
 
-    /** Reads the names; a part the server doesn't give (skills or files switched off) is left empty. */
+    /** Reads the names; a part the server doesn't give (skills or files switched off) is left empty. When it can't be reached, the last names stay. */
     suspend fun load() = coroutineScope {
         val http = session.http
         val about = chat()
-        val tools = async { runCatching { Tools.of(http, about) }.getOrDefault(emptyList()) }
-        val agents = async { runCatching { Agents.list(http) }.getOrDefault(emptyList()) }
-        val own = async { runCatching { Commands.own(HomeFiles.read(http, "commands").data) }.getOrDefault(emptyList()) }
+        val tools = async { optional(emptyList()) { Tools.of(http, about) } }
+        val agents = async { optional(emptyList()) { Agents.list(http) } }
+        val own = async { optional(emptyList()) { Commands.own(HomeFiles.read(http, "commands").data) } }
         names = CommandNames(
             skills = tools.await().filter { it.kind == SwitchKind.SKILL && it.on },
             agents = agents.await(),
