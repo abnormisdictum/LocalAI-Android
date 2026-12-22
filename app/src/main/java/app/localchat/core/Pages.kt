@@ -9,10 +9,13 @@ import java.net.URLDecoder
  * [ADMIN] for administrators only.
  */
 enum class Place(val web: String = "", val needs: String = "") {
-    CHAT("/app/chats/{}"), INBOX, SEARCH, SETTINGS, LICENSES,
+    CHAT("/app/chats/{}"), LIVE, INBOX, SEARCH, SETTINGS, SERVERS, SERVER, PHONE, PHONE_TOOLS, LICENSES,
+
+    // Making things: the form of an order, what was made, looking into a picture or a recording, and one's own voices.
+    MAKE, MADE, FIND(needs = "detection"), WHO(needs = "voice_recognition"), VOICES,
 
     // The other places of the dock.
-    LIBRARY, AGENTS("/app/agents", "agents"), MORE,
+    CREATE, LIBRARY, AGENTS("/app/agents", "agents"), MORE,
 
     FILES("/app/files"), FILE,
     KNOWLEDGE("/app/collections", "collections"), COLLECTION("/app/collections/{}", "collections"),
@@ -21,8 +24,14 @@ enum class Place(val web: String = "", val needs: String = "") {
     AGENT("/app/agents/{}", "agents"),
     AUTOMATIONS("/app/automations", "triggers"), AUTOMATION("/app/automations/{}", "triggers"), WORKFLOW("/app/automations/workflows/{}", "triggers"), RUN(needs = "triggers"),
 
-    API_KEYS("/app/account"), CONNECTORS("/app/mcp-connectors", "connectors"),
-    MODELS("/app/manage", ADMIN), SERVER_SETTINGS("/app/settings", ADMIN),
+    API_KEYS("/app/account"), CONNECTIONS("/app/chats/connectors"), CONNECTION(needs = "connectors"), SENDERS(needs = "connectors"),
+    ADDONS("/app/addons", "addons"), ADDON("/app/addons/{}", "addons"),
+
+    // The server itself.
+    OVERVIEW("/app/operate", ADMIN), UPDATES("/app/updates", ADMIN), SERVER_SETTINGS("/app/settings", ADMIN), CLUSTER("/app/nodes", ADMIN), NODE_LOG(needs = ADMIN),
+    MODELS("/app/manage", ADMIN), MODEL(needs = ADMIN), ADD_MODEL("/app/models", ADMIN), ADD_BY_LINK(needs = ADMIN), FAR_SERVERS(needs = ADMIN),
+    PEOPLE("/app/users", ADMIN), PERSON(needs = ADMIN), INVITE(needs = ADMIN), USAGE("/app/usage"), REQUEST("/app/traces/{}", ADMIN),
+    PRIVACY(needs = ADMIN), ROUTER(needs = ADMIN), TRAIN(needs = "fine_tuning"), TRAINING(needs = "fine_tuning"), SHRINK(needs = "quantization"),
     ;
 
     /** Whether someone with [access] may open it. */
@@ -72,10 +81,10 @@ data class Page(val place: Place, val names: List<String> = emptyList()) {
         }
 
         /** Where LocalAI's pages were before, which older items of the inbox still link to. */
-        private val OLD_NAMES = mapOf("/app/triggers" to "/app/automations", "/app/chats/triggers" to "/app/automations", "/app/chats/agents" to "/app/agents", "/app/chats/skills" to "/app/skills")
+        private val OLD_NAMES = mapOf("/app/triggers" to "/app/automations", "/app/chats/triggers" to "/app/automations", "/app/chats/agents" to "/app/agents", "/app/chats/skills" to "/app/skills", "/app/mcp-connectors" to "/app/chats/connectors")
 
         /** Parts of an address that name no thing: ways out of a folder, and pages of the web that the app has none for. */
-        private val NO_NAMES = setOf(".", "..", "new", "all", "connectors", "proposals", "conversion")
+        private val NO_NAMES = setOf(".", "..", "new", "all", "proposals", "conversion")
 
         private fun decode(text: String) = runCatching { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
     }
@@ -105,7 +114,7 @@ data class Trail(val pages: List<Page> = listOf(HOME)) {
 
     companion object {
         val HOME = Page(Place.CHAT)
-        val DOCK = listOf(Place.CHAT, Place.LIBRARY, Place.AGENTS, Place.MORE)
+        val DOCK = listOf(Place.CHAT, Place.CREATE, Place.LIBRARY, Place.AGENTS, Place.MORE)
 
         fun read(text: String) = Trail(listOf(HOME) + text.lines().drop(1).mapNotNull(Page::read))
     }

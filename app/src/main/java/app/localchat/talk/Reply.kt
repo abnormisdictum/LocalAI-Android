@@ -6,6 +6,7 @@ import app.localchat.chat.Chats
 import app.localchat.chat.Sent
 import app.localchat.chat.ToolCall
 import app.localchat.core.Http
+import app.localchat.core.Upload
 import app.localchat.core.objects
 import app.localchat.core.text
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -48,9 +49,9 @@ object Reply {
     /** How many drops in a row a reply waits through before it gives up. */
     private const val DROPS = 5
 
-    fun to(http: Http, id: String, text: String): Flow<ReplyPart> = parts(
+    fun to(http: Http, id: String, text: String, files: List<Upload> = emptyList()): Flow<ReplyPart> = parts(
         ChatFeed.of(http, id),
-        send = { Chats.send(http, id, text) },
+        send = { Chats.send(http, id, text, files) },
         transcript = { lastReply(http, id) },
         working = { working(http, id) },
     )

@@ -1,0 +1,14 @@
+<resources>
+    <string name="shortcut_talk">কথা বলুন</string>
+    <string name="shortcut_new_chat">নতুন চ্যাট</string>
+    <string name="ask_localai">LocalAI-কে জিজ্ঞাসা করুন</string>
+    <string name="widget_ask">LocalAI-কে জিজ্ঞাসা করুন</string>
+    <string name="widget_automation">একটি অটোমেশনের ফলাফল</string>
+    <string name="widget_server">আপনার সার্ভার</string>
+    <string name="widget_picture">ছবি তৈরি করুন</string>
+    <string name="widget_new">নতুন</string>
+    <string name="widget_approve">অনুমোদন করুন</string>
+    <string name="browser">ব্রাউজার</string>
+    <string name="talk_assistant">Talk সহকারী</string>
+    <string name="talk_thread">Talk থ্রেড</string>
+</resources>

@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import app.localchat.core.tr
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -45,7 +46,7 @@ class BrowserService : Service() {
                     Engine.tab(this@BrowserService, chat).let { tab ->
                         if (tool.isEmpty()) JSONObject().put("problems", JSONArray(Engine.problems)) else tab.act(tool, JSONObject(data.getString(ARGS) ?: "{}"))
                     }
-                }.getOrElse { JSONObject().put("error", it.message ?: "The browser could not do that.") }
+                }.getOrElse { JSONObject().put("error", it.message ?: tr("The browser could not do that.")) }
                 replyTo?.send(Message.obtain(null, ACT).apply {
                     this.data = Bundle().apply {
                         putInt(REQUEST, data.getInt(REQUEST))

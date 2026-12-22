@@ -5,6 +5,8 @@ import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
 import java.io.Serializable
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,6 +25,8 @@ data class Connector(
     val hasEnv: Boolean = false,
     /** Set by a plugin: such a connector can't be changed here. */
     val plugin: String = "",
+    /** Its sign-in, when it has one: connected, reconnect_needed, not_connected or needs_approval. */
+    val login: String = "",
 ) : Serializable
 
 /** Secrets to send with a save: null leaves the stored one, empty clears it. Headers and env are "NAME: value" / "NAME=value" lines. */
@@ -43,6 +47,8 @@ object Connectors {
     /** Creates the connector when it has no id yet, otherwise updates it; [secrets] left null stay as they are. */
     suspend fun save(http: Http, connector: Connector, secrets: ConnectorSecrets = ConnectorSecrets()) =
         body(connector, secrets).let { if (connector.id.isEmpty()) http.post(BASE, it) else http.put(Http.path(BASE, connector.id), it) }
+
+    suspend fun turn(http: Http, connector: Connector, on: Boolean) = http.post(Http.path(BASE, connector.id, if (on) "enable" else "disable"))
 
     suspend fun delete(http: Http, connector: Connector) = http.delete(Http.path(BASE, connector.id))
 
@@ -75,6 +81,7 @@ object Connectors {
         hasHeaders = json.optBoolean("has_headers"),
         hasEnv = json.optBoolean("has_env"),
         plugin = json.text("plugin_install"),
+        login = json.optJSONObject("oauth")?.text("state").orEmpty(),
     )
 
     private fun body(connector: Connector, secrets: ConnectorSecrets) = JSONObject()

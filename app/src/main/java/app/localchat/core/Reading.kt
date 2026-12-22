@@ -40,7 +40,7 @@ fun InputStream.all(limit: Int): ByteArray = ByteArrayOutputStream().also { save
 /** Copies everything to [out], and fails when there is more than [limit]. */
 fun InputStream.saveTo(out: OutputStream, limit: Long) {
     copyUpTo(limit, out)
-    check(read() < 0) { "File too large" }
+    check(read() < 0) { tr("File too large") }
 }
 
 private fun InputStream.copyUpTo(count: Long, out: OutputStream) {

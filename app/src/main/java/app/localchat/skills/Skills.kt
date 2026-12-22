@@ -4,14 +4,17 @@ import app.localchat.core.Http
 import app.localchat.core.Upload
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.files.Parcel
 import java.io.Serializable
 import org.json.JSONObject
 
 /** Where a skill comes from, by the server's [key], nearest first; [title] heads its group. */
-enum class SkillSource(val key: String, val title: String) {
+enum class SkillSource(val key: String, private val words: String) {
     PROJECT("project", "Of the project"), PERSONAL("personal", "Yours"), AGENT("agent", "Written by your agents"), FOLDER("folder", "From your files"),
-    SHARED("shared", "Shared with everyone"), PLUGIN("plugin", "From plugins"), ADDON("addon", "From add-ons"), BUILTIN("builtin", "From LocalAI"),
+    SHARED("shared", "Shared with everyone"), PLUGIN("plugin", "From plugins"), ADDON("addon", "From add-ons"), BUILTIN("builtin", "From LocalAI");
+
+    val title get() = tr(words)
 }
 
 /**
@@ -41,9 +44,9 @@ data class SkillDraft(val name: String = "", val description: String = "", val b
     /** What is missing or wrong, in words; null when it can be saved. */
     val problem
         get() = when {
-            !NAME.matches(name) -> "A name has small letters, digits and single dashes, such as weekly-review."
-            description.isBlank() -> "Say when to use it: the model chooses by that."
-            body.isBlank() -> "Write the instructions."
+            !NAME.matches(name) -> tr("A name has small letters, digits and single dashes, such as weekly-review.")
+            description.isBlank() -> tr("Say when to use it: the model chooses by that.")
+            body.isBlank() -> tr("Write the instructions.")
             else -> null
         }
 
@@ -135,9 +138,9 @@ object Skills {
             editable = json.optBoolean("editable"),
             removable = json.optBoolean("editable") || json.optBoolean("removable"),
             state = when {
-                broken(json) -> "Can't be read: " + json.text("invalid")
-                replaced(json) -> "Not used: another skill of this name comes first"
-                json.optBoolean("new") -> "New"
+                broken(json) -> tr("Can't be read: {}", json.text("invalid"))
+                replaced(json) -> tr("Not used: another skill of this name comes first")
+                json.optBoolean("new") -> tr("New")
                 else -> ""
             },
             broken = broken(json),

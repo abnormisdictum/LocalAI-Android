@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import app.localchat.core.Http
+import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.what
 import kotlinx.coroutines.Dispatchers
@@ -137,9 +138,9 @@ private fun FileChip(icon: ImageVector, name: String, detail: String, modifier: 
 private fun RemoveButton(what: String, onClick: () -> Unit, modifier: Modifier) = Surface(
     shape = CircleShape,
     color = MaterialTheme.colorScheme.inverseSurface,
-    modifier = modifier.size(22.dp).clip(CircleShape).clickable(onClickLabel = "Remove $what", onClick = onClick),
+    modifier = modifier.size(22.dp).clip(CircleShape).clickable(onClickLabel = tr("Remove {}", what), onClick = onClick),
 ) {
-    Icon(Icons.Outlined.Close, "Remove $what", Modifier.padding(4.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+    Icon(Icons.Outlined.Close, tr("Remove {}", what), Modifier.padding(4.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
 }
 
 /** What waits to go with the next message: photos and videos as pictures, other files and voice notes as chips, long pastes as cards. */
@@ -152,7 +153,7 @@ fun DraftChips(files: List<PendingFile>, pastes: List<String>, onRemove: (Pendin
             Box {
                 when {
                     pictured(file.mime) -> Picture(rememberThumbnail(file.uri) { thumbnail(context, file) }, file.mime, 64.dp, Modifier.padding(top = 6.dp, end = 6.dp))
-                    file.seconds > 0 -> FileChip(Icons.Outlined.Mic, "Voice note", duration(file.seconds), Modifier.padding(top = 6.dp, end = 6.dp))
+                    file.seconds > 0 -> FileChip(Icons.Outlined.Mic, tr("Voice note"), duration(file.seconds), Modifier.padding(top = 6.dp, end = 6.dp))
                     else -> FileChip(fileIcon(file.mime), file.name, Formatter.formatShortFileSize(context, file.size), Modifier.padding(top = 6.dp, end = 6.dp))
                 }
                 RemoveButton(file.name, { onRemove(file) }, Modifier.align(Alignment.TopEnd))
@@ -160,8 +161,8 @@ fun DraftChips(files: List<PendingFile>, pastes: List<String>, onRemove: (Pendin
         }
         pastes.forEachIndexed { index, text ->
             Box {
-                PasteCard(text, Modifier.padding(top = 6.dp, end = 6.dp).clickable(onClickLabel = "Edit pasted text") { onOpenPaste(index) })
-                RemoveButton("pasted text", { onRemovePaste(index) }, Modifier.align(Alignment.TopEnd))
+                PasteCard(text, Modifier.padding(top = 6.dp, end = 6.dp).clickable(onClickLabel = tr("Edit pasted text")) { onOpenPaste(index) })
+                RemoveButton(tr("pasted text"), { onRemovePaste(index) }, Modifier.align(Alignment.TopEnd))
             }
         }
     }
@@ -176,9 +177,9 @@ private fun PasteCard(text: String, modifier: Modifier) {
             .drawBehind { drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))) }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text("Pasted text", style = MaterialTheme.typography.labelLarge)
+        Text(tr("Pasted text"), style = MaterialTheme.typography.labelLarge)
         Text(text.trim().lineSequence().first(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("%,d characters · tap to edit".format(text.length), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("%,d characters · tap to edit").format(text.length), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -189,9 +190,9 @@ fun SentFiles(files: List<Attached>, http: Http, onFile: (String) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val context = LocalContext.current
         files.forEach { file ->
-            val tap = if (file.path.isEmpty() || file.missing) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open ${file.name}") { onFile(file.path) }
+            val tap = if (file.path.isEmpty() || file.missing) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = tr("Open {}", file.name)) { onFile(file.path) }
             val detail = when {
-                file.missing -> "No longer in your files"
+                file.missing -> tr("No longer in your files")
                 file.size > 0 -> Formatter.formatShortFileSize(context, file.size)
                 else -> ""
             }
@@ -213,11 +214,19 @@ fun MadeFiles(paths: List<String>, onFile: (String) -> Unit) {
     var all by rememberSaveable { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         paths.take(if (all) MADE_ALL else MADE_SHOWN).forEach { path ->
-            FileChip(fileIcon(Files.mime(path)), Files.name(path), "", Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Open ${Files.name(path)}") { onFile(path) })
+            FileChip(fileIcon(Files.mime(path)), Files.name(path), "", Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = tr("Open {}", Files.name(path))) { onFile(path) })
         }
-        if (!all && paths.size > MADE_SHOWN) TextButton(onClick = { all = true }) { Text("${paths.size - MADE_SHOWN} more") }
+        if (!all && paths.size > MADE_SHOWN) TextButton(onClick = { all = true }) { Text(tr("{} more", paths.size - MADE_SHOWN)) }
     }
 }
 
 /** A reply can touch thousands of files; the rest is in Files. */
 private const val MADE_ALL = 100
+
+/** A square picture of the file at [path] on the server, or its icon; a tap does [onClick]. */
+@Composable
+fun FileThumb(http: Http, path: String, size: Dp, onClick: () -> Unit) {
+    val mime = Files.mime(path)
+    val image = if (mime.startsWith("image/")) rememberThumbnail(path) { thumbnail(Chats.file(http, path)) } else null
+    Picture(image, mime, size, Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = tr("Open"), onClick = onClick).semantics { contentDescription = Files.name(path) })
+}

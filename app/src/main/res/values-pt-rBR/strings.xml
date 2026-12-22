@@ -1,0 +1,14 @@
+<resources>
+    <string name="shortcut_talk">Falar</string>
+    <string name="shortcut_new_chat">Novo chat</string>
+    <string name="ask_localai">Perguntar ao LocalAI</string>
+    <string name="widget_ask">Perguntar ao LocalAI</string>
+    <string name="widget_automation">Resultado de uma automação</string>
+    <string name="widget_server">Seu servidor</string>
+    <string name="widget_picture">Criar uma imagem</string>
+    <string name="widget_new">Novo</string>
+    <string name="widget_approve">Aprovar</string>
+    <string name="browser">Navegador</string>
+    <string name="talk_assistant">Assistente Talk</string>
+    <string name="talk_thread">Conversa do Talk</string>
+</resources>

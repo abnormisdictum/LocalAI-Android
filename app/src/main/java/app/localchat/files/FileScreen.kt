@@ -81,6 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.localchat.chat.duration
 import app.localchat.core.Http
+import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.Hint
@@ -105,13 +106,13 @@ fun FileScreen(http: Http, path: String, onAsk: (String) -> Unit, onBack: () -> 
     Section(
         Files.name(path), onBack,
         actions = {
-            IconButton(onClick = { takeout.save(Files.parcel(path)) }) { Icon(Icons.Outlined.SaveAlt, "Save to this phone") }
-            IconButton(onClick = { takeout.share(Files.parcel(path)) }) { Icon(Icons.Outlined.Share, "Share to an app") }
+            IconButton(onClick = { takeout.save(Files.parcel(path)) }) { Icon(Icons.Outlined.SaveAlt, tr("Save to this phone")) }
+            IconButton(onClick = { takeout.share(Files.parcel(path)) }) { Icon(Icons.Outlined.Share, tr("Share to an app")) }
         },
-        button = { if (tab == 0) ActionButton("Ask about this file", Icons.AutoMirrored.Outlined.Chat) { onAsk(path) } },
+        button = { if (tab == 0) ActionButton(tr("Ask about this file"), Icons.AutoMirrored.Outlined.Chat) { onAsk(path) } },
     ) {
         PrimaryTabRow(selectedTabIndex = tab) {
-            listOf("Preview", "History").forEachIndexed { index, label -> Tab(tab == index, onClick = { tab = index }, text = { Text(label) }) }
+            listOf(tr("Preview"), tr("History")).forEachIndexed { index, label -> Tab(tab == index, onClick = { tab = index }, text = { Text(label) }) }
         }
         TakeoutStatus(takeout)
         if (tab == 0) key(path, version) { Preview(http, path) } else History(http, path, onUndone = { version++ })
@@ -125,16 +126,16 @@ private fun ColumnScope.Preview(http: Http, path: String) = when (Files.look(pat
     Look.SOUND, Look.VIDEO -> Copied(http, path) { Playing(it) }
     Look.MARKDOWN, Look.TEXT -> Words(http, path)
     Look.PAPER -> Office(http, path)
-    Look.NONE -> Unseen()
+    Look.OBJECT, Look.NONE -> Unseen()
 }
 
 /** What is shown for a file the app can't draw. */
 @Composable
-private fun Unseen(why: String = "This kind of file can't be shown here.") = EmptyState(Icons.AutoMirrored.Outlined.InsertDriveFile, "$why Save it to this phone or share it to an app that opens it.")
+private fun Unseen(why: String = tr("This kind of file can't be shown here.")) = EmptyState(Icons.AutoMirrored.Outlined.InsertDriveFile, tr("{} Save it to this phone or share it to an app that opens it.", why))
 
 /** Shows a copy of the file that is on the phone only while it is looked at. */
 @Composable
-private fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
+fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
     val cache = LocalContext.current.cacheDir
     val copy = rememberRemote { Files.borrow(http, path, cache) }
     DisposableEffect(copy.data) { val held = copy.data; onDispose { held?.let(Files::giveBack) } }
@@ -145,7 +146,7 @@ private fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
 /** The longest side a photo is decoded to: sharp when zoomed in, without filling the phone's memory. */
 private const val PHOTO_PX = 3000
 
-private fun photo(file: File): Bitmap? =
+fun photo(file: File): Bitmap? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
         decoder.setTargetSampleSize(maxOf(1, (maxOf(info.size.width, info.size.height) + PHOTO_PX - 1) / PHOTO_PX))
     } else {
@@ -159,7 +160,7 @@ private fun photo(file: File): Bitmap? =
 private fun Photo(file: File) {
     val read by produceState<Result<Bitmap?>?>(null, file) { value = withContext(Dispatchers.IO) { runCatching { photo(file) } } }
     val result = read ?: return
-    val picture = result.getOrNull() ?: return Unseen("This picture can't be read.")
+    val picture = result.getOrNull() ?: return Unseen(tr("This picture can't be read."))
     var zoom by remember { mutableFloatStateOf(1f) }
     var shift by remember { mutableStateOf(Offset.Zero) }
     var room by remember { mutableStateOf(IntSize.Zero) }
@@ -169,7 +170,7 @@ private fun Photo(file: File) {
         shift = Offset((shift.x + by.x).coerceIn(-far.x, far.x), (shift.y + by.y).coerceIn(-far.y, far.y))
     }
     Image(
-        picture.asImageBitmap(), "Picture",
+        picture.asImageBitmap(), tr("Picture"),
         Modifier.fillMaxSize().clipToBounds().onSizeChanged { room = it }
             .transformable(rememberTransformableState { _, factor, by, _ -> move(factor, by) }, canPan = { zoom > 1f })
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (zoom > 1f) move(0f, Offset.Zero) else move(3f, (Offset(size.width / 2f, size.height / 2f) - it) * 3f) }) }
@@ -182,7 +183,7 @@ private fun Photo(file: File) {
 private fun Pages(file: File) {
     val opened by produceState<Result<Pdf>?>(null, file) { value = withContext(Dispatchers.IO) { runCatching { Pdf(file) } } }
     val result = opened ?: return
-    val pdf = result.getOrNull() ?: return Unseen("This PDF can't be read. It may need a password.")
+    val pdf = result.getOrNull() ?: return Unseen(tr("This PDF can't be read. It may need a password."))
     DisposableEffect(pdf) { onDispose { thread { pdf.close() } } } // closing waits for the page being drawn
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = constraints.maxWidth
@@ -191,38 +192,51 @@ private fun Pages(file: File) {
                 val page by produceState<Bitmap?>(null, index, width) { value = withContext(Dispatchers.IO) { runCatching { pdf.page(index, width) }.getOrNull() } }
                 val shown = page
                 if (shown == null) Box(Modifier.fillMaxWidth().aspectRatio(0.71f)) // about an A4 page
-                else Image(shown.asImageBitmap(), "Page ${index + 1} of ${pdf.pages}", Modifier.fillMaxWidth().aspectRatio(shown.width.toFloat() / shown.height).border(1.dp, MaterialTheme.colorScheme.outlineVariant))
+                else Image(shown.asImageBitmap(), tr("Page {} of {}", index + 1, pdf.pages), Modifier.fillMaxWidth().aspectRatio(shown.width.toFloat() / shown.height).border(1.dp, MaterialTheme.colorScheme.outlineVariant))
             }
         }
     }
 }
 
-/** A sound or a video, with a button to play it and a line to move along. It pauses when the app is left. */
+/** A sound or a video, filling the screen. */
 @Composable
 private fun Playing(file: File) {
+    val player = rememberPlayer(file)
+    if (player.failed) return Unseen(tr("This phone can't play this file."))
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (player.shape > 0) Film(player, Modifier.weight(1f, fill = false)) else Icon(Icons.Outlined.Audiotrack, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+        PlayBar(player, Modifier.padding(bottom = 80.dp))
+    }
+}
+
+/** A player for [file], let go when it is no longer shown. It pauses when the app is left. */
+@Composable
+fun rememberPlayer(file: File): Player {
     val context = LocalContext.current
     val player = remember(file) { Player(context, file) }
-    var at by remember { mutableIntStateOf(0) }
     DisposableEffect(player) { onDispose { player.close() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    return player
+}
+
+/** The picture of a video. */
+@Composable
+fun Film(player: Player, modifier: Modifier = Modifier) = AndroidView(
+    factory = { SurfaceView(it).apply { holder.addCallback(Screen(player)) } },
+    modifier = modifier.aspectRatio(player.shape).semantics { contentDescription = tr("Video") },
+)
+
+/** A button to play, and a line to move along. */
+@Composable
+fun PlayBar(player: Player, modifier: Modifier = Modifier) {
+    var at by remember(player) { mutableIntStateOf(0) }
     LaunchedEffect(player.playing) { while (player.playing) { at = player.at; delay(200) } }
-    if (player.failed) return Unseen("This phone can't play this file.")
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (player.shape > 0) {
-            AndroidView(
-                factory = { SurfaceView(it).apply { holder.addCallback(Screen(player)) } },
-                modifier = Modifier.weight(1f, fill = false).aspectRatio(player.shape).semantics { contentDescription = "Video" },
-            )
-        } else {
-            Icon(Icons.Outlined.Audiotrack, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilledIconButton(onClick = { if (player.playing) player.pause() else player.play() }, enabled = player.length > 0) {
+            if (player.playing) Icon(Icons.Outlined.Pause, tr("Pause")) else Icon(Icons.Outlined.PlayArrow, tr("Play"))
         }
-        Row(Modifier.padding(bottom = 80.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledIconButton(onClick = { if (player.playing) player.pause() else player.play() }, enabled = player.length > 0) {
-                if (player.playing) Icon(Icons.Outlined.Pause, "Pause") else Icon(Icons.Outlined.PlayArrow, "Play")
-            }
-            SettingSlider(at.toFloat(), 0f..maxOf(player.length, 1).toFloat(), onChange = { at = it.toInt(); player.seek(at) }, enabled = player.length > 0, modifier = Modifier.weight(1f).semantics { contentDescription = "Position" })
-            Text("${duration(at / 1000)} / ${duration(player.length / 1000)}", style = MaterialTheme.typography.labelMedium)
-        }
+        SettingSlider(at.toFloat(), 0f..maxOf(player.length, 1).toFloat(), onChange = { at = it.toInt(); player.seek(at) }, enabled = player.length > 0, modifier = Modifier.weight(1f).semantics { contentDescription = tr("Position") })
+        Text("${duration(at / 1000)} / ${duration(player.length / 1000)}", style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -235,7 +249,7 @@ private class Screen(private val player: Player) : SurfaceHolder.Callback {
     override fun surfaceDestroyed(holder: SurfaceHolder) = runCatching { player.show(null) }.let {} // it may be closed already
 }
 
-private const val CUT = "Only the start is shown. Save the file to see all of it."
+private val CUT get() = tr("Only the start is shown. Save the file to see all of it.")
 
 /** Text as it is, or Markdown as it is meant. */
 @Composable
@@ -244,7 +258,7 @@ private fun Words(http: Http, path: String) {
     Status(remote)
     val (text, cut) = remote.data ?: return
     when {
-        text.isBlank() -> EmptyState(Icons.AutoMirrored.Outlined.InsertDriveFile, "This file is empty.")
+        text.isBlank() -> EmptyState(Icons.AutoMirrored.Outlined.InsertDriveFile, tr("This file is empty."))
         Files.look(path) == Look.MARKDOWN -> Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cut) Hint(CUT)
             SelectionContainer { Markdown(text) }
@@ -294,10 +308,10 @@ private fun DocumentPart(block: Block) = when (block.type) {
 @Composable
 private fun SlideCard(slide: Slide) = Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Hint("Slide ${slide.number}")
+        Hint(tr("Slide {}", slide.number))
         if (slide.title.isNotEmpty()) Text(slide.title, style = MaterialTheme.typography.titleMedium)
         slide.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        if (slide.notes.isNotEmpty()) Hint("Notes: ${slide.notes}")
+        if (slide.notes.isNotEmpty()) Hint(tr("Notes: {}", slide.notes))
     }
 }
 
@@ -306,15 +320,15 @@ private fun SlideCard(slide: Slide) = Card(shape = MaterialTheme.shapes.large, c
 private fun Sheets(sheets: List<Sheet>) {
     var shown by rememberSaveable { mutableIntStateOf(0) }
     if (sheets.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        sheets.forEachIndexed { index, sheet -> FilterChip(index == shown, onClick = { shown = index }, label = { Text(sheet.name.ifEmpty { "Sheet ${index + 1}" }) }) }
+        sheets.forEachIndexed { index, sheet -> FilterChip(index == shown, onClick = { shown = index }, label = { Text(sheet.name.ifEmpty { tr("Sheet {}", index + 1) }) }) }
     }
-    val sheet = sheets.getOrNull(shown)?.takeIf { it.rows.isNotEmpty() } ?: return EmptyState(Icons.AutoMirrored.Outlined.InsertDriveFile, "This sheet is empty.")
+    val sheet = sheets.getOrNull(shown)?.takeIf { it.rows.isNotEmpty() } ?: return EmptyState(Icons.AutoMirrored.Outlined.InsertDriveFile, tr("This sheet is empty."))
     val widths = remember(sheet) { widths(sheet.rows) }
     key(shown) {
         Box(Modifier.horizontalScroll(rememberScrollState())) {
             LazyColumn(contentPadding = ListPadding, modifier = Modifier.width(24.dp + CELL_DP.dp * widths.sum())) {
                 itemsIndexed(sheet.rows) { index, row -> Cells(row, widths, head = index == 0) }
-                if (sheet.totalRows > sheet.rows.size) item { Hint("The first ${sheet.rows.size} of ${sheet.totalRows} rows. Save the file to see all of them.") }
+                if (sheet.totalRows > sheet.rows.size) item { Hint(tr("The first {} of {} rows. Save the file to see all of them.", sheet.rows.size, sheet.totalRows)) }
             }
         }
     }

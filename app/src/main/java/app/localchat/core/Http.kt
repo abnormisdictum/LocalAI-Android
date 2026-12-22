@@ -51,15 +51,29 @@ data class Http(val config: ServerConfig) {
      * [ServerError]. The server may stay silent for [patience] milliseconds.
      */
     suspend fun <T> call(method: String, path: String, body: Body? = null, patience: Int = 120_000, read: (InputStream) -> T): T = withContext(Dispatchers.IO) {
-        val connection = open(method, path, patience)
+        val base = Route.choose(config)
+        try {
+            ask(open(base, method, path, patience), body, read)
+        } catch (nobody: Unreached) {
+            // Nothing was sent yet, so the server's other address may be tried.
+            val other = Route.other(config, base) ?: throw nobody.why
+            try { ask(open(other, method, path, patience), body, read) } catch (again: Unreached) { throw again.why }
+        }
+    }
+
+    private suspend fun <T> ask(connection: HttpURLConnection, body: Body?, read: (InputStream) -> T): T =
         whileWanted(connection) {
-            body?.let { connection.send(it) }
+            body?.let { connection.prepare(it) }
+            if (config.away.isNotBlank()) try { connection.connect() } catch (failure: IOException) { throw Unreached(failure) }
+            body?.let { connection.outputStream.use(it::write) }
             if (connection.responseCode !in 200..299) {
                 throw ServerError(connection.responseCode, connection.errorStream?.use { it.start(ERROR_BYTES).decodeToString() }.orEmpty())
             }
             connection.inputStream.use(read)
         }
-    }
+
+    /** No connection was made; [why] is what went wrong. */
+    private class Unreached(val why: IOException) : IOException(why)
 
     /**
      * The server-sent events at [path], for as long as they are collected: [Signal.Open] once
@@ -86,9 +100,11 @@ data class Http(val config: ServerConfig) {
     }.buffer(Channel.UNLIMITED)
 
     /** The full address of [path] on this server; an address that would lead anywhere else is refused. */
-    fun url(path: String): URL = URL(config.baseUrl.trim().trimEnd('/') + path).also {
-        require(it.protocol == "http" || it.protocol == "https") { "Server address must start with http:// or https://" }
-        require(it.authority == URL(config.baseUrl.trim()).authority) { "Only addresses on your server can be used" }
+    fun url(path: String): URL = url(Route.now(config), path)
+
+    private fun url(base: String, path: String) = URL(base + path).also {
+        require(it.protocol == "http" || it.protocol == "https") { tr("Server address must start with http:// or https://") }
+        require(it.authority == URL(base).authority) { tr("Only addresses on your server can be used") }
     }
 
     /** Runs [work] and closes [connection] after it, or the moment it is cancelled: a blocked read or write notices nothing else. */
@@ -104,7 +120,7 @@ data class Http(val config: ServerConfig) {
         }
     }
 
-    private fun open(method: String, path: String, patience: Int) = (url(path).openConnection() as HttpURLConnection).apply {
+    private fun open(base: String, method: String, path: String, patience: Int) = (url(base, path).openConnection() as HttpURLConnection).apply {
         requestMethod = method
         instanceFollowRedirects = false
         useCaches = false
@@ -115,11 +131,10 @@ data class Http(val config: ServerConfig) {
         config.extraHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
     }
 
-    private fun HttpURLConnection.send(body: Body) {
+    private fun HttpURLConnection.prepare(body: Body) {
         doOutput = true
         if (body.streamed) setChunkedStreamingMode(0)
         body.headers.forEach { (name, value) -> setRequestProperty(name, value) }
-        outputStream.use(body::write)
     }
 
     private fun json(answer: InputStream) = answer.bufferedReader().readText().let { if (it.isBlank()) JSONObject() else JSONObject(it) }
@@ -156,9 +171,14 @@ sealed interface Signal {
 sealed class Body(val headers: Map<String, String>, val streamed: Boolean) {
     abstract fun write(out: OutputStream)
 
-    class Json(private val json: JSONObject, version: Long? = null) :
+    /** A JSONObject or a JSONArray; with [version], see [Http.put]. */
+    class Json(private val json: Any, version: Long? = null) :
         Body(mapOf("Content-Type" to "application/json") + version?.let { mapOf("If-Match" to "\"$it\"") }.orEmpty(), streamed = false) {
         override fun write(out: OutputStream) = out.write(json.toString().toByteArray())
+    }
+
+    class Text(private val text: String, mime: String) : Body(mapOf("Content-Type" to mime), streamed = false) {
+        override fun write(out: OutputStream) = out.write(text.toByteArray())
     }
 
     class File(private val file: Upload) : Body(mapOf("Content-Type" to "application/octet-stream"), streamed = true) {

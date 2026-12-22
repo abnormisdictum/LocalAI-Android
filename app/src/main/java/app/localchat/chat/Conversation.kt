@@ -1,18 +1,25 @@
 package app.localchat.chat
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.Feedback
 import app.localchat.Session
 import app.localchat.agents.Agent
+import app.localchat.browser.await
 import app.localchat.core.ServerError
 import app.localchat.core.Upload
+import app.localchat.core.models
+import app.localchat.core.tr
 import app.localchat.inbox.Ask
 import app.localchat.inbox.answer
 import app.localchat.inbox.asks
 import app.localchat.projects.Project
 import app.localchat.projects.Projects
+import app.localchat.projects.Waiting
+import app.localchat.projects.chats
+import app.localchat.server.Request
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -21,8 +28,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** How many drops in a row, while a reply is being written, before the person is told the connection is down. */
 private const val DROPS_SHOWN = 3
@@ -30,8 +41,8 @@ private const val DROPS_SHOWN = 3
 /** Replies meaning the server has no such chat for this user any more. */
 private val GONE = setOf(403, 404)
 
-private const val FORKED = "This is a copy of the chat up to that message. The original is unchanged."
-private const val BRANCHED = "This new chat goes on from the message you replied to, leaving out what came after. The original is unchanged."
+private val FORKED get() = tr("This is a copy of the chat up to that message. The original is unchanged.")
+private val BRANCHED get() = tr("This new chat goes on from the message you replied to, leaving out what came after. The original is unchanged.")
 
 /**
  * The chat on screen: its transcript, whether a reply is being written, and everything the person can
@@ -275,7 +286,7 @@ class Conversation(
         try {
             Standing.setGoal(session.http, chat.id, text)
         } catch (refused: ServerError) {
-            throw if (refused.code == 409) IllegalStateException("Only a chat you started yourself can have a goal.", refused) else refused
+            throw if (refused.code == 409) IllegalStateException(tr("Only a chat you started yourself can have a goal."), refused) else refused
         }
     }
 
@@ -291,7 +302,7 @@ class Conversation(
         try {
             Standing.startLoop(session.http, chat.id, interval, prompt)
         } catch (refused: ServerError) {
-            throw if (refused.code == 400) IllegalStateException("The server doesn't take that interval. Try a longer one, such as 5m or 2h.", refused) else refused
+            throw if (refused.code == 400) IllegalStateException(tr("The server doesn't take that interval. Try a longer one, such as 5m or 2h."), refused) else refused
         }
     }
 
@@ -331,6 +342,11 @@ class Conversation(
         rerun { Chats.regenerate(session.http, chat.id) }
     }
 
+    /** Goes on from where the last reply failed, keeping what it did. */
+    fun goOn() {
+        current?.let { chat -> rerun { Chats.goOn(session.http, chat.id) } }
+    }
+
     /** Copies the chat up to [line] into a new chat, and opens it. */
     fun fork(line: Line) = branch(line.seq, FORKED) {}
 
@@ -341,7 +357,7 @@ class Conversation(
             val (before, after) = Chats.compact(session.http, chat.id)
             stats = stats.copy(used = after)
             compacting = false
-            feedback.notice = "The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.".format(before, after)
+            feedback.notice = tr("The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.").format(before, after)
         }
     }
 
@@ -435,13 +451,12 @@ class Conversation(
         return chat
     }
 
-    /** Runs [call], which starts a new turn on the server (an edit, a regeneration). */
-    private fun rerun(call: suspend () -> Unit) {
+    /** Runs [call], which starts a new turn on the server (an edit, a regeneration), unless its answer says there was none to start. */
+    private fun rerun(call: suspend () -> JSONObject) {
         sending = true
         attempt({ sending = false }) {
             val seen = ends
-            call()
-            posted(seen)
+            if (call().optBoolean("started", true)) posted(seen) else sending = false
         }
     }
 

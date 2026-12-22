@@ -41,6 +41,9 @@ class ProjectsTest {
 
     @After fun stop() = server.stop(0)
 
+    /** The project the gardener's chat is in; the agent itself is in p9. */
+    private var gardenersOld = "p9"
+
     private fun answer(call: String, body: String): Pair<Int, String> {
         val base = "/api/chats/projects"
         val id = call.substringAfter("$base/", "").substringBefore('/')
@@ -52,6 +55,8 @@ class ProjectsTest {
                 projects[made.getString("id")] = made
                 200 to made.toString()
             }
+            call == "GET /api/chats/agents/a1" -> 200 to """{"id":"a1","name":"Gardener","project_id":"p9"}"""
+            call == "GET /api/chats/c1" -> 200 to """{"id":"c1","title":"Roses","agent_id":"a1","project_id":"$gardenersOld","updated":"${java.time.OffsetDateTime.now()}"}"""
             call == "POST /api/chats" -> 200 to JSONObject(body).put("id", "c1").put("title", "").toString()
             id.isNotEmpty() && id !in projects -> 404 to """{"error":"not found"}"""
             call == "GET $base/$id" -> 200 to projects.getValue(id).toString()
@@ -143,6 +148,25 @@ class ProjectsTest {
         talk(store).create(Target("llama-3"), "llama-3")
         assertEquals("Voice", projects.getValue("p1").getString("name"))
         assertEquals(1, seen.count { it.startsWith("POST /api/chats/projects {") })
+    }
+
+    @Test fun aTalkWithAnAgentOfAnotherProjectStaysThereAndIsStillListed() = runBlocking {
+        val store = TalkStore(Prefs())
+        val talk = talk(store)
+        assertEquals(emptyList<String>(), talk.list().map { it.id })
+        talk.create(Target("", "a1", "Gardener"), "llama-3")
+        assertTrue(seen.none { it.startsWith("POST /api/chats ") && "project_id" in it })
+        assertEquals(listOf("Roses"), talk.list().map { it.title })
+        assertEquals(listOf("c1"), store.apart(http.config.baseUrl))
+    }
+
+    @Test fun aTalkStartsAnewOnceItsAgentMoved() = runBlocking {
+        val talk = talk(TalkStore(Prefs()))
+        val target = Target("", "a1", "Gardener")
+        talk.remember(target, talk.create(target, "llama-3"))
+        assertEquals("c1", talk.recent(target)?.id)
+        gardenersOld = "p8"
+        assertEquals(null, talk.recent(target))
     }
 
     @Test fun talkStillStartsWhenProjectsAreOff() = runBlocking {

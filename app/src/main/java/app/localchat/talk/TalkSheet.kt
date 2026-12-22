@@ -69,6 +69,7 @@ import app.localchat.chat.Replies
 import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.talk.Talk.Phase
 import app.localchat.ui.BrandLogo
@@ -129,10 +130,10 @@ private fun TargetPicker(talk: Talk) = Box {
         onClick = { open = true },
         label = { Text(talk.target.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
         leadingIcon = { Icon(if (talk.target.isAgent) Icons.Outlined.SmartToy else Icons.Outlined.Hexagon, null, Modifier.size(16.dp)) },
-        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, "Choose who answers", Modifier.size(18.dp)) },
+        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, tr("Choose who answers"), Modifier.size(18.dp)) },
     )
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        if (targets.isEmpty()) DropdownMenuItem(text = { Text("Loading…") }, onClick = {}, enabled = false)
+        if (targets.isEmpty()) DropdownMenuItem(text = { Text(tr("Loading…")) }, onClick = {}, enabled = false)
         targets.groupBy { it.isAgent }.toSortedMap(compareBy { !it }).forEach { (agents, group) ->
             Text(if (agents) "AGENTS" else "MODELS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             group.forEach { target ->
@@ -159,15 +160,15 @@ private fun Listening(talk: Talk) = Column(Modifier.fillMaxWidth().padding(top =
     }
     Text(
         when (talk.phase) {
-            Phase.STARTING -> "Getting ready…"
-            Phase.LISTENING -> "Listening…"
-            else -> "Tap Talk to say something else."
+            Phase.STARTING -> tr("Getting ready…")
+            Phase.LISTENING -> tr("Listening…")
+            else -> tr("Tap Talk to say something else.")
         },
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (talk.heard.isNotEmpty()) Text(talk.heard, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-    if (talk.phase == Phase.LISTENING) Hint("Stop talking and it sends by itself.")
+    if (talk.phase == Phase.LISTENING) Hint(tr("Stop talking and it sends by itself."))
 }
 
 /** The person's words as a bubble, then the reply, with what the talk is doing: large until there are words, a line under them after. */
@@ -187,10 +188,10 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
     }
     if (talk.phase == Phase.ANSWERING) Hint(
         when {
-            talk.tapToInterrupt && talk.talkOver -> "Tap anywhere or talk to interrupt."
-            talk.tapToInterrupt -> "Tap anywhere to interrupt."
-            talk.talkOver -> "Talk to interrupt. It listens again when it is done."
-            else -> "It listens again when it is done."
+            talk.tapToInterrupt && talk.talkOver -> tr("Tap anywhere or talk to interrupt.")
+            talk.tapToInterrupt -> tr("Tap anywhere to interrupt.")
+            talk.talkOver -> tr("Talk to interrupt. It listens again when it is done.")
+            else -> tr("It listens again when it is done.")
         },
     )
 }
@@ -263,15 +264,15 @@ private fun Bars() {
 @Composable
 private fun Buttons(talk: Talk, onClose: () -> Unit) = Box(Modifier.fillMaxWidth()) {
     Box(Modifier.align(Alignment.Center)) { MainAction(talk) }
-    FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(48.dp).align(Alignment.CenterEnd)) { Icon(Icons.Outlined.Close, "Close") }
+    FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(48.dp).align(Alignment.CenterEnd)) { Icon(Icons.Outlined.Close, tr("Close")) }
 }
 
 /** Quiet while a reply is read, Talk once the talk is done, otherwise Stop. */
 @Composable
 private fun MainAction(talk: Talk) {
     when (talk.phase) {
-        Phase.ANSWERING -> FilledTonalButton(onClick = talk::quiet) { Icon(Icons.AutoMirrored.Outlined.VolumeOff, null); Text("Quiet", Modifier.padding(start = 8.dp)) }
-        Phase.DONE -> FilledTonalButton(onClick = talk::start) { Icon(Icons.Outlined.Mic, null); Text("Talk", Modifier.padding(start = 8.dp)) }
-        else -> FilledTonalButton(onClick = talk::stop) { Icon(Icons.Outlined.Stop, null); Text("Stop", Modifier.padding(start = 8.dp)) }
+        Phase.ANSWERING -> FilledTonalButton(onClick = talk::quiet) { Icon(Icons.AutoMirrored.Outlined.VolumeOff, null); Text(tr("Quiet"), Modifier.padding(start = 8.dp)) }
+        Phase.DONE -> FilledTonalButton(onClick = talk::start) { Icon(Icons.Outlined.Mic, null); Text(tr("Talk"), Modifier.padding(start = 8.dp)) }
+        else -> FilledTonalButton(onClick = talk::stop) { Icon(Icons.Outlined.Stop, null); Text(tr("Stop"), Modifier.padding(start = 8.dp)) }
     }
 }

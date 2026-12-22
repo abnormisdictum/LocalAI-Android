@@ -59,8 +59,10 @@ import app.localchat.core.Place
 import app.localchat.core.Trail
 import app.localchat.core.models
 import app.localchat.core.optional
+import app.localchat.core.tr
 import app.localchat.files.what
 import app.localchat.knowledge.Knowledge
+import app.localchat.phone.PinButton
 import app.localchat.projects.chats
 import app.localchat.server.ModelPicker
 import app.localchat.ui.ActionButton
@@ -80,7 +82,11 @@ import app.localchat.ui.SwitchRow
 import app.localchat.ui.rememberRemote
 
 /** What the Agents place shows. */
-private enum class AgentTab(val label: String) { AGENTS("Agents"), AUTOMATIONS("Automations"), RUNS("Runs") }
+private enum class AgentTab(private val words: String) {
+    AGENTS("Agents"), AUTOMATIONS("Automations"), RUNS("Runs");
+
+    val label get() = tr(words)
+}
 
 /**
  * The saved agents, and what the server does by itself with them ([AutomationsScreen]). Agents are
@@ -98,15 +104,15 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
         }
     }
     if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), dock, tabs, go)
-    Section("Agents", remote = remote, dock = dock, button = {
-        ActionButton("New agent", Icons.Outlined.Add) { starting = true }
+    Section(tr("Agents"), remote = remote, dock = dock, button = {
+        ActionButton(tr("New agent"), Icons.Outlined.Add) { starting = true }
     }) {
         tabs()
-        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, "Agents are assistants with their own instructions, tools and knowledge. Make one with New agent.")
+        if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, tr("Agents are assistants with their own instructions, tools and knowledge. Make one with New agent."))
         LazyColumn(contentPadding = ListPadding) {
             items(remote.data.orEmpty(), key = { it.id }) { agent ->
                 Item(agent.name, Icons.Outlined.SmartToy, listOfNotNull(from(agent), agent.description.ifBlank { agent.model }).joinToString(" · "), onClick = { vm.conversation.newChat(agent); go(Trail.HOME) }, trailing = {
-                    if (!agent.shared) FilledTonalIconButton(onClick = { go(Page(Place.AGENT, agent.id)) }) { Icon(Icons.Outlined.Settings, "Settings for ${agent.name}") }
+                    if (!agent.shared) FilledTonalIconButton(onClick = { go(Page(Place.AGENT, agent.id)) }) { Icon(Icons.Outlined.Settings, tr("Settings for {}", agent.name)) }
                 })
             }
         }
@@ -120,7 +126,7 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
 }
 
 /** "From Alice", for an agent someone shared: it can be used, not changed. */
-private fun from(agent: Agent) = if (!agent.shared) null else if (agent.sharedBy.isBlank()) "Shared with you" else "From ${agent.sharedBy}"
+private fun from(agent: Agent) = if (!agent.shared) null else if (agent.sharedBy.isBlank()) tr("Shared with you") else tr("From {}", agent.sharedBy)
 
 /** How to begin a new agent: blank, or one of the server's starters. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,10 +135,10 @@ private fun StartSheet(http: Http, onBlank: () -> Unit, onTemplate: (AgentTempla
     val templates = rememberRemote { optional(emptyList()) { Agents.templates(http) } }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 12.dp), contentPadding = ListPadding) {
-            item { Text("New agent", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
-            item { Item("Start from scratch", Icons.Outlined.Add, "Write its instructions yourself.", onClick = onBlank) }
+            item { Text(tr("New agent"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
+            item { Item(tr("Start from scratch"), Icons.Outlined.Add, tr("Write its instructions yourself."), onClick = onBlank) }
             item { Status(templates) }
-            if (templates.data.orEmpty().isNotEmpty()) item { ListHeader("Or start from a template") }
+            if (templates.data.orEmpty().isNotEmpty()) item { ListHeader(tr("Or start from a template")) }
             items(templates.data.orEmpty(), key = { it.id }) { template ->
                 Item(template.name, Icons.Outlined.AutoAwesome, template.description, onClick = { onTemplate(template) })
             }
@@ -141,19 +147,19 @@ private fun StartSheet(http: Http, onBlank: () -> Unit, onTemplate: (AgentTempla
 }
 
 /** The ways an agent can use notes, in plain words. */
-private val memoryChoices = listOf(
-    "mine_and_own" to ("Your notes and its own" to "Reads what it knows about you and keeps its own notes."),
-    "own" to ("Its own notes only" to "Keeps notes for itself; doesn't read yours."),
-    "mine" to ("Your notes only" to "Reads and saves to your notes."),
-    "none" to ("No notes" to "Remembers nothing between chats."),
+private val memoryChoices get() = listOf(
+    "mine_and_own" to (tr("Your notes and its own") to tr("Reads what it knows about you and keeps its own notes.")),
+    "own" to (tr("Its own notes only") to tr("Keeps notes for itself; doesn't read yours.")),
+    "mine" to (tr("Your notes only") to tr("Reads and saves to your notes.")),
+    "none" to (tr("No notes") to tr("Remembers nothing between chats.")),
 )
 
 /** When an agent may save a note. */
-private val saveChoices = listOf(
-    "" to ("As in my account" to "Follow your own memory setting."),
-    "always" to ("Ask me first" to "Every note waits for your OK."),
-    "auto" to ("Save and tell me" to "Saves at once and tells you, with an Undo."),
-    "never" to ("Never save" to "Reads notes but saves none."),
+private val saveChoices get() = listOf(
+    "" to (tr("As in my account") to tr("Follow your own memory setting.")),
+    "always" to (tr("Ask me first") to tr("Every note waits for your OK.")),
+    "auto" to (tr("Save and tell me") to tr("Saves at once and tells you, with an Undo.")),
+    "never" to (tr("Never save") to tr("Reads notes but saves none.")),
 )
 
 /** The form of the agent that [page] names; a new one when it names none, in the project of its second name. */
@@ -161,7 +167,7 @@ private val saveChoices = listOf(
 fun AgentPage(http: Http, page: Page, onBack: () -> Unit) {
     if (page.isNew) return AgentEditor(http, Agent(model = http.config.model, projectId = page.names.getOrElse(1) { "" }), onBack)
     val remote = rememberRemote { Agents.get(http, page.name) }
-    remote.data?.let { AgentEditor(http, it, onBack) } ?: Section("Agent", onBack, remote) {}
+    remote.data?.let { AgentEditor(http, it, onBack) } ?: Section(tr("Agent"), onBack, remote) {}
 }
 
 /**
@@ -182,39 +188,40 @@ private fun AgentEditor(http: Http, original: Agent, onDone: () -> Unit) {
         )
     }
     val data = choices.data ?: AgentChoices()
-    Section(original.name.ifBlank { "New agent" }, onDone, choices, edited = agent != original, actions = {
-        if (original.id.isNotEmpty()) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Delete ${original.name}") }
+    Section(original.name.ifBlank { tr("New agent") }, onDone, choices, edited = agent != original, actions = {
+        if (original.id.isNotEmpty()) PinButton(original.name, agent = original.id)
+        if (original.id.isNotEmpty()) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, tr("Delete {}", original.name)) }
     }, button = {
-        ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(http, agent); onDone() } }
+        ActionButton(tr("Save"), Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(http, agent); onDone() } }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (agent.projectId.isNotEmpty()) Hint("A project agent: it works only in its project's files and memory. Its project can't change later.")
-            if (agent.extras.isNotEmpty()) Hint("Also set on LocalAI's web page: ${agent.extras}. Saving here keeps them.")
-            Panel("About", Icons.Outlined.Badge, "Name, description and instructions") {
-                Field(agent.name, { agent = agent.copy(name = it) }, "Name", Icons.Outlined.Badge)
-                Field(agent.description, { agent = agent.copy(description = it) }, "Description", Icons.Outlined.Description)
-                Field(agent.instructions, { agent = agent.copy(instructions = it) }, "Instructions", Icons.AutoMirrored.Outlined.Notes, lines = 5)
-                Hint("Tell the agent who it is and how to work, in plain words.")
+            if (agent.projectId.isNotEmpty()) Hint(tr("A project agent: it works only in its project's files and memory."))
+            if (agent.extras.isNotEmpty()) Hint(tr("Also set on LocalAI's web page: {}. Saving here keeps them.", agent.extras))
+            Panel(tr("About"), Icons.Outlined.Badge, tr("Name, description and instructions")) {
+                Field(agent.name, { agent = agent.copy(name = it) }, tr("Name"), Icons.Outlined.Badge)
+                Field(agent.description, { agent = agent.copy(description = it) }, tr("Description"), Icons.Outlined.Description)
+                Field(agent.instructions, { agent = agent.copy(instructions = it) }, tr("Instructions"), Icons.AutoMirrored.Outlined.Notes, lines = 5)
+                Hint(tr("Tell the agent who it is and how to work, in plain words."))
             }
-            Panel("Model", Icons.Outlined.Memory, agent.model.ifBlank { "Not chosen" }, startOpen = original.id.isEmpty()) {
+            Panel(tr("Model"), Icons.Outlined.Memory, agent.model.ifBlank { tr("Not chosen") }, startOpen = original.id.isEmpty()) {
                 ModelPicker(agent.model, data.models) { agent = agent.copy(model = it) }
             }
             if (data.tools.isNotEmpty() || data.collections.isNotEmpty() || LocalDevMode.current) {
-                Panel("Tools and knowledge", Icons.Outlined.Build, "${agent.mcpServers.size + agent.collections.size} chosen", startOpen = false) {
-                    if (access.can("connectors")) MultiPick("Tools", Icons.Outlined.Extension, data.tools, agent.mcpServers) { agent = agent.copy(mcpServers = it) }
-                    if (access.can("collections")) MultiPick("Knowledge", Icons.AutoMirrored.Outlined.MenuBook, data.collections, agent.collections) { agent = agent.copy(collections = it) }
+                Panel(tr("Tools and knowledge"), Icons.Outlined.Build, tr("{} chosen", agent.mcpServers.size + agent.collections.size), startOpen = false) {
+                    if (access.can("connectors")) MultiPick(tr("Tools"), Icons.Outlined.Extension, data.tools, agent.mcpServers) { agent = agent.copy(mcpServers = it) }
+                    if (access.can("collections")) MultiPick(tr("Knowledge"), Icons.AutoMirrored.Outlined.MenuBook, data.collections, agent.collections) { agent = agent.copy(collections = it) }
                 }
             }
             if (data.grants.isNotEmpty()) {
-                Panel("Abilities", Icons.Outlined.AutoAwesome, "${agent.builtins.size} of ${data.grants.size} on", startOpen = false) {
+                Panel(tr("Abilities"), Icons.Outlined.AutoAwesome, tr("{} of {} on", agent.builtins.size, data.grants.size), startOpen = false) {
                     data.grants.forEach { grant -> GrantRow(grant, grant.name in agent.builtins) { on -> agent = agent.copy(builtins = if (on) agent.builtins + grant.name else agent.builtins - grant.name) } }
                 }
             }
-            Panel("Memory", Icons.Outlined.NoteAlt, memoryChoices.toMap()[agent.memory]?.first ?: "As before", startOpen = false) {
-                Text("What it remembers", style = MaterialTheme.typography.titleSmall)
+            Panel(tr("Memory"), Icons.Outlined.NoteAlt, memoryChoices.toMap()[agent.memory]?.first ?: tr("As before"), startOpen = false) {
+                Text(tr("What it remembers"), style = MaterialTheme.typography.titleSmall)
                 Choices(memoryChoices, agent.memory) { agent = agent.copy(memory = it) }
                 if (agent.memory != "none") {
-                    Text("When it saves a note", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("When it saves a note"), style = MaterialTheme.typography.titleSmall)
                     Choices(saveChoices, agent.memorySave) { agent = agent.copy(memorySave = it) }
                 }
             }
@@ -238,7 +245,7 @@ private data class AgentChoices(
 @Composable
 private fun GrantRow(grant: Grant, on: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
     grant.title.ifBlank { grant.name },
-    listOf(grant.description, "Lets it change or reach more; turn on with care.".takeIf { grant.sensitive }.orEmpty()).filter(String::isNotBlank).joinToString("\n"),
+    listOf(grant.description, tr("Lets it change or reach more; turn on with care.").takeIf { grant.sensitive }.orEmpty()).filter(String::isNotBlank).joinToString("\n"),
     if (grant.sensitive) Icons.Outlined.WarningAmber else null,
     on = on,
     onSet = onChange,
@@ -264,19 +271,19 @@ private fun DeleteAgent(name: String, onDismiss: () -> Unit, onConfirm: (keepNot
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Delete, null) },
-        title = { Text("Delete $name?") },
+        title = { Text(tr("Delete {}?", name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This removes the agent from the server.")
+                Text(tr("This removes the agent from the server."))
                 ListItem(
                     leadingContent = { Checkbox(keep, onCheckedChange = null) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.selectable(keep, role = Role.Checkbox) { keep = !keep },
-                ) { Text("Keep the notes it saved") }
+                ) { Text(tr("Keep the notes it saved")) }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(keep) }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onConfirm(keep) }) { Text(tr("Delete")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 

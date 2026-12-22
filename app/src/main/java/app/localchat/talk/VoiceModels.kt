@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.AssetManager
 import app.localchat.core.Http
 import app.localchat.core.saveTo
+import app.localchat.core.tr
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
@@ -16,7 +17,7 @@ import kotlinx.coroutines.withContext
  */
 class ModelFolder(val assets: AssetManager?, private val root: String, private val names: List<String>) {
     /** The file whose name contains [part], as the engine wants its path. */
-    fun file(part: String): String = names.firstOrNull { part in it }?.let { "$root/$it" } ?: error("The model has no *$part* file")
+    fun file(part: String): String = names.firstOrNull { part in it }?.let { "$root/$it" } ?: error(tr("The model has no *{}* file", part))
 
     /** Like [file], or "" when the model has none. */
     fun optional(part: String): String = runCatching { file(part) }.getOrDefault("")
@@ -45,18 +46,18 @@ object VoiceModels {
      * once all of it is in, and returns the size fetched.
      */
     suspend fun fetch(context: Context, http: Http, stage: Stage, path: String, sha256: String): Long = withContext(Dispatchers.IO) {
-        require(path.startsWith("/")) { "Give an address on your server, starting with /" }
+        require(path.startsWith("/")) { tr("Give an address on your server, starting with /") }
         val work = File(context.cacheDir, "voice-${stage.folder}").apply { deleteRecursively(); mkdirs() }
         val name = path.substringAfterLast('/').substringBefore('?').ifEmpty { "model" }
         val file = File(work, name)
         try {
             http.call("GET", path, patience = Http.LONG) { from -> (file::outputStream)().use { from.saveTo(it, LIMIT) } }
             val size = file.length()
-            if (sha256.isNotBlank()) check(digest(file).equals(sha256.trim(), ignoreCase = true)) { "The file does not match its SHA-256" }
+            if (sha256.isNotBlank()) check(digest(file).equals(sha256.trim(), ignoreCase = true)) { tr("The file does not match its SHA-256") }
             val ready = File(work, "ready").apply { mkdirs() }
             if (name.endsWith(".zip")) unzip(file, ready) else file.renameTo(File(ready, name))
-            check(!ready.list().isNullOrEmpty()) { "The file holds no model" }
-            fetched(context, stage).apply { deleteRecursively(); parentFile?.mkdirs() }.let { check(ready.renameTo(it)) { "Could not keep the model" } }
+            check(!ready.list().isNullOrEmpty()) { tr("The file holds no model") }
+            fetched(context, stage).apply { deleteRecursively(); parentFile?.mkdirs() }.let { check(ready.renameTo(it)) { tr("Could not keep the model") } }
             size
         } finally {
             work.deleteRecursively()
@@ -73,7 +74,7 @@ object VoiceModels {
     private fun digest(file: File): String {
         val sha = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input -> val buffer = ByteArray(1 shl 16); generateSequence { input.read(buffer).takeIf { it >= 0 } }.forEach { sha.update(buffer, 0, it) } }
-        return sha.digest().joinToString("") { "%02x".format(it) }
+        return sha.digest().toHexString()
     }
 
     /** Unpacks the files of a .zip flat into [target]; folders inside it are ignored, so nothing lands outside. */

@@ -23,28 +23,68 @@ import app.localchat.agents.AgentsScreen
 import app.localchat.automations.AutomationPage
 import app.localchat.automations.RunPage
 import app.localchat.chat.ChatScreen
+import app.localchat.chat.DictateButton
+import app.localchat.chat.LiveScreen
 import app.localchat.chat.SearchScreen
-import app.localchat.connections.ConnectorsScreen
+import app.localchat.connections.AddonScreen
+import app.localchat.connections.AddonsScreen
+import app.localchat.connections.ConnectionScreen
+import app.localchat.connections.ConnectionsScreen
+import app.localchat.connections.SendersScreen
 import app.localchat.core.Access
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.Trail
+import app.localchat.core.access
+import app.localchat.core.branding
+import app.localchat.core.start
+import app.localchat.core.tr
+import app.localchat.create.CreateScreen
+import app.localchat.create.FindScreen
+import app.localchat.create.MadeScreen
+import app.localchat.create.MakeScreen
+import app.localchat.create.VoicesScreen
+import app.localchat.create.WhoScreen
 import app.localchat.files.FileScreen
 import app.localchat.files.Files
 import app.localchat.files.FilesScreen
 import app.localchat.inbox.InboxScreen
+import app.localchat.inbox.mail
 import app.localchat.knowledge.CollectionScreen
 import app.localchat.knowledge.KnowledgeScreen
+import app.localchat.phone.PhoneToolsScreen
 import app.localchat.projects.ProjectScreen
 import app.localchat.projects.ProjectsScreen
 import app.localchat.projects.SharedProjectScreen
+import app.localchat.routing.PrivacyScreen
+import app.localchat.routing.RouterScreen
+import app.localchat.server.AddByLinkScreen
+import app.localchat.server.AddModelScreen
+import app.localchat.server.ClusterScreen
+import app.localchat.server.FarServersScreen
+import app.localchat.server.InviteScreen
+import app.localchat.server.ModelScreen
 import app.localchat.server.ModelsScreen
+import app.localchat.server.NodeLogScreen
+import app.localchat.server.OverviewScreen
+import app.localchat.server.PeopleScreen
+import app.localchat.server.PersonScreen
+import app.localchat.server.RequestScreen
 import app.localchat.server.ServerSettingsScreen
+import app.localchat.server.UpdatesScreen
+import app.localchat.server.UsageScreen
 import app.localchat.settings.ApiKeysScreen
 import app.localchat.settings.LicensesScreen
+import app.localchat.settings.PhoneScreen
+import app.localchat.settings.ServerScreen
+import app.localchat.settings.ServersScreen
 import app.localchat.settings.SettingsScreen
+import app.localchat.settings.WelcomeScreen
 import app.localchat.skills.SkillPage
 import app.localchat.skills.SkillsScreen
+import app.localchat.training.ShrinkScreen
+import app.localchat.training.TrainScreen
+import app.localchat.training.TrainingScreen
 
 /** Whether developer mode is on: screens show technical settings and details only then. */
 val LocalDevMode = compositionLocalOf { false }
@@ -53,7 +93,7 @@ val LocalDevMode = compositionLocalOf { false }
 val LocalAccess = compositionLocalOf { Access.FULL }
 
 /** After these the models or what the person may do can be other ones. */
-private val CHANGE_MODELS = setOf(Place.MODELS, Place.SERVER_SETTINGS)
+private val CHANGE_MODELS = setOf(Place.MODELS, Place.MODEL, Place.ADD_MODEL, Place.FAR_SERVERS, Place.SERVER_SETTINGS)
 
 fun Page.isShown(access: Access) = place.opensFor(access)
 
@@ -75,7 +115,7 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         LaunchedEffect(vm.goTo) { vm.goTo?.let { if (connected) walk(trail.to(it)); vm.goTo = null } }
         // Another server, key or proxy: every screen reads afresh, nothing of the last one is shown.
         key(vm.session.config.baseUrl, vm.session.config.apiKey, vm.session.config.headers) {
-            if (connected) Screen(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else SettingsScreen(vm, null) {}
+            if (connected) Screen(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else WelcomeScreen(vm)
         }
     }
 }
@@ -94,14 +134,21 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
     }
     pages.SaveableStateProvider(here.write()) {
         when (here.place) {
+            Place.LIVE -> LiveScreen(vm, here.name, back)
+            Place.CREATE -> CreateScreen(http, dictate = { DictateButton(vm.session, vm.feedback, it) }, dock, go)
+            Place.MAKE -> MakeScreen(http, here, go, back)
+            Place.MADE -> MadeScreen(vm, here, go, back)
+            Place.FIND -> FindScreen(vm, here, back)
+            Place.WHO -> WhoScreen(vm, here, back)
+            Place.VOICES -> VoicesScreen(http, back)
             Place.LIBRARY -> LibraryScreen(dock, go)
-            Place.MORE -> MoreScreen(vm.inbox.mail, dock, go)
+            Place.MORE -> MoreScreen(http, vm.inbox.mail, dock, go)
             Place.INBOX -> InboxScreen(vm, dock, go, back)
             Place.PROJECTS -> ProjectsScreen(vm, go, back)
             Place.PROJECT -> ProjectScreen(vm, here.name, go, back)
             Place.SHARED_PROJECT -> SharedProjectScreen(vm, here.name, back)
-            Place.SEARCH -> SearchScreen(vm, here.name, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
-            Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { "Files" })
+            Place.SEARCH -> SearchScreen(vm, here.name, go, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
+            Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { tr("Files") })
             Place.FILE -> FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
             Place.KNOWLEDGE -> KnowledgeScreen(http, go, back)
             Place.COLLECTION -> CollectionScreen(http, here, vm.uploads, back)
@@ -110,10 +157,36 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.AGENT -> AgentPage(http, here, back)
             Place.AUTOMATION, Place.WORKFLOW -> AutomationPage(vm, here, go, back)
             Place.RUN -> RunPage(vm, here, back)
-            Place.MODELS -> ModelsScreen(http, back)
+            Place.OVERVIEW -> OverviewScreen(http, vm::askServer, go, back)
+            Place.UPDATES -> UpdatesScreen(http, go, back)
+            Place.CLUSTER -> ClusterScreen(http, go, back)
+            Place.NODE_LOG -> NodeLogScreen(http, here.name, here.names.getOrElse(1) { "" }, back)
+            Place.MODELS -> ModelsScreen(http, go, back)
+            Place.MODEL -> ModelScreen(http, here.name, back)
+            Place.ADD_MODEL -> AddModelScreen(http, go, back)
+            Place.ADD_BY_LINK -> AddByLinkScreen(http, here.name, onAdded = { go(Page(Place.ADD_MODEL)) }, onBack = back)
+            Place.FAR_SERVERS -> FarServersScreen(http, back)
+            Place.PEOPLE -> PeopleScreen(http, go, back)
+            Place.PERSON -> PersonScreen(http, here.name, back)
+            Place.INVITE -> InviteScreen(http, back)
+            Place.USAGE -> UsageScreen(http, go, back)
+            Place.REQUEST -> RequestScreen(http, here.name, back)
+            Place.PRIVACY -> PrivacyScreen(http, back)
+            Place.ROUTER -> RouterScreen(http, back)
+            Place.TRAIN -> TrainScreen(http, go, back)
+            Place.TRAINING -> TrainingScreen(http, here.name, back)
+            Place.SHRINK -> ShrinkScreen(http, back)
             Place.SETTINGS -> SettingsScreen(vm, back, go)
+            Place.SERVERS -> ServersScreen(vm, go, back)
+            Place.SERVER -> ServerScreen(vm, here, back)
+            Place.PHONE -> PhoneScreen(back)
+            Place.PHONE_TOOLS -> PhoneToolsScreen(back)
             Place.SERVER_SETTINGS -> ServerSettingsScreen(http, back)
-            Place.CONNECTORS -> ConnectorsScreen(http, back)
+            Place.CONNECTIONS -> ConnectionsScreen(http, go, back)
+            Place.CONNECTION -> ConnectionScreen(http, here, go, back)
+            Place.SENDERS -> SendersScreen(http, here.name, back)
+            Place.ADDONS -> AddonsScreen(http, go, back)
+            Place.ADDON -> AddonScreen(http, here.name, back)
             Place.API_KEYS -> ApiKeysScreen(http, back)
             Place.LICENSES -> LicensesScreen(back)
             else -> AgentsScreen(vm, automations = here.place == Place.AUTOMATIONS, dock, go)

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import app.localchat.core.tr
 import app.localchat.ui.Hint
 import java.io.File
 
@@ -61,19 +62,19 @@ fun AttachMenu(onAdd: (PendingFile) -> Unit, onVoice: () -> Unit, onDismiss: () 
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Add to your message", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Add to your message"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile("Photos", Icons.Outlined.PhotoLibrary, Modifier.weight(1f)) {
+                Tile(tr("Photos"), Icons.Outlined.PhotoLibrary, Modifier.weight(1f)) {
                     media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 }
-                Tile("Camera", Icons.Outlined.PhotoCamera, Modifier.weight(1f)) {
+                Tile(tr("Camera"), Icons.Outlined.PhotoCamera, Modifier.weight(1f)) {
                     val file = File(outbox(context.cacheDir), "Photo ${stamp()}.jpg").also { photo = it }
                     runCatching { camera.launch(uri(context, file)) }.onFailure { onDismiss() } // no camera app
                 }
-                Tile("Files", Icons.Outlined.Folder, Modifier.weight(1f)) { documents.launch(arrayOf("*/*")) }
-                Tile("Voice note", Icons.Outlined.Mic, Modifier.weight(1f)) { onDismiss(); onVoice() }
+                Tile(tr("Files"), Icons.Outlined.Folder, Modifier.weight(1f)) { documents.launch(arrayOf("*/*")) }
+                Tile(tr("Voice note"), Icons.Outlined.Mic, Modifier.weight(1f)) { onDismiss(); onVoice() }
             }
-            Hint("Photos covers pictures and videos. Files go to the chat's folder on your server; nothing is kept on this phone.")
+            Hint(tr("Photos covers pictures and videos. Files go to the chat's folder on your server; nothing is kept on this phone."))
         }
     }
 }

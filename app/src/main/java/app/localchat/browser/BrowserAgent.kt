@@ -7,16 +7,17 @@ import app.localchat.chat.Line
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Browser turns: the server's model decides, the phone's browser acts. It talks to the server's
- * OpenAI-style endpoint (/v1/chat/completions) with browser tools, because only the phone can
- * reach this browser.
+ * Turns that run on this phone: the server's model decides, the phone's browser or the phone itself
+ * acts. It talks to the server's OpenAI-style endpoint (/v1/chat/completions) with their tools,
+ * because only the phone can reach them.
  */
 object BrowserAgent {
-    /** Most browser steps in one turn, so a confused model cannot loop forever. */
+    /** Most steps in one turn, so a confused model cannot loop forever. */
     const val MAX_STEPS = 25
 
     val instructions = """
@@ -43,8 +44,7 @@ object BrowserAgent {
             ),
             tool(
                 "browser_scroll",
-                "Scroll. To scroll the whole page, give only direction. To bring one element into view, give only element. " +
-                    "To scroll inside a \"scrollable area\" from the page description, give that area's element and a direction.",
+                "Scroll. To scroll the whole page, give only direction. To bring one element into view, give only element. To scroll inside a \"scrollable area\" from the page description, give that area's element and a direction.",
                 "direction" to "string" describedAs "up, down, top or bottom",
                 "element" to "integer" describedAs "Optional: an element's number from the newest page description",
                 optional = setOf("direction", "element"),
@@ -56,16 +56,16 @@ object BrowserAgent {
     /** The names of [tools]; the model may ask for nothing else. */
     val names = tools.objects().map { it.getJSONObject("function").getString("name") }.toSet()
 
-    /** The system message: the browser instructions, then the chat's own ([extra]: its settings' and its agent's). */
-    fun system(extra: List<String> = emptyList()) = Completions.message("system", (listOf(instructions) + extra.filter(String::isNotBlank)).joinToString("\n\n"))
+    /** The system message: how to use the tools, then the chat's own ([extra]: its settings' and its agent's). */
+    fun system(extra: List<String>) = Completions.message("system", extra.filter(String::isNotBlank).joinToString("\n\n"))
 
-    /** The model's starting messages: the browser instructions, then the chat so far. */
-    fun start(lines: List<Line>) = JSONArray().put(system()).apply {
+    /** The model's starting messages: room for the system message, then the chat so far. */
+    fun start(lines: List<Line>) = JSONArray().put(system(listOf(instructions))).apply {
         lines.filter { it.role == "user" || it.role == "assistant" }.forEach { put(Completions.message(it.role, it.text)) }
     }
 
     /**
-     * Runs one turn: asks the model, carries out the browser steps it asks for, and repeats until it
+     * Runs one turn: asks the model, carries out the steps it asks for with [tools], and repeats until it
      * answers in words. It thinks and writes as the chat's [settings] say. [messages] grows with the whole
      * exchange. Returns the model's answer.
      */
@@ -75,6 +75,7 @@ object BrowserAgent {
         messages: JSONArray,
         settings: ChatSettings,
         vision: Boolean,
+        tools: JSONArray = this.tools,
         act: suspend (String, JSONObject) -> JSONObject,
         onStep: (String) -> Unit,
         onLine: (Line) -> Unit,
@@ -89,33 +90,34 @@ object BrowserAgent {
                 val args = runCatching { JSONObject(call.getJSONObject("function").text("arguments")) }.getOrDefault(JSONObject())
                 onStep(doing(name, args))
                 val result = act(name, args)
-                onLine(Line("tool", Chats.BROWSED + done(result)))
+                onLine(Line("tool", (if (name in names) Chats.BROWSED else Chats.PHONED) + done(result)))
                 messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.text("id")).put("content", withoutPicture(result)))
                 if (vision && result.text("screenshot").isNotEmpty()) messages.put(picture(result.getString("screenshot")))
             }
         }
-        return "I stopped after $MAX_STEPS browser steps. Tell me if I should carry on."
+        return tr("I stopped after {} steps. Tell me if I should carry on.", MAX_STEPS)
     }
 
     /** What the browser is about to do, for the bubble. */
     fun doing(tool: String, args: JSONObject) = when (tool) {
-        "browser_open" -> "Opening ${args.text("url").substringAfter("://").substringBefore('/')}"
-        "browser_click" -> "Clicking"
-        "browser_type" -> "Typing"
+        "browser_open" -> tr("Opening {}", args.text("url").substringAfter("://").substringBefore('/'))
+        "browser_click" -> tr("Clicking")
+        "browser_type" -> tr("Typing")
         "browser_scroll" -> when (args.text("direction")) {
-            "up" -> "Scrolling up"
-            "down" -> "Scrolling down"
-            "top" -> "Scrolling to the top"
-            "bottom" -> "Scrolling to the bottom"
-            else -> "Scrolling to a part of the page"
+            "up" -> tr("Scrolling up")
+            "down" -> tr("Scrolling down")
+            "top" -> tr("Scrolling to the top")
+            "bottom" -> tr("Scrolling to the bottom")
+            else -> tr("Scrolling to a part of the page")
         }
-        "browser_back" -> "Going back"
-        else -> "Reading the page"
+        "browser_back" -> tr("Going back")
+        "browser_look" -> tr("Reading the page")
+        else -> tr("Using the phone")
     }
 
     /** What happened, in plain words, for the chat. */
-    fun done(result: JSONObject) = result.text("error").takeIf(String::isNotEmpty)?.let { "Couldn't do that: $it" }
-        ?: result.text("done").ifEmpty { "Looked at the page" }
+    fun done(result: JSONObject) = result.text("error").takeIf(String::isNotEmpty)?.let { tr("Couldn't do that: {}", it) }
+        ?: result.text("done").ifEmpty { tr("Looked at the page") }
 
     /** The tool result as the model reads it: everything but the picture, which goes separately. */
     fun withoutPicture(result: JSONObject) = JSONObject(result.toString()).apply { remove("screenshot") }.toString()
@@ -145,17 +147,19 @@ object BrowserAgent {
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$jpeg"))),
     )
 
-    private infix fun Pair<String, String>.describedAs(text: String) = Triple(first, second, text)
-
-    private fun tool(name: String, description: String, vararg params: Triple<String, String, String>, optional: Set<String> = setOf("submit")) = JSONObject()
-        .put("type", "function")
-        .put(
-            "function",
-            JSONObject().put("name", name).put("description", description).put(
-                "parameters",
-                JSONObject().put("type", "object")
-                    .put("properties", JSONObject().apply { params.forEach { (key, type, text) -> put(key, JSONObject().put("type", type).put("description", text)) } })
-                    .put("required", JSONArray(params.map { it.first }.filter { it !in optional })),
-            ),
-        )
 }
+
+infix fun Pair<String, String>.describedAs(text: String) = Triple(first, second, text)
+
+/** A tool as the model is told of it, with its [params]: name, type and meaning. */
+fun tool(name: String, description: String, vararg params: Triple<String, String, String>, optional: Set<String> = setOf("submit")) = JSONObject()
+    .put("type", "function")
+    .put(
+        "function",
+        JSONObject().put("name", name).put("description", description).put(
+            "parameters",
+            JSONObject().put("type", "object")
+                .put("properties", JSONObject().apply { params.forEach { (key, type, text) -> put(key, JSONObject().put("type", type).put("description", text)) } })
+                .put("required", JSONArray(params.map { it.first }.filter { it !in optional })),
+        ),
+    )

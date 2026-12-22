@@ -1,10 +1,16 @@
 package app.localchat.server
 
+import androidx.compose.runtime.key
 import app.localchat.chat.Chats
+import app.localchat.core.all
+import app.localchat.core.tr
 import app.localchat.knowledge.Knowledge
+import kotlinx.coroutines.flow.filter
 
 /** A section of the server settings: a key belongs to the first group with a prefix the key starts with. */
-class SettingGroup(val title: String, vararg val prefixes: String)
+class SettingGroup(private val words: String, vararg val prefixes: String) {
+    val title get() = tr(words)
+}
 
 /** How the server's settings are grouped and named; the [everyday] ones are all most people need. */
 object SettingsCatalog {
@@ -25,7 +31,7 @@ object SettingsCatalog {
     )
 
     /** Plain-language name and one line of help for each everyday setting. */
-    val everyday = mapOf(
+    private val everyday = mapOf(
         "chats_web_search" to ("Web search" to "Let chats look things up on the web."),
         "chats_web_fetch" to ("Read web pages" to "Let chats open links and read the page."),
         "max_active_backends" to ("Models loaded at once" to "How many models stay ready in memory together. 0 means no limit."),
@@ -41,9 +47,9 @@ object SettingsCatalog {
 
     fun group(key: String) = groups.firstOrNull { group -> group.prefixes.any(key::startsWith) } ?: groups.last()
 
-    fun name(key: String) = everyday[key]?.first ?: key.replace('_', ' ').replaceFirstChar(Char::uppercase)
+    fun name(key: String) = everyday[key]?.first?.let { tr(it) } ?: key.replace('_', ' ').replaceFirstChar(Char::uppercase)
 
-    fun help(key: String) = everyday[key]?.second.orEmpty()
+    fun help(key: String) = everyday[key]?.second?.let { tr(it) }.orEmpty()
 
     /** The settings to show, by group in the order above: only the everyday ones unless [all]. */
     fun arrange(settings: List<Setting>, all: Boolean): List<Pair<SettingGroup, List<Setting>>> =

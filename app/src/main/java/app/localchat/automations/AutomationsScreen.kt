@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -50,21 +52,29 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import app.localchat.AppViewModel
 import app.localchat.agents.Agent
 import app.localchat.agents.Agents
 import app.localchat.chat.AskCard
+import app.localchat.chat.finish
 import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.optional
+import app.localchat.core.start
+import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.files.Files
 import app.localchat.files.what
 import app.localchat.inbox.Ask
 import app.localchat.inbox.News
 import app.localchat.inbox.answer
+import app.localchat.inbox.mail
+import app.localchat.inbox.news
 import app.localchat.inbox.proposedAutomations
+import app.localchat.phone.PinButton
 import app.localchat.ui.ActionButton
 import app.localchat.ui.Confirm
 import app.localchat.ui.DeleteButton
@@ -79,9 +89,12 @@ import app.localchat.ui.NoticeBanner
 import app.localchat.ui.Panel
 import app.localchat.ui.PanelRow
 import app.localchat.ui.Section
+import app.localchat.ui.SideButton
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.rememberCopy
 import app.localchat.ui.rememberRemote
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
 
 /** The automations as listed: [all] of them, the ones models [proposed], and the latest [runs] when those are shown. */
 private data class Automated(val all: List<Automation>, val proposed: List<Ask>, val runs: List<Pair<Automation, Run>>)
@@ -103,14 +116,14 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
     val place = key(runs) { rememberLazyListState() }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
     val data = remote.data
-    Section("Agents", remote = remote, dock = dock, button = { ActionButton("New automation", Icons.Outlined.Add) { go(Page(Place.AUTOMATION, "")) } }) {
+    Section(tr("Agents"), remote = remote, dock = dock, button = { ActionButton(tr("New automation"), Icons.Outlined.Add) { go(Page(Place.AUTOMATION, "")) } }) {
         tabs()
         LazyColumn(state = place, contentPadding = ListPadding) {
             if (runs) {
                 items(data?.runs.orEmpty(), key = { (_, run) -> run.id }) { (automation, run) ->
                     RunItem(run, automation.name) { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else if (run.chat.isNotEmpty()) vm.openChat(run.chat) else go(Page(Place.AUTOMATION, automation.key)) }
                 }
-                if (data?.runs?.isEmpty() == true) item { Nothing("Nothing has run yet. Each time an automation runs, it shows here with what came of it.") }
+                if (data?.runs?.isEmpty() == true) item { Nothing(tr("Nothing has run yet. Each time an automation runs, it shows here with what came of it.")) }
                 return@LazyColumn
             }
             items(data?.proposed.orEmpty(), key = Ask::id) { ask ->
@@ -125,8 +138,8 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
                     if (automation.start != Start.HAND) Switch(automation.on, onCheckedChange = { on -> remote.act { Automations.turn(http, automation, on) } }, Modifier.semantics { contentDescription = automation.name })
                 })
             }
-            if (data?.all?.isEmpty() == true) item { Nothing("Automations work while you don't: at a time, when a file arrives, or when a web call does.") }
-            if (data != null) item { Item("Ask for one in your own words", Icons.Outlined.AutoAwesome, "Such as “Every Friday, summarise my notes”. The model proposes it, and you confirm.", onClick = vm::askForAutomation) }
+            if (data?.all?.isEmpty() == true) item { Nothing(tr("Automations work while you don't: at a time, when a file arrives, or when a web call does.")) }
+            if (data != null) item { Item(tr("Ask for one in your own words"), Icons.Outlined.AutoAwesome, tr("Such as “Every Friday, summarise my notes”. The model proposes it, and you confirm."), onClick = vm::askForAutomation) }
         }
     }
 }
@@ -146,14 +159,14 @@ private val Automation.icon
 
 /** Its line in the list: what is wrong with it if anything is, when it runs, and who does the work. */
 private fun Automation.line(agents: List<Agent>) = listOfNotNull(
-    last?.takeIf { it.failed || it.status == "waiting" }?.let { "Last run: " + it.label.lowercase() } ?: "Needs attention".takeIf { broken },
+    last?.takeIf { it.failed || it.status == "waiting" }?.let { tr("Last run: {}", it.label.lowercase()) } ?: tr("Needs attention").takeIf { broken },
     summary,
     flow?.let { count(it) } ?: worker(agents),
 ).filter(String::isNotBlank).joinToString(" · ")
 
-private fun count(flow: Flow) = if (flow.steps.size == 1) "1 step" else "${flow.steps.size} steps"
+private fun count(flow: Flow) = if (flow.steps.size == 1) tr("1 step") else tr("{} steps", flow.steps.size)
 
-private fun Automation.worker(agents: List<Agent>) = if (reminds) "Reminds you" else agents.find { it.id == agentId }?.name ?: model
+private fun Automation.worker(agents: List<Agent>) = if (reminds) tr("Reminds you") else agents.find { it.id == agentId }?.name ?: model
 
 /** One run: how it went, when, how long it took and why it failed. */
 @Composable
@@ -185,48 +198,53 @@ fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () 
     var secret by remember { mutableStateOf(vm.made?.takeIf { it.id == page.name }?.secret.orEmpty()) }
     DisposableEffect(Unit) { onDispose { if (vm.made?.id == page.name) vm.made = null } }
     var editing by rememberSaveable { mutableStateOf<AutomationDraft?>(null) }
+    var changing by rememberSaveable { mutableStateOf(false) }
     val named = rememberRemote { optional(emptyList()) { Agents.list(http) } }.data.orEmpty()
     val remote = rememberRemote { Automations.find(http, page.name)?.let { it to optional(emptyList()) { Automations.runs(http, it) } } to true }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
     val automation = remote.data?.first?.first
     editing?.let { draft -> return AutomationEditor(http, draft, onSaved = { editing = null; remote.reload() }, onBack = { editing = null }) }
-    Section(automation?.name ?: "Automation", onBack, remote, actions = {
+    val steps = remember(automation) { automation?.let(Automations::steps) }
+    if (changing && automation != null && steps != null) return StepsEditor(http, automation, steps, onSaved = { changing = false; remote.reload() }, onBack = { changing = false })
+    Section(automation?.name ?: tr("Automation"), onBack, remote, actions = {
         if (automation != null) {
-            IconButton(onClick = { remote.reload() }) { Icon(Icons.Outlined.Refresh, "Refresh") }
-            if (automation.id.isNotEmpty()) IconButton(onClick = { remote.act { editing = Automations.edit(http, automation) } }) { Icon(Icons.Outlined.Edit, "Edit ${automation.name}") }
+            PinButton(automation.name, page)
+            IconButton(onClick = { remote.reload() }) { Icon(Icons.Outlined.Refresh, tr("Refresh")) }
+            if (automation.id.isNotEmpty()) IconButton(onClick = { remote.act { editing = Automations.edit(http, automation) } }) { Icon(Icons.Outlined.Edit, tr("Edit {}", automation.name)) }
             DeleteButton(automation.name) { remote.finish { Automations.delete(http, automation); onBack() } }
         }
     }, button = {
-        if (automation != null) ActionButton("Run now", Icons.Outlined.PlayArrow) { remote.act { Automations.run(http, automation)?.let { go(Page(Place.RUN, it.id, automation.key)) } } }
+        if (automation != null) ActionButton(tr("Run now"), Icons.Outlined.PlayArrow) { remote.act { Automations.run(http, automation)?.let { go(Page(Place.RUN, it.id, automation.key)) } } }
     }) {
-        if (remote.data != null && automation == null) return@Section EmptyState(Icons.Outlined.Bolt, "This automation is gone.")
+        if (remote.data != null && automation == null) return@Section EmptyState(Icons.Outlined.Bolt, tr("This automation is gone."))
         automation ?: return@Section
         LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             automation.flow?.problems?.takeIf(List<String>::isNotEmpty)?.let { item { ErrorBanner(it.joinToString("\n")) } }
             if (automation.start != Start.HAND) item {
-                SwitchRow("On", if (automation.on) moment(automation.next).let { if (it.isEmpty()) "" else "Next: $it" } else "It doesn't start by itself.", on = automation.on) { on -> remote.act { Automations.turn(http, automation, on) } }
+                SwitchRow(tr("On"), if (automation.on) moment(automation.next).let { if (it.isEmpty()) "" else tr("Next: {}", it) } else tr("It doesn't start by itself."), on = automation.on) { on -> remote.act { Automations.turn(http, automation, on) } }
             }
             if (automation.address.isNotEmpty()) item { WebCall(http, automation, secret, onNew = { remote.act { secret = Automations.newSecret(http, automation.id) } }) }
             item {
-                Panel("What it does", Icons.Outlined.AutoAwesome, automation.flow?.let(::count) ?: automation.worker(named)) {
+                Panel(tr("What it does"), Icons.Outlined.AutoAwesome, automation.flow?.let(::count) ?: automation.worker(named)) {
                     if (automation.flow == null) SelectionContainer { Text(automation.prompt) }
                     automation.flow?.steps?.forEachIndexed { index, step -> PanelRow("${index + 1}. ${step.name}", step.kind.takeIf { it != step.name }.orEmpty()) }
-                    if (automation.flow != null) webPage(http, automation)?.let { page ->
-                        TextButton(onClick = { browser.openUri(page) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp)); Text("Change the steps on the web page") }
+                    if (steps != null) SideButton(if (automation.flow == null) tr("Add a step") else tr("Change the steps"), Icons.Outlined.Checklist) { changing = true }
+                    else if (automation.flow != null) webPage(http, automation)?.let { page ->
+                        TextButton(onClick = { browser.openUri(page) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp)); Text(tr("Change the steps on the web page")) }
                     }
                 }
             }
             item {
-                Panel("How it runs", automation.icon, automation.summary, startOpen = false) {
-                    if (automation.flow == null) PanelRow("Answers go to", (if (automation.place.inbox) "Your inbox" else automation.place.label) + " · " + automation.report.label.lowercase(), Icons.Outlined.Inbox)
-                    if (automation.flow == null) PanelRow("On its own", if (automation.readOnly) "It only reads and answers." else "It may do more than read: see Edit.", Icons.Outlined.Shield)
-                    else Hint("Each step says what it may do and where it sends things.")
+                Panel(tr("How it runs"), automation.icon, automation.summary, startOpen = false) {
+                    if (automation.flow == null) PanelRow(tr("Answers go to"), (if (automation.place.inbox) tr("Your inbox") else automation.place.label) + " · " + automation.report.label.lowercase(), Icons.Outlined.Inbox)
+                    if (automation.flow == null) PanelRow(tr("On its own"), if (automation.readOnly) tr("It only reads and answers.") else tr("It may do more than read: see Edit."), Icons.Outlined.Shield)
+                    else Hint(tr("Each step says what it may do and where it sends things."))
                 }
             }
-            item { ListHeader("Runs") }
+            item { ListHeader(tr("Runs")) }
             val runs = remote.data?.first?.second.orEmpty()
             items(runs, key = Run::id) { run -> RunItem(run, run.label, onClick = { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else vm.openChat(run.chat) }.takeIf { run.steps || run.chat.isNotEmpty() }) }
-            if (runs.isEmpty()) item { Hint("It hasn't run yet.") }
+            if (runs.isEmpty()) item { Hint(tr("It hasn't run yet.")) }
         }
     }
 }
@@ -241,16 +259,16 @@ private fun WebCall(http: Http, automation: Automation, secret: String, onNew: (
     val copy = rememberCopy()
     var asking by remember { mutableStateOf(false) }
     val address = http.url(automation.address).toString()
-    Panel("The web call", Icons.Outlined.Link, "Give these to the service that calls") {
-        PanelRow("Address", address) { IconButton(onClick = { copy(address) }) { Icon(Icons.Outlined.ContentCopy, "Copy the address") } }
-        if (secret.isEmpty()) PanelRow("Secret", "Shown once, when it is made.", Icons.Outlined.Key) { TextButton(onClick = { asking = true }) { Text("Make a new one") } }
+    Panel(tr("The web call"), Icons.Outlined.Link, tr("Give these to the service that calls")) {
+        PanelRow(tr("Address"), address) { IconButton(onClick = { copy(address) }) { Icon(Icons.Outlined.ContentCopy, tr("Copy the address")) } }
+        if (secret.isEmpty()) PanelRow(tr("Secret"), tr("Shown once, when it is made."), Icons.Outlined.Key) { TextButton(onClick = { asking = true }) { Text(tr("Make a new one")) } }
         else {
-            PanelRow("Secret", secret) { IconButton(onClick = { copy(secret) }) { Icon(Icons.Outlined.ContentCopy, "Copy the secret") } }
-            Hint("Copy it now: it isn't shown again.")
+            PanelRow(tr("Secret"), secret) { IconButton(onClick = { copy(secret) }) { Icon(Icons.Outlined.ContentCopy, tr("Copy the secret")) } }
+            Hint(tr("Copy it now: it isn't shown again."))
         }
-        Hint("GitHub signs its calls with the secret. Anything else can send it in the header “Authorization: Bearer” followed by the secret. The caller must be able to reach your server.")
+        Hint(tr("GitHub signs its calls with the secret. Anything else can send it in the header “Authorization: Bearer” followed by the secret. The caller must be able to reach your server."))
     }
-    if (asking) Confirm("Make a new secret?", "The old one stops working at once: give the new one to the service that calls.", "Make it", onConfirm = { asking = false; onNew() }, onDismiss = { asking = false })
+    if (asking) Confirm(tr("Make a new secret?"), tr("The old one stops working at once: give the new one to the service that calls."), tr("Make it"), onConfirm = { asking = false; onNew() }, onDismiss = { asking = false })
 }
 
 /** The run that [page] names, of the automation of its second name, followed live until it ends: how each step went, why one failed, and the chat of one that asked an agent. */
@@ -264,14 +282,14 @@ fun RunPage(vm: AppViewModel, page: Page, onBack: () -> Unit) {
     val going = remote.data?.first?.going == true
     LaunchedEffect(going) { if (going) Automations.follow(http, id).collect { live = it } }
     val (run, steps) = live ?: remote.data ?: (null to emptyList())
-    Section(automation?.name ?: "Run", onBack, remote, button = {
-        if (run?.going == true) ActionButton("Stop", Icons.Outlined.StopCircle) { remote.act { Automations.stop(http, run) } }
+    Section(automation?.name ?: tr("Run"), onBack, remote, button = {
+        if (run?.going == true) ActionButton(tr("Stop"), Icons.Outlined.StopCircle) { remote.act { Automations.stop(http, run) } }
     }) {
         run ?: return@Section
         LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item { ListHeader(listOf(run.label, moment(run.at), run.length).filter(String::isNotBlank).joinToString(" · ")) }
             if (run.reason.isNotBlank()) item { ErrorBanner(run.reason) }
-            if (run.status == "waiting") item { NoticeBanner("A step waits for your answer. It is in your inbox.") }
+            if (run.status == "waiting") item { NoticeBanner(tr("A step waits for your answer. It is in your inbox.")) }
             itemsIndexed(steps) { _, step ->
                 Column {
                     RunItem(step.run, automation?.flow?.steps?.find { it.id == step.step }?.name ?: step.step, onClick = { vm.openChat(step.run.chat) }.takeIf { step.run.chat.isNotEmpty() })

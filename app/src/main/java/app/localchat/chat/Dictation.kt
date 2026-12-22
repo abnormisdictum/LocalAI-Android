@@ -1,15 +1,33 @@
 package app.localchat.chat
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import app.localchat.Feedback
 import app.localchat.Session
+import app.localchat.browser.await
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.talk.Mic
 import app.localchat.talk.Speech
 import app.localchat.talk.Stage
+import app.localchat.talk.Talk.Phase
 import app.localchat.talk.TalkStore
 import app.localchat.talk.VoiceDetector
 import app.localchat.talk.VoiceModels
@@ -25,6 +43,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -74,4 +93,22 @@ class Dictation(private val context: Context, private val session: Session, priv
             withContext(NonCancellable) { runCatching { loading.await().close() } }
         }
     }
+}
+
+/** A microphone button that writes what is said with [write]; while it listens, a tap ends it. */
+@Composable
+fun DictateButton(session: Session, feedback: Feedback, write: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(write)
+    val dictation = remember { Dictation(context.applicationContext, session, feedback, scope) { latest(it) } }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) dictation.start() }
+    IconButton(
+        onClick = {
+            if (dictation.phase != Dictation.Phase.OFF) dictation.finish()
+            else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) dictation.start()
+            else ask.launch(Manifest.permission.RECORD_AUDIO)
+        },
+        enabled = dictation.phase != Dictation.Phase.WRITING,
+    ) { if (dictation.phase == Dictation.Phase.OFF) Icon(Icons.Outlined.Mic, tr("Dictate")) else Icon(Icons.Outlined.Stop, tr("Stop dictating"), tint = MaterialTheme.colorScheme.error) }
 }

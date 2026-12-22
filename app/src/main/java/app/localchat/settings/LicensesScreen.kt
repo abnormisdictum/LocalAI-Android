@@ -35,6 +35,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.ui.Hint
 import app.localchat.ui.ListHeader
 import app.localchat.ui.ListPadding
@@ -56,11 +57,11 @@ fun LicensesScreen(onBack: () -> Unit) {
         extra == Notices.ENGINE -> EngineNotices(onBack = { extra = null })
         extra != null -> TextPage(notice?.name.orEmpty(), extra!!, onBack = { extra = null })
         notice != null -> NoticePage(notice, onMore = { extra = notice.notices }, onBack = { open = null })
-        else -> Section("Open-source licenses", onBack) {
+        else -> Section(tr("Open-source licenses"), onBack) {
             LazyColumn(contentPadding = ListPadding) {
-                item { Hint("This app is built with the work of these projects. Tap one to read its license. Every text here is inside the app.") }
+                item { Hint(tr("This app is built with the work of these projects. Tap one to read its license. Every text here is inside the app.")) }
                 Notices.all.groupBy { it.group }.forEach { (group, notices) ->
-                    item(group) { ListHeader(group) }
+                    item(group) { ListHeader(tr(group)) }
                     items(notices, key = { it.name }) { NoticeRow(it) { open = it.name } }
                 }
             }
@@ -97,9 +98,9 @@ private fun NoticePage(notice: Notice, onMore: () -> Unit, onBack: () -> Unit) {
             Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 SelectionContainer {
                     Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Fact("License", notice.license)
-                        if (notice.version.isNotBlank()) Fact("Version", notice.version)
-                        Fact("Source", notice.source)
+                        Fact(tr("License"), notice.license)
+                        if (notice.version.isNotBlank()) Fact(tr("Version"), notice.version)
+                        Fact(tr("Source"), notice.source)
                         Text(notice.copyright, style = MaterialTheme.typography.bodyMedium)
                         if (notice.about.isNotBlank()) Hint(notice.about)
                     }
@@ -108,8 +109,8 @@ private fun NoticePage(notice: Notice, onMore: () -> Unit, onBack: () -> Unit) {
             if (notice.notices.isNotBlank()) {
                 val engine = notice.notices == Notices.ENGINE
                 PanelRow(
-                    if (engine) "The engine's own notices" else "Its own third-party notices",
-                    if (engine) "Every part of the engine and its license, read from the engine inside the app." else "The licenses of the parts it is built with.",
+                    if (engine) tr("The engine's own notices") else tr("Its own third-party notices"),
+                    if (engine) tr("Every part of the engine and its license, read from the engine inside the app.") else tr("The licenses of the parts it is built with."),
                     Icons.AutoMirrored.Outlined.Notes,
                     onClick = onMore,
                 )
@@ -150,7 +151,7 @@ private fun EngineNotices(onBack: () -> Unit) {
     val pages by produceState(emptyList<AnnotatedString>()) {
         value = withContext(Dispatchers.IO) { Notices.engine(context).map { AnnotatedString.fromHtml(it) } }
     }
-    Section("Browser engine notices", onBack) {
+    Section(tr("Browser engine notices"), onBack) {
         LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(pages) { page ->
                 OutlinedCard(shape = MaterialTheme.shapes.large) {

@@ -7,6 +7,7 @@ import app.localchat.core.Upload
 import app.localchat.core.all
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.server.InstalledModel
 import app.localchat.server.Models
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -50,7 +51,7 @@ object Speech {
     suspend fun transcriber(context: Context, settings: TalkSettings): Transcriber = withContext(Dispatchers.IO) {
         val http = settings.http
         if (settings.onPhone) phoneTranscriber(VoiceModels.folder(context, Stage.STT))
-        else settings.serverStt.ifBlank { serverModels(http, HEARS).firstOrNull() ?: error("Talk's server has no speech to text model yet") }
+        else settings.serverStt.ifBlank { serverModels(http, HEARS).firstOrNull() ?: error(tr("Talk's server has no speech to text model yet")) }
             .let { model -> Transcriber { speech -> serverText(http, model, speech) } }
     }
 
@@ -61,7 +62,7 @@ object Speech {
         else serverVoiceModel(settings)?.let { model ->
             val speed = settings.speed.takeIf { takesSpeed(model) && it != 1f }
             Voice { text -> serverSpeech(http, model.id, settings.serverVoice, speed, text) }
-        } ?: error("Talk's server has no voice model yet")
+        } ?: error(tr("Talk's server has no voice model yet"))
     }
 
     /** The server's models that can be used with [capability]. */

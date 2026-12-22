@@ -209,10 +209,53 @@ class ScreensTest {
         tap(hasText("Models"))
         see(hasText("Installing · 46%"))
         assertTrue(shown(hasText("Couldn't install it: no space left")))
-        tap(hasText("Gallery"))
+        tap(hasContentDescription("Add a model"))
         see(hasText("Installing · 46%"))
         tap(hasContentDescription("Cancel phi"))
         rule.waitUntil(WAIT) { sent.containsKey("POST /api/operations/j1/cancel") }
+    }
+
+    @Test fun aModelsSettingsAreNotLostByGoingBack() {
+        answers["GET /api/models/capabilities"] = """{"data":[{"id":"llama-3","capabilities":["chat"]}]}"""
+        answers["GET /api/models/config-json/llama-3"] = """{"name":"llama-3","context_size":4096,"gpu_layers":null}"""
+        answers["GET /api/models/config-metadata"] = """{"sections":[{"id":"llm","label":"Model"}],"fields":[{"path":"context_size","label":"Context Size","ui_type":"int","section":"llm"},{"path":"gpu_layers","label":"GPU Layers","ui_type":"int","section":"llm"}]}"""
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Models"))
+        tap(hasText("llama-3"))
+        tap(hasText("Settings"))
+        see(hasText("4096"))
+        assertFalse(shown(hasContentDescription("Save changes")))
+        rule.onNode(hasSetTextAction() and hasText("4096")).performTextReplacement("8192")
+        see(hasContentDescription("Save changes")) // sending it is a PATCH, which the desktop's Java doesn't know
+        tap(hasContentDescription("Back"))
+        see(hasText("Discard your changes?"))
+    }
+
+    @Test fun theServersPagesShowHowItIs() {
+        answers["GET /api/resources"] = """{"type":"gpu","aggregate":{"total_memory":16000000000,"used_memory":9000000000},"disk":{"total":100000000000,"available":31000000000}}"""
+        answers["GET /system"] = """{"loaded_models":[{"id":"llama-3"}]}"""
+        answers["GET /api/traces/summary"] = """{"total":1284,"errors":4,"p95_ms":842}"""
+        answers["GET /api/auth/admin/users"] = """{"users":[{"id":"u2","name":"Jonas","status":"pending","role":"user"}]}"""
+        answers["PUT /api/auth/admin/users/u2/status"] = "{}"
+        answers["GET /api/p2p/status"] = """{"mode":"share","running":true}"""
+        answers["GET /api/p2p/devices"] = """{"devices":[{"id":"d1","label":"Marta's phone","online":true}]}"""
+        answers["POST /api/p2p/invites"] = """{"link":"localai://pair/abc","expires_at":"2026-12-22T12:10:00Z"}"""
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Your server"))
+        see(hasText("Jonas asked for an account"))
+        assertTrue(shown(hasText("GPU memory")) && shown(hasText("0.3%")))
+        tap(hasText("Approve"))
+        rule.waitUntil(WAIT) { sent["PUT /api/auth/admin/users/u2/status"] == """{"status":"active"}""" }
+        tap(hasContentDescription("Back"))
+        tap(hasText("Cluster"))
+        tap(hasText("Sharing"))
+        see(hasText("1 paired device"))
+        tap(hasText("Pair a device"))
+        rule.onNode(hasSetTextAction()).performTextReplacement("Tablet")
+        tap(hasText("Show the code"))
+        see(hasContentDescription("QR code"))
     }
 
     @Test fun aSettingThatIsNotANumberIsNotSaved() {
@@ -294,6 +337,26 @@ class ScreensTest {
         assertEquals(emptyList<String>(), nameless)
     }
 
+    @Test fun someoneWhoWroteToABotCanBeAllowed() {
+        val bot = """{"id":"b1","name":"Garden bot","kind":"telegram","agent_id":"a1","enabled":true,"active":true,"allow":["7"],"caps":[]}"""
+        answers["GET /api/chats/connectors"] = """{"connectors":[$bot]}"""
+        answers["GET /api/chats/connectors/b1"] = bot
+        answers["GET /api/chats/connectors/kinds"] = """{"kinds":[{"kind":"telegram","title":"Telegram"}],"capabilities":[]}"""
+        answers["GET /api/chats/connectors/b1/senders"] = """{"senders":[{"id":"9","name":"Lena","allowed":false},{"id":"7","name":"Jonas","allowed":true}]}"""
+        answers["POST /api/chats/connectors/b1/senders/9/allow"] = bot
+        answers["POST /api/chats/connectors/b1/pairing"] = """{"code":"4821-77"}"""
+        launch()
+        tap(hasText("More"))
+        tap(hasText("Connections"))
+        see(hasText("Telegram · Helper"))
+        tap(hasText("Review"))
+        see(hasText("Jonas"))
+        tap(hasText("Make a code"))
+        see(hasText("4821-77"))
+        tap(hasText("Allow"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/connectors/b1/senders/9/allow") }
+    }
+
     @Test fun filesCanBeDeletedBroughtBackAndAskedAbout() {
         answers["GET /api/chats/files"] = """{"path":"/","entries":[{"path":"/plan.md","name":"plan.md","kind":"file","size":12},{"path":"/Chats","name":"Chats","kind":"dir","managed":"chats"}]}"""
         answers["DELETE /api/chats/files"] = """{"deleted":true}"""
@@ -318,6 +381,50 @@ class ScreensTest {
         see(hasText("Leave early"))
         tap(hasContentDescription("Ask about this file"))
         see(hasSetTextAction() and hasText("About my file “/plan.md”:", substring = true))
+    }
+
+    @Test fun aStepIsAddedToAnAutomation() {
+        answers["GET /api/chats/automations"] = """{"automations":[$PLAN]}"""
+        answers["POST /api/chats/workflows"] = "{}"
+        launch()
+        tap(hasText("Agents"))
+        tap(hasText("Automations"))
+        tap(hasText("Morning plan"))
+        tap(hasText("Add a step"))
+        see(hasText("1 · Ask an agent"))
+        tap(hasText("Tell my inbox"))
+        see(hasText("2 · Tell my inbox"))
+        tap(hasContentDescription("Save"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/workflows") }
+        val saved = JSONObject(sent.getValue("POST /api/chats/workflows"))
+        assertEquals("t1 3 3", "${saved.getString("trigger_id")} ${saved.getJSONArray("steps").length()} ${saved.getJSONArray("links").length()}")
+    }
+
+    @Test fun severalFilesGoToTheTrashTogether() {
+        answers["GET /api/chats/files"] = """{"path":"/","entries":[{"path":"/a.md","name":"a.md","kind":"file"},{"path":"/b.md","name":"b.md","kind":"file"},{"path":"/Chats","name":"Chats","kind":"dir","managed":"chats"}]}"""
+        answers["DELETE /api/chats/files"] = """{"deleted":true}"""
+        launch()
+        tap(hasText("Library"))
+        tap(hasText("Files"))
+        see(hasText("a.md"))
+        rule.onNode(hasText("a.md")).performSemanticsAction(SemanticsActions.OnLongClick)
+        tap(hasText("b.md"))
+        see(hasText("2 chosen"))
+        tap(hasText("Chats"))
+        see(hasText("2 chosen"))
+        tap(hasContentDescription("Move them to the Trash"))
+        rule.waitUntil(WAIT) { sent.containsKey("DELETE /api/chats/files") }
+        assertFalse(shown(hasText("2 chosen")))
+    }
+
+    @Test fun aFailedReplyGoesOnFromWhereItStopped() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Write it"},{"seq":2,"role":"failure","text":"The model went away"}]}"""
+        answers["POST /api/chats/c1/resume"] = """{"started":false}"""
+        launch(chat = "c1")
+        see(hasText("The model went away"))
+        tap(hasText("Go on"))
+        rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/c1/resume") }
+        see(hasText("Go on"))
     }
 
     @Test fun aFileAReplyMadeOpensOverTheChat() {

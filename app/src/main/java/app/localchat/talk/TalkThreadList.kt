@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.chat.Chat
+import app.localchat.core.tr
 
 /**
  * The side panel's Talk threads (mockup R): Talk's own threads, read from Talk's server, in a folding
@@ -42,8 +43,15 @@ class TalkThreadList(context: Context) {
     var open by mutableStateOf(store.threadsOpen); private set
     var showAll by mutableStateOf(false); private set
 
-    /** Talk's Voice project: its chats are talk threads, which the app's chat list leaves out. */
-    var project by mutableStateOf(store.project(TalkStore.server(store.load()))); private set
+    private val server get() = TalkStore.server(store.load())
+    private var project by mutableStateOf(store.project(server))
+    private var apart by mutableStateOf(store.apart(server))
+
+    /** Whether there was ever a talk that could be listed. */
+    val started get() = project != null || apart.isNotEmpty()
+
+    /** Whether [chat] is a talk thread, which the app's chat list leaves out. */
+    operator fun contains(chat: Chat) = chat.id in apart || project != null && chat.projectId == project
 
     /** Whether the last read failed: what shows is what was there before. */
     var failed by mutableStateOf(false); private set
@@ -53,7 +61,8 @@ class TalkThreadList(context: Context) {
         val settings = store.load()
         if (settings.connection.baseUrl.isBlank()) return
         runCatching { TalkThreads(store, settings).list() }.onSuccess { threads = it }.also { failed = it.isFailure }
-        project = store.project(TalkStore.server(settings))
+        project = store.project(server)
+        apart = store.apart(server)
     }
 
     fun toggle() {
@@ -73,15 +82,15 @@ class TalkThreadList(context: Context) {
 
 /** The Talk threads heading, and while open its threads; nothing at all before the first talk. */
 fun LazyListScope.talkThreads(list: TalkThreadList, onOpen: (Chat) -> Unit) {
-    if (list.threads.isEmpty() && !(list.failed && list.project != null)) return
+    if (list.threads.isEmpty() && !(list.failed && list.started)) return
     item(key = "talk threads") {
         Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (list.open) "Fold" else "Unfold", onClick = list::toggle).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (list.open) tr("Fold") else tr("Unfold"), onClick = list::toggle).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Outlined.GraphicEq, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("Talk threads", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(tr("Talk threads"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text("${list.threads.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Icon(if (list.open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -89,7 +98,7 @@ fun LazyListScope.talkThreads(list: TalkThreadList, onOpen: (Chat) -> Unit) {
     if (list.open) {
         if (list.failed) item(key = "talk failed") {
             Text(
-                "Talk's server can't be reached now.",
+                tr("Talk's server can't be reached now."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 40.dp, end = 12.dp, bottom = 6.dp),
@@ -99,7 +108,7 @@ fun LazyListScope.talkThreads(list: TalkThreadList, onOpen: (Chat) -> Unit) {
         items(shown, key = { "talk " + it.id }) { thread -> ThreadRow(thread) { onOpen(thread) } }
         if (shown.size < list.threads.size) item(key = "talk all") {
             Text(
-                "Show all ${list.threads.size}",
+                tr("Show all {}", list.threads.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = list::expand).padding(start = 40.dp, top = 10.dp, bottom = 10.dp),
@@ -116,6 +125,6 @@ private fun ThreadRow(thread: Chat, onOpen: () -> Unit) = Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
-    Icon(if (thread.agentId.isNotEmpty()) Icons.Outlined.SmartToy else Icons.Outlined.GraphicEq, if (thread.agentId.isNotEmpty()) "Agent" else null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-    Text(thread.title.ifBlank { "New talk" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    Icon(if (thread.agentId.isNotEmpty()) Icons.Outlined.SmartToy else Icons.Outlined.GraphicEq, if (thread.agentId.isNotEmpty()) tr("Agent") else null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+    Text(thread.title.ifBlank { tr("New talk") }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
 }

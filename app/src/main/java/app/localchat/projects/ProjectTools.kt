@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.localchat.core.tr
 import app.localchat.ui.FilterField
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
@@ -45,18 +46,18 @@ import app.localchat.ui.Panel
 @Composable
 fun ToolEditor(attached: ToolLists, limit: ToolLists, choices: Map<ToolKind, List<ToolChoice>>, blocked: Boolean, onAttached: (ToolLists) -> Unit, onLimit: (ToolLists) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Panel("Attached", Icons.Outlined.Link, "Always on for this project's chats and agents") {
-            Hint("Every chat and agent of this project gets these on, also chats that already exist. A chat cannot switch them off.")
-            if (blocked) Hint("Attached tools are off while someone else can change this project's folder.")
+        Panel(tr("Attached"), Icons.Outlined.Link, tr("Always on for this project's chats and agents")) {
+            Hint(tr("Every chat and agent of this project gets these on, also chats that already exist. A chat cannot switch them off."))
+            if (blocked) Hint(tr("Attached tools are off while someone else can change this project's folder."))
             ToolLists.kinds.forEach { kind -> ToolGroup(kind, attached[kind], choices[kind], outside = attached.outside(limit).toSet()) { onAttached(attached.with(kind, it)) } }
         }
-        Panel("Limit", Icons.Outlined.Tune, "Only these can be used") {
-            Hint("Empty means no limit. When a list has entries, new chats start with only those on, and the project's agents can use only those.")
+        Panel(tr("Limit"), Icons.Outlined.Tune, tr("Only these can be used")) {
+            Hint(tr("Empty means no limit. When a list has entries, new chats start with only those on, and the project's agents can use only those."))
             ToolLists.kinds.forEach { kind -> ToolGroup(kind, limit[kind], choices[kind], outside = emptySet()) { onLimit(limit.with(kind, it)) } }
         }
         attached.outside(limit).takeIf { it.isNotEmpty() }?.let { names ->
             Text(
-                "Attached but outside the limit: ${names.joinToString()}. Add them to the limit or detach them; the server refuses the project as it is.",
+                tr("Attached but outside the limit: {}. Add them to the limit or detach them; the server refuses the project as it is.", names.joinToString()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -74,23 +75,23 @@ private fun ToolGroup(kind: ToolKind, names: List<String>, choices: List<ToolCho
         names.forEach { name ->
             val choice = choices?.firstOrNull { it.value == name }
             val problem = when {
-                name in outside -> "Outside the limit"
-                choices != null && choice == null -> "Not available"
-                choice?.usable == false -> "Off now"
+                name in outside -> tr("Outside the limit")
+                choices != null && choice == null -> tr("Not available")
+                choice?.usable == false -> tr("Off now")
                 else -> null
             }
             InputChip(
                 selected = problem == null,
                 onClick = { onChange(names - name) },
                 label = { Text(listOfNotNull(choice?.label ?: name, problem).joinToString(" · ")) },
-                trailingIcon = { Icon(Icons.Outlined.Close, "Remove $name", Modifier.size(InputChipDefaults.IconSize)) },
+                trailingIcon = { Icon(Icons.Outlined.Close, tr("Remove {}", name), Modifier.size(InputChipDefaults.IconSize)) },
                 colors = if (problem == null) InputChipDefaults.inputChipColors() else InputChipDefaults.inputChipColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     labelColor = MaterialTheme.colorScheme.onErrorContainer,
                 ),
             )
         }
-        AssistChip(onClick = { adding = true }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) })
+        AssistChip(onClick = { adding = true }, label = { Text(tr("Add")) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) })
     }
     if (adding) AddTool(kind, choices.orEmpty().filter { it.value !in names }, onAdd = { adding = false; onChange(names + it) }, onDismiss = { adding = false })
 }
@@ -103,14 +104,14 @@ private fun AddTool(kind: ToolKind, choices: List<ToolChoice>, onAdd: (String) -
     val typed = query.trim()
     val found = choices.filter { it.label.contains(typed, ignoreCase = true) || it.value.contains(typed, ignoreCase = true) }
     LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 16.dp), contentPadding = ListPadding) {
-        item { Text("Add to ${kind.title.lowercase()}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp)) }
-        item { FilterField(query, { query = it }, "Find or type a name") }
-        if (choices.isEmpty()) item { Hint("Nothing installed to pick from. Type a name instead.") }
+        item { Text(tr("Add to {}", kind.title.lowercase()), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp)) }
+        item { FilterField(query, { query = it }, tr("Find or type a name")) }
+        if (choices.isEmpty()) item { Hint(tr("Nothing installed to pick from. Type a name instead.")) }
         items(found, key = { it.value }) { choice ->
-            Item(choice.label, Icons.Outlined.Add, listOfNotNull(choice.value.takeIf { it != choice.label }, "Off now".takeUnless { choice.usable }).joinToString(" · "), onClick = { onAdd(choice.value) })
+            Item(choice.label, Icons.Outlined.Add, listOfNotNull(choice.value.takeIf { it != choice.label }, tr("Off now").takeUnless { choice.usable }).joinToString(" · "), onClick = { onAdd(choice.value) })
         }
         if (typed.isNotEmpty() && choices.none { it.value == typed }) item {
-            Item("Add “$typed”", Icons.Outlined.Add, "Not installed here: it does nothing until it is.", onClick = { onAdd(typed) })
+            Item(tr("Add “{}”", typed), Icons.Outlined.Add, tr("Not installed here: it does nothing until it is."), onClick = { onAdd(typed) })
         }
     }
 }

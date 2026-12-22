@@ -3,6 +3,7 @@ package app.localchat.agents
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.core.texts
 import java.io.Serializable
 import org.json.JSONArray
@@ -30,6 +31,7 @@ data class Agent(
     val shared: Boolean = false,
     val sharedBy: String = "",
     val extras: String = "",
+    val gives: String = "",
 ) : Serializable
 
 /** A starter agent the server offers. */
@@ -82,14 +84,23 @@ object Agents {
         shared = json.optJSONObject("access")?.text("role").orEmpty() !in setOf("", "owner"),
         sharedBy = json.optJSONObject("access")?.text("owner").orEmpty(),
         extras = extras(json),
+        gives = json.objects("gives").firstOrNull()?.text("path").orEmpty(),
         fenced = (json.optJSONArray("folders")?.length() ?: 0) > 0 || json.optJSONObject("folder") != null,
     )
 
     /** "2 add-ons, 1 skill": what an agent has that this app doesn't show; "" for nothing. */
-    private fun extras(json: JSONObject) = listOf("addons" to "add-on", "skills" to "skill", "plugins" to "plugin")
-        .map { (key, name) -> (json.optJSONArray(key)?.length() ?: 0) to name }
-        .filter { (count, _) -> count > 0 }
-        .joinToString { (count, name) -> if (count == 1) "1 $name" else "$count ${name}s" }
+    private fun extras(json: JSONObject): String {
+        fun count(key: String, one: String, more: String) = when (val count = json.optJSONArray(key)?.length() ?: 0) {
+            0 -> null
+            1 -> one
+            else -> more.format(count)
+        }
+        return listOfNotNull(
+            count("addons", tr("1 add-on"), tr("%d add-ons")),
+            count("skills", tr("1 skill"), tr("%d skills")),
+            count("plugins", tr("1 plugin"), tr("%d plugins")),
+        ).joinToString()
+    }
 
     /** [base] with everything the app can change taken from [agent]. */
     private fun body(base: JSONObject, agent: Agent) = base

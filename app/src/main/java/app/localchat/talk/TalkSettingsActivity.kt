@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.settings.Locked
 
 /**
  * Talk's settings as its settings screen shows them. A change made here shows at once; one made
@@ -41,7 +42,7 @@ class TalkSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TalkTheme { TalkSettingsScreen(prefs, onBack = ::finish) } }
+        setContent { TalkTheme { Locked { TalkSettingsScreen(prefs, onBack = ::finish) } } }
     }
 
     override fun onStart() {

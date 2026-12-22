@@ -7,6 +7,7 @@ import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import app.localchat.projects.Waiting
 import java.io.Serializable
 import java.time.Duration
@@ -28,8 +29,8 @@ data class Step(val id: String, val kind: String, val title: String) {
     val name get() = title.ifBlank { kind }
 }
 
-/** The steps of an automation that has several, made on LocalAI's web page; [problems] keep it from being turned on. */
-data class Flow(val id: String, val enabled: Boolean, val steps: List<Step>, val problems: List<String> = emptyList())
+/** The steps of an automation that has several, as the server holds them in [json]; [problems] keep it from being turned on. */
+data class Flow(val id: String, val enabled: Boolean, val steps: List<Step>, val problems: List<String> = emptyList(), val json: JSONObject = JSONObject())
 
 /**
  * Something the server does by itself: when it [start]s, an agent is asked, the person is reminded
@@ -77,14 +78,14 @@ data class Run(
     /** How it stands, in a word or two. */
     val label
         get() = when (status) {
-            "queued" -> "Waiting its turn"
-            "running" -> "Running"
-            "waiting" -> "Waits for you"
-            "done" -> "Done"
-            "failed" -> "Failed"
-            "blocked" -> "Not allowed"
-            "skipped" -> "Skipped"
-            "stopped" -> "Stopped"
+            "queued" -> tr("Waiting its turn")
+            "running" -> tr("Running")
+            "waiting" -> tr("Waits for you")
+            "done" -> tr("Done")
+            "failed" -> tr("Failed")
+            "blocked" -> tr("Not allowed")
+            "skipped" -> tr("Skipped")
+            "stopped" -> tr("Stopped")
             else -> status
         }
 }
@@ -98,8 +99,10 @@ data class Place(val connection: String = "", val channel: String = "", val labe
 }
 
 /** Which runs are told about. */
-enum class Report(val value: String, val label: String) {
-    ALWAYS("always", "Every run"), CHANGE("on_change", "Only when the answer changes"), PROBLEM("on_problem", "Only when it fails")
+enum class Report(val value: String, private val words: String) {
+    ALWAYS("always", "Every run"), CHANGE("on_change", "Only when the answer changes"), PROBLEM("on_problem", "Only when it fails");
+
+    val label get() = tr(words)
 }
 
 /** An automation as its form holds it. [id] is "" for a new one, which [start] says the kind of; [steps] when a flow does the work. */
@@ -126,7 +129,7 @@ data class AutomationDraft(
     val whenProblem
         get() = when {
             start == Start.TIME -> schedule.problem
-            start == Start.FILE && folder.isEmpty() -> "Choose the folder to watch."
+            start == Start.FILE && folder.isEmpty() -> tr("Choose the folder to watch.")
             else -> null
         }
 
@@ -134,8 +137,8 @@ data class AutomationDraft(
     val whatProblem
         get() = when {
             steps -> null
-            prompt.isBlank() && !reminds -> "Say what it should do."
-            agentId.isEmpty() && model.isEmpty() -> "Choose an agent or a model."
+            prompt.isBlank() && !reminds -> tr("Say what it should do.")
+            agentId.isEmpty() && model.isEmpty() -> tr("Choose an agent or a model.")
             else -> null
         }
 
@@ -281,6 +284,20 @@ object Automations {
         }
     }
 
+    /** The steps of [automation] for their form: those it has, or its one task as the first; null when only LocalAI's web page can change them. */
+    fun steps(automation: Automation): List<StepDraft>? = when {
+        automation.flow != null -> Steps.of(automation.flow.json)
+        automation.reminds || automation.start !in setOf(Start.TIME, Start.FILE) -> null
+        else -> listOf(StepDraft("step1", Job.ASK, automation.prompt, listOfNotNull(Steps.FILE.takeIf { automation.start == Start.FILE }), automation.agentId))
+    }
+
+    /** Saves [steps] as what [automation] does from now on. [gives]: see [Steps.body]. */
+    suspend fun saveSteps(http: Http, automation: Automation, steps: List<StepDraft>, gives: Map<String, String>) {
+        val flow = automation.flow
+        val body = Steps.body(steps, automation.name, automation.id, gives, flow?.json)
+        if (flow == null) http.post(FLOWS, body) else http.put(Http.path(FLOWS, flow.id), body)
+    }
+
     suspend fun stop(http: Http, run: Run) = http.post(Http.path("$FLOWS/runs", run.id) + "/stop")
 
     /** What the server makes of a schedule [text] on the clock of [zone]. */
@@ -325,18 +342,19 @@ object Automations {
         flow = flow?.let(::flow),
     )
 
-    private fun byHand(json: JSONObject) = Automation("", json.text("name"), "When you start it", Start.HAND, on = json.optBoolean("enabled"), flow = flow(json))
+    private fun byHand(json: JSONObject) = Automation("", json.text("name"), tr("When you start it"), Start.HAND, on = json.optBoolean("enabled"), flow = flow(json))
 
     private fun flow(json: JSONObject) = Flow(
         id = json.getString("id"),
         enabled = json.optBoolean("enabled"),
-        steps = json.objects("steps").filter { it.text("kind") != "start" }.map { Step(it.getString("id"), KINDS[it.text("kind")] ?: "Step", it.text("title")) },
+        steps = json.objects("steps").filter { it.text("kind") != "start" }.map { Step(it.getString("id"), KINDS[it.text("kind")] ?: tr("Step"), it.text("title")) },
         problems = json.objects("problems").map { it.text("message") },
+        json = json,
     )
 
-    private val KINDS = mapOf(
-        "agent" to "Ask an agent", "addon" to "Use an add-on", "paths" to "Choose a way", "send" to "Send a message", "inbox" to "Tell your inbox",
-        "filter" to "Go on only if", "extractor" to "Pick out details", "decision" to "Decide",
+    private val KINDS get() = mapOf(
+        "agent" to tr("Ask an agent"), "addon" to tr("Use an add-on"), "paths" to tr("Choose a way"), "send" to tr("Send a message"), "inbox" to tr("Tell your inbox"),
+        "filter" to tr("Go on only if"), "extractor" to tr("Pick out details"), "decision" to tr("Decide"),
     )
 
     private fun start(json: JSONObject) = when (json.text("kind")) {
@@ -348,7 +366,7 @@ object Automations {
     private fun place(json: JSONObject): Place {
         val to = json.optJSONObject("delivery") ?: return Place()
         val names = listOf("connection_name", "connection_kind_title", "channel_label").map(to::text).filter(String::isNotBlank).distinct()
-        return if (to.text("target") in setOf("", "inbox")) Place() else Place(to.text("connection_id"), label = names.joinToString(" · ").ifEmpty { "A chat app" })
+        return if (to.text("target") in setOf("", "inbox")) Place() else Place(to.text("connection_id"), label = names.joinToString(" · ").ifEmpty { tr("A chat app") })
     }
 
     private fun report(json: JSONObject) = json.optJSONObject("delivery")?.text("mode").let { mode -> Report.entries.find { it.value == mode } ?: Report.ALWAYS }
@@ -368,7 +386,7 @@ object Automations {
 
     private fun length(json: JSONObject): String {
         val seconds = Duration.between(instant(json.text("started")) ?: return "", instant(json.text("ended")) ?: return "").seconds
-        return if (seconds < 60) "$seconds s" else if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h ${seconds % 3600 / 60} min"
+        return if (seconds < 60) "$seconds s" else if (seconds < 3600) tr("{} min", seconds / 60) else tr("{} h {} min", seconds / 3600, seconds % 3600 / 60)
     }
 
     private fun instant(time: String) = runCatching { OffsetDateTime.parse(time).toInstant() }.getOrNull()

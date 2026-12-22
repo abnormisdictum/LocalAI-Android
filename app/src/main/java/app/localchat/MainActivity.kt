@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import app.localchat.core.Page
 import app.localchat.inbox.NewsService
+import app.localchat.settings.Locked
 import app.localchat.talk.WakeService
 import app.localchat.ui.App
 
@@ -16,7 +18,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App(vm) }
+        setContent { Locked { App(vm) } }
         if (savedInstanceState == null) openFrom(intent)
         WakeService.sync(applicationContext) // starts always-listening if Android refused it earlier (after a restart)
         NewsService.sync(applicationContext) // likewise the connection for notifications
@@ -40,8 +42,8 @@ class MainActivity : ComponentActivity() {
 
     /** The "New chat" shortcut or a notification was used. */
     private fun openFrom(intent: Intent) = when (intent.action) {
-        NEW_CHAT -> vm.startChat()
-        OPEN -> vm.openNews(intent.getStringExtra(CHAT))
+        NEW_CHAT -> intent.getStringExtra(AGENT)?.let(vm::startWith) ?: vm.startChat()
+        OPEN -> intent.getStringExtra(PAGE)?.let(Page::read)?.let { vm.goTo = it } ?: vm.openNews(intent.getStringExtra(CHAT))
         else -> Unit
     }
 
@@ -49,8 +51,12 @@ class MainActivity : ComponentActivity() {
         /** Action of the app icon's "New chat" shortcut (res/xml/shortcuts.xml). */
         const val NEW_CHAT = "app.localchat.action.NEW_CHAT"
 
-        /** Action of a tapped notification: opens the chat named in [CHAT], or the inbox. */
+        /** Action of a tapped notification: opens the page in [PAGE], the chat named in [CHAT], or the inbox. */
         const val OPEN = "app.localchat.action.OPEN"
         const val CHAT = "chat"
+        const val PAGE = "page"
+
+        /** With [NEW_CHAT]: the agent to talk to. */
+        const val AGENT = "agent"
     }
 }

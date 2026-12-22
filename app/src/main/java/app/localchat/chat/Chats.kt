@@ -6,12 +6,18 @@ import app.localchat.core.all
 import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
+import app.localchat.files.Parcel
 import app.localchat.projects.Projects
+import app.localchat.projects.chats
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -124,13 +130,13 @@ data class ChatSettings(
 
 /** The heading a chat goes under in the side panel, from when it last changed; "Recent" when the server gives no time. */
 fun period(updated: String, today: LocalDate): String {
-    val day = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return "Recent"
+    val day = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return tr("Recent")
     return when {
-        !day.isBefore(today) -> "Today"
-        day == today.minusDays(1) -> "Yesterday"
-        day.isAfter(today.minusDays(8)) -> "Previous 7 days"
-        day.isAfter(today.minusDays(31)) -> "Previous 30 days"
-        else -> "Older"
+        !day.isBefore(today) -> tr("Today")
+        day == today.minusDays(1) -> tr("Yesterday")
+        day.isAfter(today.minusDays(8)) -> tr("Previous 7 days")
+        day.isAfter(today.minusDays(31)) -> tr("Previous 30 days")
+        else -> tr("Older")
     }
 }
 
@@ -148,6 +154,9 @@ object Chats {
 
     /** How a line about a browser step starts. */
     const val BROWSED = "Browser: "
+
+    /** The same for what was done on the phone. */
+    const val PHONED = "Phone: "
 
     /**
      * Transcript roles the app reads; the sandbox's checkpoints and the lines only messaging chats
@@ -256,6 +265,12 @@ object Chats {
     /** Asks for the last reply again. */
     suspend fun regenerate(http: Http, id: String) = http.post(path(id, "/regenerate"))
 
+    /** Goes on from where the last reply failed. */
+    suspend fun goOn(http: Http, id: String) = http.post(path(id, "/resume"))
+
+    /** The conversation as a document to keep or share. */
+    fun parcel(chat: Chat) = Parcel(chat.title.ifBlank { tr("Chat") }.replace(Regex("""[\\/:*?"<>|\s]+"""), " ").trim().take(80) + ".md", path(chat.id, "/export"))
+
     /** Forgets the conversation so far; the chat itself stays. */
     suspend fun clear(http: Http, id: String) = http.post(path(id, "/clear"))
 
@@ -263,7 +278,7 @@ object Chats {
     suspend fun compact(http: Http, id: String) = http.post(path(id, "/compact")).let { it.optInt("before") to it.optInt("after") }
 
     /**
-     * Saves lines written on the phone (a browser conversation) for [chat]. The server has no "add
+     * Saves lines written on the phone (a conversation that ran here) for [chat]. The server has no "add
      * messages" call, only an import that makes a new chat. So a chat that loses nothing by it
      * ([copies]) is imported again with the lines at its end, in place of the old one; any other stays
      * as it is, and the lines become a chat of their own beside it. Returns the chat that has the lines.
@@ -273,7 +288,7 @@ object Chats {
         val now = get(http, chat.id)
         val whole = copies(now, lines(http, chat.id))
         val export = http.get(path(chat.id, "/export?format=json"))
-        val file = appended(if (whole) export else beside(export, at), lines, at)
+        val file = appended(if (whole) export else beside(export, lines, at), lines, at)
         val saved = chat(http.post("$BASE/import", JSONObject().put("chat", file).put("model", now.model.ifBlank { chat.model })))
         runCatching {
             if (now.projectId.isNotEmpty()) Projects.move(http, saved.id, now.projectId)
@@ -282,14 +297,14 @@ object Chats {
         return saved.copy(title = saved.title.ifBlank { file.text("title") }, model = saved.model.ifBlank { chat.model }, updated = at, projectId = now.projectId)
     }
 
-    /** Whether an exported copy of [chat] with these [lines] is as good as the chat: only words and browser steps, and no agent or other link. */
+    /** Whether an exported copy of [chat] with these [lines] is as good as the chat: only words and steps done on this phone, and no agent or other link. */
     fun copies(chat: Chat, lines: List<Line>) = chat.agentId.isEmpty() && chat.pulled.isEmpty() && !chat.automated && lines.all { line ->
-        line.files.isEmpty() && line.card == null && (line.role in setOf("user", "assistant", "reasoning") || (line.role == "tool" && line.text.startsWith(BROWSED)))
+        line.files.isEmpty() && line.card == null && (line.role in setOf("user", "assistant", "reasoning") || (line.role == "tool" && (line.text.startsWith(BROWSED) || line.text.startsWith(PHONED))))
     }
 
-    /** An empty chat file named after the exported one, with its settings, for what was said while browsing. */
-    private fun beside(export: JSONObject, at: String) = JSONObject(export.toString())
-        .put("title", export.text("title").ifBlank { "New chat" } + " (browser)")
+    /** An empty chat file named after the exported one, with its settings, for what was said with this phone's help. */
+    private fun beside(export: JSONObject, lines: List<Line>, at: String) = JSONObject(export.toString())
+        .put("title", export.text("title").ifBlank { "New chat" } + if (lines.any { it.text.startsWith(PHONED) }) " (phone)" else " (browser)")
         .put("created", at).put("updated", at).put("messages", JSONArray())
 
     /** The exported chat with [lines] added at its end, each stamped with [at]. */

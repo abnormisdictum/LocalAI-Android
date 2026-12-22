@@ -12,6 +12,7 @@ import app.localchat.core.ServerConfig
 import app.localchat.core.access
 import app.localchat.core.branding
 import app.localchat.core.models
+import app.localchat.settings.OtherServer
 import app.localchat.settings.Settings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -49,7 +50,22 @@ class Session(private val settings: Settings) {
         if (config.model !in models) models.firstOrNull()?.let(::selectModel)
     }
 
-    fun connect(baseUrl: String, apiKey: String, headers: String) = save(config.copy(baseUrl = baseUrl.trim(), apiKey = apiKey.trim(), headers = headers.trim()))
+    /** The servers that aren't in use now. */
+    var others by mutableStateOf(settings.loadOthers()); private set
+
+    /** Uses [next] from now on. The one in use until now is kept for switching back, unless [next] is that one [edited]. */
+    fun connect(next: ServerConfig, edited: Boolean) {
+        val before = config
+        keep((if (edited || !connected) others else listOf(OtherServer(before, System.currentTimeMillis())) + others).filter { it.config.place != next.place })
+        save(next)
+    }
+
+    fun forget(server: OtherServer) = keep(others - server)
+
+    private fun keep(servers: List<OtherServer>) {
+        others = servers
+        settings.saveOthers(servers)
+    }
 
     fun selectModel(model: String) = save(config.copy(model = model))
 
@@ -61,6 +77,14 @@ class Session(private val settings: Settings) {
     fun saveDevMode(on: Boolean) {
         devMode = on
         settings.saveDevMode(on)
+    }
+
+    /** Whether the server may guess the age, gender and mood of people in pictures and recordings; off until the person turns it on. */
+    var guess by mutableStateOf(settings.loadGuess()); private set
+
+    fun saveGuess(on: Boolean) {
+        guess = on
+        settings.saveGuess(on)
     }
 
     /** The chat that was open when the app was last used, on this server; null when it was a new chat. */

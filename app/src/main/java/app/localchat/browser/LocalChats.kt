@@ -1,5 +1,6 @@
 package app.localchat.browser
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,14 +13,30 @@ import app.localchat.chat.Completions
 import app.localchat.chat.Line
 import app.localchat.core.BrowserError
 import app.localchat.core.Http
+import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
+import app.localchat.phone.Deed
+import app.localchat.phone.PhoneAction
+import app.localchat.phone.PhoneHands
+import app.localchat.phone.PhoneRules
+import app.localchat.phone.PhoneTool
 import app.localchat.server.Models
 import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,74 +44,92 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * One chat's browser: its [tab] in the browser process (named once, when it opens, so it stays the
- * same when the chat is saved under a new id), the [chat] it belongs to now, what the model has seen,
- * and the lines not yet saved to the server.
+ * One chat that runs here: its [tab] (named once, when it starts, so it stays the same when the chat
+ * is saved under a new id; it names the tab in the browser process too), the [chat] it is now, what
+ * the model has seen, and the lines not yet saved to the server.
  */
-private class Browsing(val tab: String, var chat: Chat, val messages: JSONArray, val vision: Boolean) {
+private class Running(val tab: String, var chat: Chat, val messages: JSONArray, val vision: Boolean) {
     var unsaved = emptyList<Line>()
     val saving = Mutex()
 }
 
-/**
- * Something the browser may do only when the person says so: open [host] on their home network, or,
- * when [form] is given, send that form (what is filled in) to [host].
- */
-class BrowserAsk(val host: String, val form: String?) {
+/** Something a turn here may do only when the person says so. */
+sealed interface LocalAsk
+
+/** The browser wants to open [host] on the home network, or, when [form] is given, send that form (what is filled in) to [host]. */
+class BrowserAsk(val host: String, val form: String?) : LocalAsk {
     val answer = CompletableDeferred<Boolean>()
 }
 
-/** A browser that was closed, with what it said that the server doesn't have yet. */
+/** The model wants [action] done on the phone. The answer is the action as the person wants it, or null for no. */
+class PhoneAsk(val action: PhoneAction) : LocalAsk {
+    val answer = CompletableDeferred<PhoneAction?>()
+}
+
+/** A chat that stopped running here, with what was said that the server doesn't have yet. */
 class Closed(val chat: Chat, val unsaved: List<Line>)
 
 /**
- * The chats that may use the browser on this phone, as the person allowed each one. A browser turn
- * runs here, not on the server: the server's model decides, the phone's browser acts, one turn at a
- * time per chat. Lines go to [onLine] as they come; [onTurnEnd] says when a turn is over. The
+ * The chats that may use this phone or a browser on it, as the person allowed each one. Their turns
+ * run here, not on the server: the server's model decides, the phone acts, one turn at a time per chat. Lines go to [onLine] as they come; [onTurnEnd] says when a turn is over. The
  * conversation is saved to the server by [save], as a new chat (see [Chats.saveLines]), so the chat's
  * id changes then. [onAsk] says when a turn waits for the person to allow something.
  */
-class BrowserChats(
+class LocalChats(
     private val session: Session,
     private val feedback: Feedback,
     private val scope: CoroutineScope,
     private val link: BrowserLink,
+    private val rules: PhoneRules,
+    private val hands: PhoneHands,
     private val onLine: (chat: String, Line) -> Unit,
     private val onAsk: (chat: String) -> Unit,
     private val onTurnEnd: (chat: String) -> Unit,
 ) {
-    /** Each chat with the browser open, by its id now, to its tab. */
+    /** Each chat that runs here, by its id now, to its tab. */
     private var tabs by mutableStateOf(emptyMap<String, String>())
 
-    /** What each tab's browser is doing right now, while it works. */
+    /** Tabs that have the browser. */
+    private var browsers by mutableStateOf(emptySet<String>())
+
+    /** What each tab's chat may ask the phone for. */
+    private var phones by mutableStateOf(emptyMap<String, Set<PhoneTool>>())
+
+    /** What each tab is doing right now, while it works. */
     private var steps by mutableStateOf(emptyMap<String, String>())
 
     /** Tabs whose turn is running. */
     private var running by mutableStateOf(emptySet<String>())
 
     /** What each tab waits for the person to allow. */
-    private var asks by mutableStateOf(emptyMap<String, BrowserAsk>())
+    private var asks by mutableStateOf(emptyMap<String, LocalAsk>())
 
     /** Tabs that may send forms without asking, until their browser closes. */
     private var sendsForms by mutableStateOf(emptySet<String>())
 
-    private val sessions = mutableMapOf<String, Browsing>()
+    private val sessions = mutableMapOf<String, Running>()
     private val turns = mutableMapOf<String, Job>()
 
-    /** Chats with the browser open. */
+    /** Chats that run here. */
     val open: Set<String> get() = tabs.keys
 
+    /** Those of them with the browser open. */
+    val browsing: Set<String> get() = tabs.filterValues { it in browsers }.keys
+
     fun isOpen(chat: String) = chat in tabs
+
+    /** What [chat] may ask the phone for. */
+    fun phone(chat: String) = tabs[chat]?.let(phones::get).orEmpty()
 
     /** The tab of [chat]'s browser, for the live view. */
     fun tab(chat: String) = tabs[chat]
 
-    /** What [chat]'s browser is doing now; null while it waits. */
+    /** What [chat] is doing here now; null while it waits. */
     fun step(chat: String) = tabs[chat]?.let(steps::get)
 
     fun working(chat: String) = tabs[chat] in running
 
-    /** What [chat]'s browser waits for the person to allow, if anything. */
+    /** What [chat] waits for the person to allow, if anything. */
     fun ask(chat: String) = tabs[chat]?.let(asks::get)
 
     fun asksForForms(chat: String) = tabs[chat] !in sendsForms
@@ -109,17 +144,31 @@ class BrowserChats(
      * (the browser works without them); throws [BrowserError] when the browser itself can't start.
      */
     suspend fun start(chat: Chat, lines: List<Line>): List<String> {
-        val model = chat.model.ifBlank { session.config.model }
-        val vision = runCatching { Models.detailed(session.http).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }
-            .getOrDefault(false)
-        sessions[chat.id] = Browsing(chat.id, chat, BrowserAgent.start(lines), vision)
-        tabs = tabs + (chat.id to chat.id)
-        val opened = link.open(chat.id)
-        opened.text("error").takeIf(String::isNotEmpty)?.let { close(chat.id); throw BrowserError(it) }
+        val state = begin(chat, lines)
+        browsers = browsers + state.tab
+        val opened = link.open(state.tab)
+        opened.text("error").takeIf(String::isNotEmpty)?.let { closeBrowser(state.chat.id); throw BrowserError(it) }
         return opened.texts("problems")
     }
 
-    /** One browser turn: asks the model, carries out its browser steps, and repeats until it answers. A chat runs one turn at a time. */
+    /** Lets [chat], with the conversation so far, ask the phone for [tools], and nothing else. */
+    suspend fun allow(chat: Chat, lines: List<Line>, tools: Set<PhoneTool>) {
+        val state = begin(chat, lines)
+        phones = phones + (state.tab to tools)
+    }
+
+    /** Has [chat] run here from now on. */
+    private suspend fun begin(chat: Chat, lines: List<Line>): Running = of(chat.id) ?: run {
+        val model = chat.model.ifBlank { session.config.model }
+        val vision = runCatching { Models.detailed(session.http).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }
+            .getOrDefault(false)
+        Running(chat.id, chat, BrowserAgent.start(lines), vision).also {
+            sessions[chat.id] = it
+            tabs = tabs + (chat.id to chat.id)
+        }
+    }
+
+    /** One turn: asks the model, carries out its steps, and repeats until it answers. A chat runs one turn at a time. */
     fun send(chat: String, text: String) {
         val state = of(chat) ?: return
         if (state.tab in running) return
@@ -131,9 +180,14 @@ class BrowserChats(
             try {
                 val settings = Chats.settings(session.http, state.chat.id)
                 val agent = state.chat.agentId.takeIf(String::isNotEmpty)?.let { Agents.get(session.http, it).instructions }.orEmpty()
-                state.messages.put(0, BrowserAgent.system(listOf(settings.systemPrompt, agent)))
+                val browser = state.tab in browsers
+                val phone = phones[state.tab].orEmpty() intersect rules.allowed()
+                val now = "It is now ${ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)", Locale.ENGLISH))}."
+                val how = listOf(if (browser) BrowserAgent.instructions else "", if (phone.isEmpty()) "" else PhoneAction.INSTRUCTIONS, now)
+                state.messages.put(0, BrowserAgent.system(how + settings.systemPrompt + agent))
                 val answer = BrowserAgent.turn(
                     session.http, state.chat.model.ifBlank { session.config.model }, state.messages, settings, state.vision,
+                    tools = JSONArray((if (browser) BrowserAgent.tools.objects() else emptyList()) + PhoneAction.tools(phone)),
                     act = { tool, args -> act(state, tool, args) },
                     onStep = { steps = steps + (state.tab to it) },
                     onLine = { add(state, it) },
@@ -156,38 +210,54 @@ class BrowserChats(
      * and then has it done with that permission. Only the person can give one: whatever the model wrote
      * in its place is dropped.
      */
-    private suspend fun act(state: Browsing, tool: String, args: JSONObject): JSONObject {
-        if (tool !in BrowserAgent.names) return JSONObject().put("error", "There is no tool $tool.")
+    private suspend fun act(state: Running, tool: String, args: JSONObject): JSONObject {
+        PhoneAction.owner(tool)?.let { return use(state, it, tool, args) }
+        if (tool !in BrowserAgent.names || state.tab !in browsers) return JSONObject().put("error", "There is no tool $tool.")
         val granted = JSONObject().put(Tab.FORMS, state.tab in sendsForms)
         var result = link.act(state.tab, tool, args.put(Tab.GRANTED, granted))
         while (true) {
             val ask = result.optJSONObject(Tab.ASK) ?: return result
             val url = ask.text("url")
-            if (!allowed(state, BrowserAsk(ask.getString("host"), ask.text("form").takeIf { url.isEmpty() }))) return JSONObject().put("error", "the person said no")
+            val question = BrowserAsk(ask.getString("host"), ask.text("form").takeIf { url.isEmpty() })
+            if (!waiting(state, question, question.answer)) return JSONObject().put("error", "the person said no")
             result = if (url.isEmpty()) link.act(state.tab, tool, args.put(Tab.GRANTED, granted.put(Tab.FORM, ask.getString("key"))))
             else link.act(state.tab, "browser_open", JSONObject().put("url", url).put(Tab.GRANTED, JSONObject().put(Tab.HOST, ask.getString("host"))))
         }
     }
 
-    /** Shows [ask] and waits for the person's answer. */
-    private suspend fun allowed(state: Browsing, ask: BrowserAsk): Boolean {
+    /** Shows what the model asks of the phone as a card, and does it as the person then wants it. */
+    private suspend fun use(state: Running, kind: PhoneTool, tool: String, args: JSONObject): JSONObject {
+        if (kind !in phones[state.tab].orEmpty() || kind !in rules.allowed()) return JSONObject().put("error", "The user doesn't let this chat use that.")
+        return try {
+            val question = PhoneAsk(PhoneAction.of(tool, args))
+            val action = waiting(state, question, question.answer) ?: return JSONObject().put("error", "the person said no")
+            hands.act(action).also { result -> result.text("done").takeIf(String::isNotEmpty)?.let { rules.note(Deed(it, state.chat.title, System.currentTimeMillis())) } }
+        } catch (wrong: IllegalArgumentException) {
+            JSONObject().put("error", wrong.message)
+        } catch (_: SecurityException) {
+            JSONObject().put("error", "Android doesn't let the app do that.")
+        }
+    }
+
+    /** Shows [ask] and waits for the person's [answer]. */
+    private suspend fun <T> waiting(state: Running, ask: LocalAsk, answer: CompletableDeferred<T>): T {
         val doing = steps[state.tab]
         asks = asks + (state.tab to ask)
-        steps = steps + (state.tab to "Waiting for you")
+        steps = steps + (state.tab to tr("Waiting for you"))
         onAsk(state.chat.id)
         return try {
-            ask.answer.await()
+            answer.await()
         } finally {
             asks = asks - state.tab
             steps = if (doing == null) steps - state.tab else steps + (state.tab to doing)
         }
     }
 
-    /** Stops [chat]'s running browser turn; false when none was running. */
+    /** Stops [chat]'s turn here; false when none was running. */
     fun stop(chat: String): Boolean = tabs[chat]?.let(turns::get)?.takeIf { it.isActive }?.cancel() != null
 
     /**
-     * Saves what [chat]'s browser said meanwhile to the server, and returns the chat it goes on in
+     * Saves what was said in [chat] here meanwhile to the server, and returns the chat it goes on in
      * (a new id), or null when there was nothing to save. Lines written while it saves
      * wait for the next save.
      */
@@ -203,28 +273,43 @@ class BrowserChats(
         }
     }
 
-    /** Closes [chat]'s browser and returns what was said meanwhile that isn't saved, for saving elsewhere. */
+    /** Closes [chat]'s browser. It goes on running here only while it may use the phone. */
+    fun closeBrowser(chat: String) {
+        val tab = tabs[chat] ?: return
+        if (phones[tab].isNullOrEmpty()) { close(chat); return }
+        turns[tab]?.cancel()
+        shut(tab)
+    }
+
+    private fun shut(tab: String) {
+        if (tab !in browsers) return
+        browsers = browsers - tab
+        sendsForms = sendsForms - tab
+        link.close(tab, last = browsers.isEmpty())
+    }
+
+    /** Has [chat] stop running here; returns what was said meanwhile that isn't saved, for saving elsewhere. */
     fun close(chat: String): Closed? {
         val tab = tabs[chat] ?: return null
         turns.remove(tab)?.cancel()
         val state = sessions.remove(tab) ?: return null
         tabs = tabs - chat
-        sendsForms = sendsForms - tab
-        link.close(tab, last = tabs.isEmpty())
+        phones = phones - tab
+        shut(tab)
         return Closed(state.chat, state.unsaved)
     }
 
-    /** Closes every browser, so the browser's process ends. */
+    /** Ends every chat that runs here, so the browser's process ends too. */
     fun closeAll(): List<Closed> = tabs.keys.mapNotNull(::close)
 
     private fun of(chat: String) = tabs[chat]?.let(sessions::get)
 
-    private fun add(state: Browsing, line: Line) {
+    private fun add(state: Running, line: Line) {
         state.unsaved += line
         onLine(state.chat.id, line)
     }
 }
 
-/** Saves [closed] browsers' lines to [config]'s server (the one they belong to); returns the chats they are now. */
+/** Saves the lines of [closed] chats to [config]'s server (the one they belong to); returns the chats they are now. */
 suspend fun saveClosed(http: Http, closed: List<Closed>): List<Chat> =
     closed.filter { it.unsaved.isNotEmpty() }.map { Chats.saveLines(http, it.chat, it.unsaved, Instant.now().toString()) }

@@ -1,5 +1,15 @@
 <resources>
-    <string name="app_name">LocalAI</string>
+    <string name="app_name" translatable="false">LocalAI</string>
     <string name="shortcut_talk">Talk</string>
     <string name="shortcut_new_chat">New chat</string>
+    <string name="ask_localai">Ask LocalAI</string>
+    <string name="widget_ask">Ask LocalAI</string>
+    <string name="widget_automation">Result of an automation</string>
+    <string name="widget_server">Your server</string>
+    <string name="widget_picture">Make a picture</string>
+    <string name="widget_new">New</string>
+    <string name="widget_approve">Approve</string>
+    <string name="browser">Browser</string>
+    <string name="talk_assistant">Talk assistant</string>
+    <string name="talk_thread">Talk thread</string>
 </resources>

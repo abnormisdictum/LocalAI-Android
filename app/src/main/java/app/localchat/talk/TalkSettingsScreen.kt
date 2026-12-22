@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -58,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -81,13 +79,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.agents.Agents
 import app.localchat.chat.Thinking
 import app.localchat.core.Errors
 import app.localchat.core.models
+import app.localchat.core.tr
 import app.localchat.server.InstalledModel
+import app.localchat.settings.AddressField
 import app.localchat.ui.EffortChoice
 import app.localchat.ui.Field
 import app.localchat.ui.FormGroup
@@ -115,12 +114,12 @@ import kotlinx.coroutines.withContext
  * as a whole.
  */
 @Composable
-fun TalkSettingsScreen(prefs: TalkPrefs, onBack: () -> Unit) = Section("Talk assistant", onBack = onBack) {
+fun TalkSettingsScreen(prefs: TalkPrefs, onBack: () -> Unit) = Section(tr("Talk assistant"), onBack = onBack) {
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp).imePadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Hint("Talk is separate from your chats: it keeps its own connection and settings, and its talks never mix with the chats in the app.")
+        Hint(tr("Talk is separate from your chats: it keeps its own connection and settings, and its talks never mix with the chats in the app."))
         AssistantPanel(prefs)
         ConnectionPanel(prefs)
         // Lists come from the server set now: a new connection reads them afresh.
@@ -148,18 +147,18 @@ private fun AssistantPanel(prefs: TalkPrefs) {
     val askListening = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted[Manifest.permission.RECORD_AUDIO] == true) prefs.update { it.copy(alwaysListen = true) }.also { prefs.unpause(); WakeService.sync(context) }
     }
-    Panel("Phone assistant", Icons.Outlined.PhoneAndroid, "Start a talk without opening the app.") {
+    Panel(tr("Phone assistant"), Icons.Outlined.PhoneAndroid, tr("Start a talk without opening the app.")) {
         PanelRow(
-            "Make LocalAI your phone's assistant",
-            "Opens Android's setting. After that, hold the power button or swipe up from a bottom corner to talk.",
+            tr("Make LocalAI your phone's assistant"),
+            tr("Opens Android's setting. After that, hold the power button or swipe up from a bottom corner to talk."),
             Icons.Outlined.PhoneAndroid,
-            trailing = { AssistChip(onClick = { assistantSettings.launch(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }, label = { Text(if (isDefault) "On" else "Not set") }) },
+            trailing = { AssistChip(onClick = { assistantSettings.launch(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }, label = { Text(if (isDefault) tr("On") else tr("Not set")) }) },
         )
         HorizontalDivider()
         Downsides()
         SwitchRow(
-            "Always listen for the wake phrase",
-            if (isDefault) "Start talking with your voice alone." else "Make LocalAI your phone's assistant first.",
+            tr("Always listen for the wake phrase"),
+            if (isDefault) tr("Start talking with your voice alone.") else tr("Make LocalAI your phone's assistant first."),
             Icons.Outlined.GraphicEq,
             on = talk.alwaysListen && isDefault,
             free = isDefault,
@@ -168,13 +167,13 @@ private fun AssistantPanel(prefs: TalkPrefs) {
                     else prefs.update { it.copy(alwaysListen = false) }.also { WakeService.sync(context) }
                 },
         )
-        if (talk.alwaysListen && isDefault && prefs.pausedUntil > 0) PanelRow("Paused until ${WakeService.clock(prefs.pausedUntil)}", "It then listens again by itself.", Icons.Outlined.Pause, trailing = {
-            TextButton(onClick = { prefs.unpause(); WakeService.listenNow(context) }) { Text("Listen now") }
+        if (talk.alwaysListen && isDefault && prefs.pausedUntil > 0) PanelRow(tr("Paused until {}", WakeService.clock(prefs.pausedUntil)), tr("It then listens again by itself."), Icons.Outlined.Pause, trailing = {
+            TextButton(onClick = { prefs.unpause(); WakeService.listenNow(context) }) { Text(tr("Listen now")) }
         })
         SwitchRow(
-            "Answer on the lock screen",
-            if (talk.onLockScreen) "Anyone near the phone who says the phrase can talk to your server. Each such talk starts a new thread, and approvals still need the phone unlocked."
-            else "The phone must be unlocked before the wake phrase starts a talk.",
+            tr("Answer on the lock screen"),
+            if (talk.onLockScreen) tr("Anyone near the phone who says the phrase can talk to your server. Each such talk starts a new thread, and approvals still need the phone unlocked.")
+            else tr("The phone must be unlocked before the wake phrase starts a talk."),
             Icons.Outlined.Lock,
             on = talk.onLockScreen,
             free = talk.alwaysListen && isDefault,
@@ -183,7 +182,7 @@ private fun AssistantPanel(prefs: TalkPrefs) {
         WakePhraseField(context, talk.wakePhrase) { phrase -> prefs.update { it.copy(wakePhrase = phrase) } }
         FilledTonalButton(onClick = { context.startActivity(TalkActivity.intent(context)) }) {
             Icon(Icons.Outlined.PlayArrow, null)
-            Text("Try a talk", Modifier.padding(start = 8.dp))
+            Text(tr("Try a talk"), Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -197,41 +196,35 @@ private fun ConnectionPanel(prefs: TalkPrefs) {
     val context = LocalContext.current
     val saved = prefs.settings
     var url by rememberSaveable { mutableStateOf(saved.serverUrl) }
+    var away by rememberSaveable { mutableStateOf(saved.awayUrl) }
     val key = rememberTextFieldState(saved.apiKey)
     val headers = rememberTextFieldState(saved.headers)
-    val edited = url != saved.serverUrl || key.text.toString() != saved.apiKey || headers.text.toString() != saved.headers
-    Panel("Talk connection", Icons.Outlined.Dns, "Talk uses only this server.") {
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("Server address") },
-            placeholder = { Text("https://localai.example.com") },
-            leadingIcon = { Icon(Icons.Outlined.Dns, null) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SecretField(key, "API key (if your server needs one)", Icons.Outlined.Key, singleLine = true)
+    val edited = url != saved.serverUrl || away != saved.awayUrl || key.text.toString() != saved.apiKey || headers.text.toString() != saved.headers
+    Panel(tr("Talk connection"), Icons.Outlined.Dns, tr("Talk uses only this server.")) {
+        AddressField(url, { url = it }, tr("Server address"), "https://localai.example.com")
+        AddressField(away, { away = it }, tr("Address when away (optional)"), "https://ai.example.com")
+        SecretField(key, tr("API key (if your server needs one)"), Icons.Outlined.Key, singleLine = true)
         if (saved.advanced) {
-            SecretField(headers, "Proxy headers, one \"Name: value\" per line", Icons.Outlined.Shield, singleLine = false)
-            Hint("Sent with every request Talk makes, for a reverse proxy that checks a header. A header here replaces one of the same name, the API key's included.")
+            SecretField(headers, tr("Proxy headers, one \"Name: value\" per line"), Icons.Outlined.Shield, singleLine = false)
+            Hint(tr("Sent with every request Talk makes, for a reverse proxy that checks a header. A header here replaces one of the same name, the API key's included."))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = {
                 val app = app.localchat.settings.Settings(context).load()
                 url = app.baseUrl
+                away = app.away
                 key.setTextAndPlaceCursorAtEnd(app.apiKey)
                 headers.setTextAndPlaceCursorAtEnd(app.headers)
             }) {
                 Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
-                Text("Copy from the app", Modifier.padding(start = 8.dp))
+                Text(tr("Copy from the app"), Modifier.padding(start = 8.dp))
             }
             if (edited && url.isNotBlank()) FilledTonalButton(onClick = {
-                prefs.update { it.copy(serverUrl = url.trim(), apiKey = key.text.toString().trim(), headers = headers.text.toString().trim()) }
+                prefs.update { it.copy(serverUrl = url.trim(), awayUrl = away.trim(), apiKey = key.text.toString().trim(), headers = headers.text.toString().trim()) }
                 WakeService.restart(context)
-            }) { Text("Save") }
+            }) { Text(tr("Save")) }
         }
-        Hint("Filled in from the app's connection the first time. After that, changing one never changes the other.")
+        Hint(tr("Filled in from the app's connection the first time. After that, changing one never changes the other."))
     }
 }
 
@@ -242,13 +235,13 @@ private fun WhoAnswersPanel(prefs: TalkPrefs) {
     val agents by produceState(emptyList<Target>()) { value = runCatching { Agents.list(connection).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList()) }
     val models by produceState(emptyList<String>()) { value = runCatching { connection.models() }.getOrDefault(emptyList()) }
     val chosen = prefs.settings.target
-    val listed = listOf(Target("") to "The server's first model") + agents.map { it to "${it.label} · agent" } + models.map { Target(it) to it }
+    val listed = listOf(Target("") to tr("The server's first model")) + agents.map { it to tr("{} · agent", it.label) } + models.map { Target(it) to it }
     // An agent is kept by its id alone, so it is found in the list by that; one the server no longer lists still shows by name.
     val selected = listed.firstOrNull { (it, _) -> it.agentId == chosen.agentId && (chosen.isAgent || it.model == chosen.model) }?.first ?: chosen
     val options = if (listed.any { it.first == selected }) listed else listed + (chosen to chosen.label)
-    Panel("Who answers", Icons.Outlined.SmartToy, "From the talk server's agents and models.") {
-        Pick("Talk with", Icons.Outlined.SmartToy, options, selected) { target -> prefs.update { it.answeredBy(target) } }
-        Hint("An agent brings its own instructions, tools, knowledge and memory. A model just answers. You can also switch while talking.")
+    Panel(tr("Who answers"), Icons.Outlined.SmartToy, tr("From the talk server's agents and models.")) {
+        Pick(tr("Talk with"), Icons.Outlined.SmartToy, options, selected) { target -> prefs.update { it.answeredBy(target) } }
+        Hint(tr("An agent brings its own instructions, tools, knowledge and memory. A model just answers. You can also switch while talking."))
     }
 }
 
@@ -261,55 +254,55 @@ private fun PromptPanel(prefs: TalkPrefs) {
     val talk = prefs.settings
     var editing by rememberSaveable { mutableStateOf(false) }
     val instructions = talk.instructions ?: TalkSettings.DEFAULT_INSTRUCTIONS
-    Panel("Talk prompt", Icons.Outlined.EditNote, "Only for talk threads. Never shared with your chats.") {
-        PanelRow("Talk instructions", instructions.ifBlank { "None" }.lines().joinToString(" ").take(90), Icons.Outlined.EditNote, onClick = { editing = true })
-        OptionalSlider("Creativity", "Lower is more focused, higher is more inventive.", talk.temperature, 0f..2f, 0.7) { value -> prefs.update { it.copy(temperature = value) } }
-        OptionalSlider("Focus (top-p)", "Only the likeliest words that add up to this share are considered.", talk.topP, 0.01f..1f, 0.9) { value -> prefs.update { it.copy(topP = value) } }
+    Panel(tr("Talk prompt"), Icons.Outlined.EditNote, tr("Only for talk threads. Never shared with your chats.")) {
+        PanelRow(tr("Talk instructions"), instructions.ifBlank { tr("None") }.lines().joinToString(" ").take(90), Icons.Outlined.EditNote, onClick = { editing = true })
+        OptionalSlider(tr("Creativity"), tr("Lower is more focused, higher is more inventive."), talk.temperature, 0f..2f, 0.7) { value -> prefs.update { it.copy(temperature = value) } }
+        OptionalSlider(tr("Focus (top-p)"), tr("Only the likeliest words that add up to this share are considered."), talk.topP, 0.01f..1f, 0.9) { value -> prefs.update { it.copy(topP = value) } }
         EffortChoice(talk.reasoningEffort) { effort -> prefs.update { it.copy(reasoningEffort = effort) } }
-        NumberField("Context size in tokens (empty for the model's)", talk.contextSize.takeIf { it > 0 }) { size -> prefs.update { it.copy(contextSize = size ?: 0) } }
-        Hint("Set on each new talk thread when it starts. Changing a chat's settings in the app never touches these, and these never touch your chats.")
+        NumberField(tr("Context size in tokens (empty for the model's)"), talk.contextSize.takeIf { it > 0 }) { size -> prefs.update { it.copy(contextSize = size ?: 0) } }
+        Hint(tr("Set on each new talk thread when it starts. Changing a chat's settings in the app never touches these, and these never touch your chats."))
     }
     if (editing) TextEditor(
-        "Talk instructions",
+        tr("Talk instructions"),
         instructions,
         onDone = { text ->
             prefs.update { it.copy(instructions = text.takeUnless { it == TalkSettings.DEFAULT_INSTRUCTIONS }) }
             editing = false
         },
         onDismiss = { editing = false },
-        about = "Every new talk thread starts with these. Keep the plain-speech part so replies read well aloud. They apply from the next new talk thread.",
-    ) { setText -> TextButton(onClick = { setText(TalkSettings.DEFAULT_INSTRUCTIONS) }) { Text("Reset") } }
+        about = tr("Every new talk thread starts with these. Keep the plain-speech part so replies read well aloud. They apply from the next new talk thread."),
+    ) { setText -> TextButton(onClick = { setText(TalkSettings.DEFAULT_INSTRUCTIONS) }) { Text(tr("Reset")) } }
 }
 
 /** Where speech runs, reading aloud, the voice and its speed. */
 @Composable
 private fun SpeechPanel(prefs: TalkPrefs) {
     val talk = prefs.settings
-    Panel("Speech", Icons.Outlined.RecordVoiceOver, "How you're heard and answered.") {
-        Choice(listOf(true to "On this phone", false to "On the talk server"), talk.onPhone) { phone -> prefs.update { it.copy(onPhone = phone) } }
+    Panel(tr("Speech"), Icons.Outlined.RecordVoiceOver, tr("How you're heard and answered.")) {
+        Choice(listOf(true to tr("On this phone"), false to tr("On the talk server")), talk.onPhone) { phone -> prefs.update { it.copy(onPhone = phone) } }
         Hint(
-            if (talk.onPhone) "Your voice is turned into text, and replies into speech, right here. Only the words go to the server. The phone understands and speaks English only; for other languages, choose the talk server."
-            else "The server's speech models do it: often more accurate, but your recorded voice is sent to it.",
+            if (talk.onPhone) tr("Your voice is turned into text, and replies into speech, right here. Only the words go to the server. The phone understands and speaks English only; for other languages, choose the talk server.")
+            else tr("The server's speech models do it: often more accurate, but your recorded voice is sent to it."),
         )
         SwitchRow(
-            "Read replies aloud",
-            if (talk.readAloud) "Each part of a reply is read aloud as soon as it is written." else "Replies show as text only.",
+            tr("Read replies aloud"),
+            if (talk.readAloud) tr("Each part of a reply is read aloud as soon as it is written.") else tr("Replies show as text only."),
             Icons.AutoMirrored.Outlined.VolumeUp,
             on = talk.readAloud,
             onSet = { on -> prefs.update { it.copy(readAloud = on) } },
         )
         SwitchRow(
-            "Sound while thinking",
-            "A soft, low tick every few seconds, so you know it is working without looking. It stops when the reply is read.",
+            tr("Sound while thinking"),
+            tr("A soft, low tick every few seconds, so you know it is working without looking. It stops when the reply is read."),
             Icons.Outlined.MusicNote,
             on = talk.thinkingSound,
             free = talk.readAloud,
             onSet = { on -> prefs.update { it.copy(thinkingSound = on) } },
         )
         if (talk.onPhone) {
-            Pick("Voice", Icons.Outlined.RecordVoiceOver, TalkSettings.phoneVoices.withIndex().map { (index, name) -> index to name }, talk.phoneVoice) { voice -> prefs.update { it.copy(phoneVoice = voice) } }
+            Pick(tr("Voice"), Icons.Outlined.RecordVoiceOver, TalkSettings.phoneVoices.withIndex().map { (index, name) -> index to name }, talk.phoneVoice) { voice -> prefs.update { it.copy(phoneVoice = voice) } }
         } else {
-            Field(talk.serverVoice, { name -> prefs.update { it.copy(serverVoice = name) } }, "Voice name (empty for the model's own)", Icons.Outlined.RecordVoiceOver)
+            Field(talk.serverVoice, { name -> prefs.update { it.copy(serverVoice = name) } }, tr("Voice name (empty for the model's own)"), Icons.Outlined.RecordVoiceOver)
         }
         Speed(prefs)
     }
@@ -323,9 +316,9 @@ private fun Speed(prefs: TalkPrefs) {
         value = if (talk.onPhone) null else runCatching { Speech.serverVoiceModel(talk) }.getOrNull()
     }
     val takes = talk.onPhone || server?.let(Speech::takesSpeed) == true
-    Text("Speed · %.1f×".format(talk.speed), style = MaterialTheme.typography.titleSmall, color = if (takes) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(tr("Speed · %.1f×").format(talk.speed), style = MaterialTheme.typography.titleSmall, color = if (takes) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
     SettingSlider(talk.speed, TalkSettings.SPEEDS, onChange = { speed -> prefs.update { it.copy(speed = (speed * 10).roundToInt() / 10f) } }, steps = 14, enabled = takes)
-    if (!takes) Hint(server?.let { "The server's ${it.backend.ifBlank { "voice" }} model “${it.id}” can't change speed. Choose a kokoro or mlx-audio voice for this." } ?: "The server's voice model can't change speed.")
+    if (!takes) Hint(server?.let { tr("The server's {} model “{}” can't change speed. Choose a kokoro or mlx-audio voice for this.", it.backend.ifBlank { "voice" }, it.id) } ?: tr("The server's voice model can't change speed."))
 }
 
 /** How a reply being read is stopped (mockup I): talking over it, tapping, and the guards against other voices. */
@@ -335,19 +328,19 @@ private fun InterruptPanel(prefs: TalkPrefs) {
     val talk = prefs.settings
     var enrolling by remember { mutableStateOf(false) }
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> enrolling = granted }
-    Panel("Interrupting", Icons.Outlined.PanTool, "How you stop a reply that's being read.") {
-        SwitchRow("Talk over the reply", "Speaking stops it, and what you say is heard.", Icons.Outlined.GraphicEq, on = talk.talkOver, onSet = { on -> prefs.update { it.copy(talkOver = on) } })
+    Panel(tr("Interrupting"), Icons.Outlined.PanTool, tr("How you stop a reply that's being read.")) {
+        SwitchRow(tr("Talk over the reply"), tr("Speaking stops it, and what you say is heard."), Icons.Outlined.GraphicEq, on = talk.talkOver, onSet = { on -> prefs.update { it.copy(talkOver = on) } })
         SwitchRow(
-            "Ignore voices in the background",
-            "Only a voice clearly louder than the room's own noise counts. In a quiet room you can still talk from across it.",
+            tr("Ignore voices in the background"),
+            tr("Only a voice clearly louder than the room's own noise counts. In a quiet room you can still talk from across it."),
             Icons.Outlined.Home,
             on = talk.ignoreBackground,
             free = talk.talkOver,
             onSet = { on -> prefs.update { it.copy(ignoreBackground = on) } },
         )
         SwitchRow(
-            "Only my voice",
-            "Other people talking can't stop a reply. A short voice print is made once and kept on this phone only.",
+            tr("Only my voice"),
+            tr("Other people talking can't stop a reply. A short voice print is made once and kept on this phone only."),
             Icons.Outlined.RecordVoiceOver,
             on = talk.onlyMyVoice && VoicePrint.exists(context),
             free = talk.talkOver,
@@ -356,7 +349,7 @@ private fun InterruptPanel(prefs: TalkPrefs) {
                     else prefs.update { it.copy(onlyMyVoice = false) }.also { VoicePrint.forget(context) }
                 },
         )
-        SwitchRow("Tap to interrupt", "Tap anywhere on the talk window to stop a reply. Handy in loud places.", Icons.Outlined.TouchApp, on = talk.tapToInterrupt, onSet = { on -> prefs.update { it.copy(tapToInterrupt = on) } })
+        SwitchRow(tr("Tap to interrupt"), tr("Tap anywhere on the talk window to stop a reply. Handy in loud places."), Icons.Outlined.TouchApp, on = talk.tapToInterrupt, onSet = { on -> prefs.update { it.copy(tapToInterrupt = on) } })
     }
     if (enrolling) VoicePrintSetup(onDone = { made ->
         enrolling = false
@@ -379,18 +372,18 @@ private fun VoicePrintSetup(onDone: (Boolean) -> Unit) {
     }
     AlertDialog(
         onDismissRequest = { onDone(false) },
-        title = { Text("Teach it your voice") },
+        title = { Text(tr("Teach it your voice")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Read each sentence in your normal voice. A short voice print is kept on this phone only; your recordings are thrown away.")
+                Text(tr("Read each sentence in your normal voice. A short voice print is kept on this phone only; your recordings are thrown away."))
                 LinearProgressIndicator(progress = { (sentence + 1f) / VoicePrint.SENTENCES.size }, modifier = Modifier.fillMaxWidth())
-                Hint("Sentence ${sentence + 1} of ${VoicePrint.SENTENCES.size}")
+                Hint(tr("Sentence {} of {}", sentence + 1, VoicePrint.SENTENCES.size))
                 Text("“${VoicePrint.SENTENCES[sentence]}”", style = MaterialTheme.typography.titleLarge)
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { if (failure != null) TextButton(onClick = { attempt++ }) { Text("Try again") } },
-        dismissButton = { TextButton(onClick = { onDone(false) }) { Text("Cancel") } },
+        confirmButton = { if (failure != null) TextButton(onClick = { attempt++ }) { Text(tr("Try again")) } },
+        dismissButton = { TextButton(onClick = { onDone(false) }) { Text(tr("Cancel")) } },
     )
 }
 
@@ -398,11 +391,11 @@ private fun VoicePrintSetup(onDone: (Boolean) -> Unit) {
 @Composable
 private fun ThreadsPanel(prefs: TalkPrefs) {
     val talk = prefs.settings
-    Panel("Talk threads", Icons.Outlined.Forum, "Kept on the talk server, in its “${TalkThreads.PROJECT}” project.") {
-        PanelRow("Continue the last thread", "A talk started within this time of a thread's last message carries on in it.", Icons.Outlined.Schedule)
-        Text(if (talk.continueMinutes == 0) "Always a new thread" else "Within · ${talk.continueMinutes} minutes", style = MaterialTheme.typography.titleSmall)
+    Panel(tr("Talk threads"), Icons.Outlined.Forum, tr("Kept on the talk server, in its “{}” project.", TalkThreads.PROJECT)) {
+        PanelRow(tr("Continue the last thread"), tr("A talk started within this time of a thread's last message carries on in it."), Icons.Outlined.Schedule)
+        Text(if (talk.continueMinutes == 0) tr("Always a new thread") else tr("Within · {} minutes", talk.continueMinutes), style = MaterialTheme.typography.titleSmall)
         SettingSlider(talk.continueMinutes.toFloat(), 0f..120f, onChange = { minutes -> prefs.update { it.copy(continueMinutes = (minutes / 5).roundToInt() * 5) } }, steps = 23)
-        Hint("Listed in the side panel under their own folding “Talk threads” heading, apart from your chats. A talk never continues one of your chats.")
+        Hint(tr("Listed in the side panel under their own folding “Talk threads” heading, apart from your chats. A talk never continues one of your chats."))
     }
 }
 
@@ -412,12 +405,9 @@ private fun Downsides() = Surface(shape = MaterialTheme.shapes.medium, color = M
     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Before you turn on always listening", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            Text(tr("Before you turn on always listening"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
             Text(
-                "The microphone stays open in the background to hear your wake phrase. Listening happens on this phone, and nothing is sent " +
-                    "until it hears the phrase. It does use more battery, and Android requires a notification while it is on: the app keeps it " +
-                    "silent, without a dot on the icon, at the bottom of your notifications. It pauses while you are on a call or using another " +
-                    "app's microphone.",
+                tr("The microphone stays open in the background to hear your wake phrase. Listening happens on this phone, and nothing is sent until it hears the phrase. It does use more battery, and Android requires a notification while it is on: the app keeps it silent, without a dot on the icon, at the bottom of your notifications. It pauses while you are on a call or using another app's microphone."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
@@ -437,8 +427,8 @@ private fun WakePhraseField(context: Context, saved: String, onSave: (String) ->
         onSave(phrase.trim())
         WakeService.restart(context)
     }
-    Field(phrase, { phrase = it }, "Wake phrase", Icons.Outlined.Mic)
-    Hint(if (valid) "Two or three words you rarely say otherwise work best. English words only for now." else "Use English words, with letters only.")
+    Field(phrase, { phrase = it }, tr("Wake phrase"), Icons.Outlined.Mic)
+    Hint(if (valid) tr("Two or three words you rarely say otherwise work best. English words only for now.") else tr("Use English words, with letters only."))
 }
 
 /**
@@ -450,39 +440,39 @@ private fun WakePhraseField(context: Context, saved: String, onSave: (String) ->
 private fun AdvancedPanel(prefs: TalkPrefs) {
     val context = LocalContext.current
     val talk = prefs.settings
-    Panel("Advanced", Icons.Outlined.Code, "Kept on this phone only.") {
+    Panel(tr("Advanced"), Icons.Outlined.Code, tr("Kept on this phone only.")) {
         SwitchRow(
-            "Advanced talk settings",
-            "Speech models, phone models, pause length, wake sensitivity, thinking tags, proxy headers and error details.",
+            tr("Advanced talk settings"),
+            tr("Speech models, phone models, pause length, wake sensitivity, thinking tags, proxy headers and error details."),
             Icons.Outlined.DeveloperMode,
             on = talk.advanced,
             onSet = { on -> prefs.update { it.copy(advanced = on) } },
         )
-        Hint("Separate from the app's Developer mode. Your choices stay when you turn it off.")
+        Hint(tr("Separate from the app's Developer mode. Your choices stay when you turn it off."))
         if (!talk.advanced) return@Panel
         val hears by produceState(emptyList<String>(), talk.connection) { value = runCatching { Speech.serverModels(talk.http, Speech.HEARS) }.getOrDefault(emptyList()) }
         val speaks by produceState(emptyList<String>(), talk.connection) { value = runCatching { Speech.serverModels(talk.http, Speech.SPEAKS) }.getOrDefault(emptyList()) }
-        FormGroup("On the talk server") {
-            Pick("Speech to text", Icons.Outlined.Dns, listOf("" to "First one the server has") + hears.map { it to it }, talk.serverStt) { model -> prefs.update { it.copy(serverStt = model) } }
-            Pick("Voice model", Icons.Outlined.Dns, listOf("" to "First one the server has") + speaks.map { it to it }, talk.serverTts) { model -> prefs.update { it.copy(serverTts = model) } }
-            Hint("Lists only the speech and voice models installed on the server.")
+        FormGroup(tr("On the talk server")) {
+            Pick(tr("Speech to text"), Icons.Outlined.Dns, listOf("" to tr("First one the server has")) + hears.map { it to it }, talk.serverStt) { model -> prefs.update { it.copy(serverStt = model) } }
+            Pick(tr("Voice model"), Icons.Outlined.Dns, listOf("" to tr("First one the server has")) + speaks.map { it to it }, talk.serverTts) { model -> prefs.update { it.copy(serverTts = model) } }
+            Hint(tr("Lists only the speech and voice models installed on the server."))
         }
-        FormGroup("On this phone") {
+        FormGroup(tr("On this phone")) {
             Stage.entries.forEach { stage -> PhoneModel(prefs, context, stage) }
-            Hint("Only addresses on the talk server are accepted, never another site. Give one model file, or a .zip of a model's files like the built-in one's.")
+            Hint(tr("Only addresses on the talk server are accepted, never another site. Give one model file, or a .zip of a model's files like the built-in one's."))
         }
-        FormGroup("Tuning") {
-            Text("Pause before sending · %.1f s".format(talk.pauseMs / 1000f), style = MaterialTheme.typography.titleSmall)
+        FormGroup(tr("Tuning")) {
+            Text(tr("Pause before sending · %.1f s").format(talk.pauseMs / 1000f), style = MaterialTheme.typography.titleSmall)
             SettingSlider(talk.pauseMs.toFloat(), 300f..2_000f, onChange = { ms -> prefs.update { it.copy(pauseMs = ms.toInt()) } }, steps = 16)
-            Text("Wake phrase sensitivity · ${listOf("Strict", "Normal", "Eager")[(talk.sensitivity * 2.99f).toInt()]}", style = MaterialTheme.typography.titleSmall)
+            Text(tr("Wake phrase sensitivity · {}", listOf(tr("Strict"), tr("Normal"), tr("Eager"))[(talk.sensitivity * 2.99f).toInt()]), style = MaterialTheme.typography.titleSmall)
             SettingSlider(talk.sensitivity, 0f..1f, onChange = { value -> prefs.update { it.copy(sensitivity = value) } }, onDone = { WakeService.restart(context) })
-            Hint("Eager hears the phrase more easily, and also by mistake more often.")
-            SwitchRow("Keep the conversation going", "Listen again after each reply until you stop talking.", null, on = talk.keepGoing, onSet = { on -> prefs.update { it.copy(keepGoing = on) } })
+            Hint(tr("Eager hears the phrase more easily, and also by mistake more often."))
+            SwitchRow(tr("Keep the conversation going"), tr("Listen again after each reply until you stop talking."), null, on = talk.keepGoing, onSet = { on -> prefs.update { it.copy(keepGoing = on) } })
         }
-        FormGroup("Thinking") {
-            Field(talk.thinkOpen, { tag -> prefs.update { it.copy(thinkOpen = tag) } }, "Thinking start tag, e.g. <think>", Icons.Outlined.Code)
-            Field(talk.thinkClose, { tag -> prefs.update { it.copy(thinkClose = tag) } }, "Thinking end tag, e.g. </think>", Icons.Outlined.Code)
-            Hint("How replies mark the model's thinking, which is never shown or read aloud in a talk. Leave empty to detect " + Thinking.known.joinToString { it.open } + " automatically. Never sent to the server.")
+        FormGroup(tr("Thinking")) {
+            Field(talk.thinkOpen, { tag -> prefs.update { it.copy(thinkOpen = tag) } }, tr("Thinking start tag, e.g. <think>"), Icons.Outlined.Code)
+            Field(talk.thinkClose, { tag -> prefs.update { it.copy(thinkClose = tag) } }, tr("Thinking end tag, e.g. </think>"), Icons.Outlined.Code)
+            Hint(tr("How replies mark the model's thinking, which is never shown or read aloud in a talk. Leave empty to detect {} automatically. Never sent to the server.", Thinking.known.joinToString { it.open }))
         }
     }
 }
@@ -502,9 +492,9 @@ private fun PhoneModel(prefs: TalkPrefs, context: Context, stage: Stage) {
         Column(Modifier.padding(12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stage.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(if (source != null) "From the server" else "Built in", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (source != null) tr("From the server") else tr("Built in"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Choice(listOf(false to "Built in", true to "From the server"), fromServer) { server ->
+            Choice(listOf(false to tr("Built in"), true to tr("From the server")), fromServer) { server ->
                 fromServer = server
                 if (!server && source != null) {
                     VoiceModels.reset(context, stage)
@@ -514,8 +504,8 @@ private fun PhoneModel(prefs: TalkPrefs, context: Context, stage: Stage) {
                 }
             }
             if (fromServer) {
-                Field(path, { path = it }, "Address on the server, e.g. /models/voice.zip", Icons.Outlined.Dns)
-                Field(sha, { sha = it }, "SHA-256 (optional, checked after download)", Icons.Outlined.Fingerprint)
+                Field(path, { path = it }, tr("Address on the server, e.g. /models/voice.zip"), Icons.Outlined.Dns)
+                Field(sha, { sha = it }, tr("SHA-256 (optional, checked after download)"), Icons.Outlined.Fingerprint)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilledTonalButton(enabled = !busy && path.isNotBlank(), onClick = {
                         busy = true
@@ -526,12 +516,12 @@ private fun PhoneModel(prefs: TalkPrefs, context: Context, stage: Stage) {
                                     prefs.update { it.copy(sources = it.sources + (stage to path.trim())) }
                                     if (stage == Stage.WAKE) WakeService.restart(context)
                                 }
-                                .fold({ "Downloaded and checked · %.1f MB".format(it / 1e6) }, { Errors.describe(it, true) })
+                                .fold({ tr("Downloaded and checked · %.1f MB").format(it / 1e6) }, { Errors.describe(it, true) })
                             busy = false
                         }
                     }) {
                         Icon(Icons.Outlined.CloudDownload, null)
-                        Text("Get", Modifier.padding(start = 8.dp))
+                        Text(tr("Get"), Modifier.padding(start = 8.dp))
                     }
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 }

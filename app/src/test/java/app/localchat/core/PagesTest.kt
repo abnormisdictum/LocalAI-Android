@@ -16,7 +16,7 @@ class PagesTest {
     }
 
     @Test fun otherLinksOpenNothing() =
-        listOf("", "https://elsewhere.example/app/files", "//elsewhere.example", "/app/nodes/n1", "/app/projects/../users", "/app/projects/a/b", "/app/chats/connectors", "/app/automations/new").forEach { assertNull(it, Page.ofWeb(it)) }
+        listOf("", "https://elsewhere.example/app/files", "//elsewhere.example", "/app/nodes/n1", "/app/projects/../users", "/app/projects/a/b", "/app/automations/new").forEach { assertNull(it, Page.ofWeb(it)) }
 
     @Test fun aPageKnowsItsAddressOnTheWeb() {
         assertEquals("/app/projects/a%2Fb", Page(Place.PROJECT, "a/b").web)

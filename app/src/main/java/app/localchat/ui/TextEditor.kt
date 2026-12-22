@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.localchat.core.tr
 
 /**
  * A longer text, full screen, to read and change: a pasted text before it is sent, or the Talk assistant's
@@ -50,16 +51,16 @@ fun TextEditor(
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back without changes") } },
+                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back without changes")) } },
                 title = {
                     Column {
                         Text(title, style = MaterialTheme.typography.titleMedium)
-                        Text("%,d characters".format(text.length), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("%,d characters").format(text.length), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
                     actions { text = it }
-                    TextButton(onClick = { onDone(text) }) { Text("Done") }
+                    TextButton(onClick = { onDone(text) }) { Text(tr("Done")) }
                 },
             )
         },

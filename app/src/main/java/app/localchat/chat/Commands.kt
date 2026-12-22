@@ -11,6 +11,7 @@ import app.localchat.automations.Run
 import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.core.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
@@ -20,7 +21,7 @@ data class OwnCommand(val name: String, val detail: String, val template: String
     /** The message it stands for: what was typed after it fills the arguments in order (the last takes the rest), or follows its words. */
     fun expand(typed: String): String {
         val rest = typed.trim()
-        if (tool.isNotEmpty() || args.isEmpty()) return "${if (tool.isEmpty()) template else "Use the $tool tool."} $rest".trim()
+        if (tool.isNotEmpty() || args.isEmpty()) return "${if (tool.isEmpty()) template else tr("Use the {} tool.", tool)} $rest".trim()
         val given = if (rest.isEmpty()) emptyList() else rest.split(Regex("\\s+"), args.size)
         val values = args.mapIndexed { at, (name, default) -> name to given.getOrElse(at) { default } }.toMap()
         return Regex("\\{\\{\\s*([^{}]*?)\\s*\\}\\}").replace(template) { values[it.groupValues[1]] ?: it.value }
@@ -57,13 +58,13 @@ data class CommandNames(val skills: List<Switch> = emptyList(), val agents: List
 
 /** The "/" commands of the message box, by the same rules as LocalAI's web page. */
 object Commands {
-    private val builtIn = listOf(
-        CommandRow("/goal", "Keep working until it is done", "/goal "),
-        CommandRow("/loop", "Repeat a message, such as /loop 2h check the prices", "/loop "),
-        CommandRow("/compact", "Summarise older messages for the model", "/compact"),
-        CommandRow("/clear", "The model forgets the chat so far", "/clear"),
-        CommandRow("/skill", "Run one of your skills", "/skill "),
-        CommandRow("/agent", "Hand a task to a saved agent", "/agent "),
+    private val builtIn get() = listOf(
+        CommandRow("/goal", tr("Keep working until it is done"), "/goal "),
+        CommandRow("/loop", tr("Repeat a message, such as /loop 2h check the prices"), "/loop "),
+        CommandRow("/compact", tr("Summarise older messages for the model"), "/compact"),
+        CommandRow("/clear", tr("The model forgets the chat so far"), "/clear"),
+        CommandRow("/skill", tr("Run one of your skills"), "/skill "),
+        CommandRow("/agent", tr("Hand a task to a saved agent"), "/agent "),
     )
 
     /** LocalAI's own command names; a skill called one of these runs only as "/skill name". */
@@ -102,7 +103,7 @@ object Commands {
         names.own.firstOrNull { it.name == name }?.let { return Order.Write(it.expand(rest)) }
         return when (name.lowercase()) {
             "goal" -> when (rest.lowercase()) {
-                "" -> Order.Wrong("Write what the goal is after /goal.")
+                "" -> Order.Wrong(tr("Write what the goal is after /goal."))
                 "clear" -> Order.ClearGoal
                 "resume" -> Order.ResumeGoal
                 else -> Order.SetGoal(rest)
@@ -111,7 +112,7 @@ object Commands {
             "compact" -> Order.Compact
             "clear" -> Order.Clear
             "skill" -> names.skills.firstOrNull { it.title == rest.substringBefore(' ') }?.let { Order.Send(rest.substringAfter(' ', "").trim(), Aim(skill = it.title)) }
-                ?: Order.Wrong("No skill called “${rest.substringBefore(' ')}” is on in this chat.")
+                ?: Order.Wrong(tr("No skill called “{}” is on in this chat.", rest.substringBefore(' ')))
             "agent" -> agent(rest, names)
             in reserved -> null
             else -> names.skills.firstOrNull { it.title == name }?.let { Order.Send(rest, Aim(skill = it.title)) }
@@ -124,17 +125,17 @@ object Commands {
         val prompt = rest.removePrefix(every).trim()
         return when {
             rest.lowercase() == "stop" -> Order.StopLoops
-            prompt.isEmpty() -> Order.Wrong("Type /loop, how often if you want, and what to repeat. For example: /loop 2h check the prices.")
+            prompt.isEmpty() -> Order.Wrong(tr("Type /loop, how often if you want, and what to repeat. For example: /loop 2h check the prices."))
             else -> Order.Repeat(every, prompt)
         }
     }
 
     /** The agent whose name starts [rest] (the longest that does, since names may hold spaces), then its task. */
     private fun agent(rest: String, names: CommandNames): Order {
-        if (!names.agentsOn) return Order.Wrong("Turn on saved agents for this chat first, in its tools.")
-        val agent = names.agents.filter { "$rest ".startsWith(it.name + " ", ignoreCase = true) }.maxByOrNull { it.name.length } ?: return Order.Wrong("No saved agent has that name.")
+        if (!names.agentsOn) return Order.Wrong(tr("Turn on saved agents for this chat first, in its tools."))
+        val agent = names.agents.filter { "$rest ".startsWith(it.name + " ", ignoreCase = true) }.maxByOrNull { it.name.length } ?: return Order.Wrong(tr("No saved agent has that name."))
         val task = rest.drop(agent.name.length).trim()
-        return if (task.isEmpty()) Order.Wrong("Write the task after ${agent.name}.") else Order.Send(task, Aim(agent = agent.id))
+        return if (task.isEmpty()) Order.Wrong(tr("Write the task after {}.", agent.name)) else Order.Send(task, Aim(agent = agent.id))
     }
 
     /** The commands in the person's commands.json. */

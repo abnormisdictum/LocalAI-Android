@@ -16,24 +16,24 @@ object Errors {
         listOfNotNull(plain(error), error.message?.takeIf { detail && it != plain(error) }).joinToString("\n")
 
     fun plain(error: Throwable): String = when (error) {
-        is UnknownHostException -> "Can't find the server. Check its address in Settings."
-        is SocketTimeoutException -> "The server took too long to answer. Please try again."
-        is ConnectException, is NoRouteToHostException -> "Can't reach the server. Check that it is running and that this phone is online."
-        is SSLException -> "Couldn't connect securely to the server."
+        is UnknownHostException -> tr("Can't find the server. Check its address in Settings.")
+        is SocketTimeoutException -> tr("The server took too long to answer. Please try again.")
+        is ConnectException, is NoRouteToHostException -> tr("Can't reach the server. Check that it is running and that this phone is online.")
+        is SSLException -> tr("Couldn't connect securely to the server.")
         // After ConnectException, which is one too: here the connection was made, then dropped.
-        is SocketException -> "The connection to the server dropped. Check your connection and try again."
+        is SocketException -> tr("The connection to the server dropped. Check your connection and try again.")
         is ServerError -> when {
             error.code == 400 && "context" in error.message.orEmpty() ->
-                "This conversation got too long for the model. Start a new chat, or pick a model with a larger context size."
-            error.code == 401 -> "The server didn't accept this app. Check the API key in Settings."
-            error.code in 500..599 -> if (error.said.isEmpty()) "The server ran into a problem. Please try again." else "The server ran into a problem: ${error.said}"
+                tr("This conversation got too long for the model. Start a new chat, or pick a model with a larger context size.")
+            error.code == 401 -> tr("The server didn't accept this app. Check the API key in Settings.")
+            error.code in 500..599 -> if (error.said.isEmpty()) tr("The server ran into a problem. Please try again.") else tr("The server ran into a problem: {}", error.said)
             error.said.isNotEmpty() -> error.said
-            error.code == 403 -> "The server didn't accept this app. Check the API key in Settings, or ask an administrator for access."
-            error.code == 404 -> "This server doesn't offer that feature. It may need a newer version of LocalAI."
-            else -> "The server couldn't do that (error ${error.code})."
+            error.code == 403 -> tr("The server didn't accept this app. Check the API key in Settings, or ask an administrator for access.")
+            error.code == 404 -> tr("This server doesn't offer that feature. It may need a newer version of LocalAI.")
+            else -> tr("The server couldn't do that (error {}).", error.code)
         }
-        is BrowserError -> "The browser couldn't start. Please try again, and restart the app if it keeps happening."
-        else -> error.message ?: "Something went wrong."
+        is BrowserError -> tr("The browser couldn't start. Please try again, and restart the app if it keeps happening.")
+        else -> error.message ?: tr("Something went wrong.")
     }
 }
 
@@ -43,7 +43,7 @@ object Errors {
  * sentence, "" when there is none (a proxy's page, or LocalAI's word for an address it doesn't know),
  * and [type] its name for the kind of error; [json] is all of it.
  */
-class ServerError(val code: Int, body: String) : IOException("Server replied $code: ${body.take(300)}") {
+class ServerError(val code: Int, body: String) : IOException(tr("Server replied {}: {}", code, body.take(300))) {
     val json = runCatching { JSONObject(body) }.getOrNull()
     private val error = json?.optJSONObject("error")
 
@@ -51,7 +51,7 @@ class ServerError(val code: Int, body: String) : IOException("Server replied $co
 
     val said = (error?.text("message") ?: json?.text("error").orEmpty())
         .replace(wrapping, "$1").trim()
-        .takeUnless { it == "Resource not found" }.orEmpty().take(400)
+        .takeUnless { it == tr("Resource not found") }.orEmpty().take(400)
         .replaceFirstChar(Char::uppercase)
         .let { if (it.isEmpty() || it.last() in ".!?…") it else "$it." }
 

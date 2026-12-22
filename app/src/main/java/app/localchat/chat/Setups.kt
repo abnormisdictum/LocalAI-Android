@@ -9,6 +9,7 @@ import app.localchat.core.ServerError
 import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
+import app.localchat.core.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,7 +76,7 @@ class SetupList(private val session: Session) {
         var saved = setup
         change { data ->
             val list = data.setups()
-            check(list.size < MAX) { "You already have $MAX setups. Delete one first." }
+            check(list.size < MAX) { tr("You already have {} setups. Delete one first.", MAX) }
             saved = setup.copy(
                 id = free(setup.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(MAX_ID).trim('-').ifEmpty { "setup" }, "-", list.map { it.text("id") }),
                 name = free(setup.name.trim().take(MAX_NAME), " ", list.map { it.text("name") }),

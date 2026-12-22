@@ -3,6 +3,7 @@ package app.localchat.core
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import org.junit.rules.ExternalResource
 
@@ -24,8 +25,11 @@ class FakeServer : ExternalResource() {
         server.createContext(path) { exchange -> exchange.use(answer) }
     }
 
+    /** What was sent to the paths that have a plain answer. */
+    val sent = CopyOnWriteArrayList<String>()
+
     /** Answers [path] with [text]. */
-    fun on(path: String, text: String, status: Int = 200) = on(path) { it.say(text, status) }
+    fun on(path: String, text: String, status: Int = 200) = on(path) { it.requestBody.readBytes().decodeToString().takeIf(String::isNotEmpty)?.let(sent::add); it.say(text, status) }
 }
 
 fun HttpExchange.say(text: String, status: Int = 200) {

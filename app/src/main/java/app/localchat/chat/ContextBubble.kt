@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.localchat.AppViewModel
+import app.localchat.core.tr
 import app.localchat.server.Models
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -94,7 +95,7 @@ fun ContextBubble(vm: AppViewModel, onClose: () -> Unit) = Bubble(onClose) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Icon(Icons.Outlined.Compress, null, Modifier.padding(end = 8.dp).size(18.dp))
-        Text("Compact conversation")
+        Text(tr("Compact conversation"))
     }
 }
 
@@ -104,20 +105,20 @@ private fun Fullness(stats: ContextStats) = Column(verticalArrangement = Arrange
     val used = stats.used
     val percent = stats.percent
     if (used == null) {
-        Text("No figures yet", style = MaterialTheme.typography.titleMedium)
-        Quiet("LocalAI sends these with each reply and does not keep them. They show here after the next reply.")
-        if (stats.window > 0) Figure("Context window", "%,d tokens".format(stats.window))
+        Text(tr("No figures yet"), style = MaterialTheme.typography.titleMedium)
+        Quiet(tr("LocalAI sends these with each reply and does not keep them. They show here after the next reply."))
+        if (stats.window > 0) Figure(tr("Context window"), tr("%,d tokens").format(stats.window))
         return@Column
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (percent != null) "$percent%" else "%,d".format(used), Modifier.alignByBaseline(), color = fullness(stats), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Quiet(if (percent != null) "of the context used" else "tokens in the context", Modifier.alignByBaseline())
+        Quiet(if (percent != null) tr("of the context used") else tr("tokens in the context"), Modifier.alignByBaseline())
     }
     if (percent != null) {
         LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().height(8.dp), color = fullness(stats), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {})
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Quiet("%,d of %,d tokens".format(used, stats.window))
-            Quiet("%,d left".format(stats.left))
+            Quiet(tr("%,d of %,d tokens").format(used, stats.window))
+            Quiet(tr("%,d left").format(stats.left))
         }
     }
 }
@@ -126,22 +127,22 @@ private fun Fullness(stats: ContextStats) = Column(verticalArrangement = Arrange
 private fun NearlyFull() = Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = MaterialTheme.shapes.medium) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp))
-        Text("This chat is close to the limit. Compacting gives the model a summary of the older messages. You keep every message.", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("This chat is close to the limit. Compacting gives the model a summary of the older messages. You keep every message."), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 /** What the [last] request used. While a reply streams, its [live] speed stands in for the measured one, which comes when it ends. */
 @Composable
 private fun LastRequest(last: Usage, stats: ContextStats, backend: String?, firstToken: Duration?, live: Double?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text("Last request", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    if (last.model.isNotEmpty()) Figure("Model", last.model)
-    if (backend != "") Figure("Backend", backend ?: "…")
-    Figure("Tokens in", "%,d".format(last.used))
-    if (last.completion > 0) Figure("Tokens out", "%,d".format(last.completion))
-    firstToken?.let { Figure("Time to first token", took(it)) }
-    if (last.promptMs > 0) Figure("Prompt processing", took(last.promptMs.milliseconds))
-    if (live != null) Figure("Speed, estimated", "≈" + rate(live)) else if (last.speed > 0) Figure("Speed", rate(last.speed))
-    stats.average?.let { Figure("Average of the last ${stats.averaged} requests", rate(it)) }
+    Text(tr("Last request"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    if (last.model.isNotEmpty()) Figure(tr("Model"), last.model)
+    if (backend != "") Figure(tr("Backend"), backend ?: "…")
+    Figure(tr("Tokens in"), "%,d".format(last.used))
+    if (last.completion > 0) Figure(tr("Tokens out"), "%,d".format(last.completion))
+    firstToken?.let { Figure(tr("Time to first token"), took(it)) }
+    if (last.promptMs > 0) Figure(tr("Prompt processing"), took(last.promptMs.milliseconds))
+    if (live != null) Figure(tr("Speed, estimated"), "≈" + rate(live)) else if (last.speed > 0) Figure(tr("Speed"), rate(last.speed))
+    stats.average?.let { Figure(tr("Average of the last {} requests", stats.averaged), rate(it)) }
 }
 
 /** One figure: what it is, and its value at the end of the line; the two are read out together. */
@@ -161,9 +162,9 @@ fun rate(speed: Double) = (if (speed >= 10) "${speed.roundToInt()}" else "%.1f".
 fun took(time: Duration): String {
     val seconds = time.toDouble(DurationUnit.SECONDS)
     return when {
-        seconds < 9.95 -> "%.1f s".format(seconds.coerceAtLeast(0.1))
-        seconds < 59.5 -> "${seconds.roundToInt()} s"
-        else -> seconds.roundToInt().let { "${it / 60} min ${it % 60} s" }
+        seconds < 9.95 -> tr("%.1f s").format(seconds.coerceAtLeast(0.1))
+        seconds < 59.5 -> tr("{} s", seconds.roundToInt())
+        else -> seconds.roundToInt().let { tr("{} min {} s", it / 60, it % 60) }
     }
 }
 

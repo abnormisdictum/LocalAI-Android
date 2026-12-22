@@ -1,0 +1,156 @@
+package app.localchat.ui
+
+import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.localchat.core.number
+import app.localchat.core.text
+import app.localchat.create.icon
+import kotlinx.coroutines.delay
+
+/** A plain card that holds [content], under a [title] when it has one. */
+@Composable
+fun Tray(title: String = "", modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Card(
+    shape = MaterialTheme.shapes.extraLarge,
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    modifier = modifier.fillMaxWidth(),
+) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
+}
+
+/** A page of [Tray]s and buttons, one under the other. */
+@Composable
+fun Stack(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ListPadding), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+
+/** Chips of which one is [picked]: each of [options] is a value and the words for it. */
+@Composable
+fun <T> OneOf(options: List<Pair<T, String>>, picked: T, onPick: (T) -> Unit, more: @Composable () -> Unit = {}) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    options.forEach { (value, label) -> FilterChip(value == picked, onClick = { onPick(value) }, label = { Text(label) }) }
+    more()
+}
+
+/** [OneOf] under its [title]. */
+@Composable
+fun <T> Choice(title: String, options: List<Pair<T, String>>, picked: T, onPick: (T) -> Unit) = Column {
+    Text(title, style = MaterialTheme.typography.titleSmall)
+    OneOf(options, picked, onPick)
+}
+
+/** Buttons side by side, wrapping where the screen ends. */
+@Composable
+fun Buttons(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+
+/** What to do first with what is shown: a filled button. */
+@Composable
+fun MainButton(label: String, icon: ImageVector, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) = Button(onClick, modifier, enabled) { Labelled(label, icon) }
+
+/** What else can be done: a softer button. */
+@Composable
+fun SideButton(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) = FilledTonalButton(onClick, enabled = enabled) { Labelled(label, icon) }
+
+@Composable
+private fun Labelled(label: String, icon: ImageVector) {
+    Icon(icon, null, Modifier.padding(end = 8.dp).size(18.dp))
+    Text(label)
+}
+
+/** A row that shows which of [options] (value to words) is [selected] and lists them when tapped; [gone] stands for one that isn't offered. */
+@Composable
+fun <T> Picker(label: String, icon: ImageVector, selected: T, options: Map<T, String>, gone: String = "", onSelect: (T) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    Item(options[selected] ?: gone, icon, label, onClick = { open = true }, trailing = { Icon(Icons.Filled.ArrowDropDown, null) })
+    DropdownMenu(open, onDismissRequest = { open = false }) {
+        options.forEach { (value, text) -> DropdownMenuItem({ Text(text) }, onClick = { open = false; onSelect(value) }) }
+    }
+}
+
+/** An amount of [bytes] in words, such as "4.8 GB". */
+@Composable
+fun amount(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+
+/** How full something is: a name, the amount in words and a bar. */
+@Composable
+fun Meter(title: String, detail: String, part: Float, color: Color = MaterialTheme.colorScheme.primary) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    LinearProgressIndicator(progress = { part.coerceIn(0f, 1f) }, color = color, modifier = Modifier.fillMaxWidth())
+}
+
+/** A few numbers side by side, each over what it counts. */
+@Composable
+fun Figures(vararg figures: Pair<String, String>) = Row(Modifier.fillMaxWidth()) {
+    figures.forEach { (number, name) ->
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(number, style = MaterialTheme.typography.headlineSmall)
+            Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The parts of a screen, of which one ([at]) is shown. */
+@Composable
+fun Tabs(at: Int, vararg titles: String, onPick: (Int) -> Unit) = PrimaryTabRow(at, containerColor = MaterialTheme.colorScheme.background) {
+    titles.forEachIndexed { index, title -> Tab(at == index, onClick = { onPick(index) }, text = { Text(title) }) }
+}
+
+/** Does [work] now and every [pace] milliseconds after it, while the screen is looked at. */
+@Composable
+fun WhileSeen(key: Any?, pace: () -> Long, work: suspend () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, key) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                work()
+                delay(pace())
+            }
+        }
+    }
+}

@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
+import app.localchat.core.tr
 import app.localchat.projects.ProjectPicker
 import app.localchat.projects.Projects
 import app.localchat.ui.AskText
@@ -67,26 +68,26 @@ fun ChatMenu(vm: AppViewModel) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
     Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Chat options") }
+        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, tr("Chat options")) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val item = @Composable { label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, action: () -> Unit ->
                 DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, null) }, enabled = enabled, onClick = { menu = false; action() })
             }
-            item("Rename", Icons.Outlined.DriveFileRenameOutline, !vm.conversation.busy) { dialog = "rename" }
-            item("Chat settings", Icons.Outlined.Tune, true) { dialog = "settings" }
-            item("Regenerate last reply", Icons.Outlined.Refresh, !vm.conversation.busy && vm.conversation.lines.isNotEmpty()) { vm.conversation.regenerate() }
-            item("Compact conversation", Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting) { vm.conversation.compact() }
+            item(tr("Rename"), Icons.Outlined.DriveFileRenameOutline, !vm.conversation.busy) { dialog = "rename" }
+            item(tr("Chat settings"), Icons.Outlined.Tune, true) { dialog = "settings" }
+            item(tr("Regenerate last reply"), Icons.Outlined.Refresh, !vm.conversation.busy && vm.conversation.lines.isNotEmpty()) { vm.conversation.regenerate() }
+            item(tr("Compact conversation"), Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting) { vm.conversation.compact() }
             HorizontalDivider()
-            item("Clear conversation", Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
-            item("Delete chat", Icons.Outlined.Delete, true) { dialog = "delete" }
+            item(tr("Clear conversation"), Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
+            item(tr("Delete chat"), Icons.Outlined.Delete, true) { dialog = "delete" }
         }
     }
     val close = { dialog = "" }
     when (dialog) {
-        "rename" -> AskText("Rename chat", "Name", Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = "Rename", onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
+        "rename" -> AskText(tr("Rename chat"), tr("Name"), Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = tr("Rename"), onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
         "settings" -> ChatSettingsSheet(vm, onDismiss = close)
-        "clear" -> Confirm("Clear this conversation?", "The model forgets everything said so far. The chat stays, empty.", "Clear", onConfirm = { close(); vm.conversation.clear() }, onDismiss = close)
-        "delete" -> Confirm("Delete this chat?", "This removes the conversation from the server.", "Delete", onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
+        "clear" -> Confirm(tr("Clear this conversation?"), tr("The model forgets everything said so far. The chat stays, empty."), tr("Clear"), onConfirm = { close(); vm.conversation.clear() }, onDismiss = close)
+        "delete" -> Confirm(tr("Delete this chat?"), tr("This removes the conversation from the server."), tr("Delete"), onConfirm = { close(); vm.delete(chat) }, onDismiss = close)
     }
 }
 
@@ -103,21 +104,21 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Text("Chat settings", style = MaterialTheme.typography.titleLarge)
+            Text(tr("Chat settings"), style = MaterialTheme.typography.titleLarge)
             Status(remote)
             // Without what the server has there is nothing to save: empty fields would replace it.
             val current = edits ?: remote.data ?: return@Column
             if (!vm.projects.off) ChatProjects(vm)
-            Hint("These apply to this chat only, from the next reply on.")
-            Field(current.systemPrompt, { set(current.copy(systemPrompt = it)) }, "Extra instructions", Icons.AutoMirrored.Outlined.Notes, lines = 3)
-            OptionalSlider("Creativity", "Lower is more focused, higher is more inventive.", current.temperature, 0f..2f, 0.7) { set(current.copy(temperature = it)) }
+            Hint(tr("These apply to this chat only, from the next reply on."))
+            Field(current.systemPrompt, { set(current.copy(systemPrompt = it)) }, tr("Extra instructions"), Icons.AutoMirrored.Outlined.Notes, lines = 3)
+            OptionalSlider(tr("Creativity"), tr("Lower is more focused, higher is more inventive."), current.temperature, 0f..2f, 0.7) { set(current.copy(temperature = it)) }
             EffortChoice(current.reasoningEffort) { set(current.copy(reasoningEffort = it)) }
             if (dev) {
-                OptionalSlider("Top P", "Only the likeliest words that add up to this share are considered.", current.topP, 0.01f..1f, 0.9) { set(current.copy(topP = it)) }
-                NumberField("Top K (empty for default)", current.topK) { set(current.copy(topK = it)) }
-                NumberField("Context size in tokens (empty for the model's)", current.contextSize.takeIf { it > 0 }) { set(current.copy(contextSize = it ?: 0)) }
+                OptionalSlider(tr("Top P"), tr("Only the likeliest words that add up to this share are considered."), current.topP, 0.01f..1f, 0.9) { set(current.copy(topP = it)) }
+                NumberField(tr("Top K (empty for default)"), current.topK) { set(current.copy(topK = it)) }
+                NumberField(tr("Context size in tokens (empty for the model's)"), current.contextSize.takeIf { it > 0 }) { set(current.copy(contextSize = it ?: 0)) }
             }
-            Button(onClick = { remote.act { vm.conversation.saveSettings(current); onDismiss() } }, enabled = !remote.busy, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+            Button(onClick = { remote.act { vm.conversation.saveSettings(current); onDismiss() } }, enabled = !remote.busy, modifier = Modifier.fillMaxWidth()) { Text(tr("Save")) }
         }
     }
 }
@@ -131,31 +132,31 @@ private fun ChatSettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
 private fun ChatProjects(vm: AppViewModel) {
     val chat = vm.conversation.current ?: return
     var picking by remember { mutableStateOf("") }
-    val name = { id: String -> vm.projects.named(id)?.name ?: "A removed project" }
-    Panel("Project", Icons.Outlined.Folder, if (chat.projectId.isEmpty()) "No project" else name(chat.projectId)) {
+    val name = { id: String -> vm.projects.named(id)?.name ?: tr("A removed project") }
+    Panel(tr("Project"), Icons.Outlined.Folder, if (chat.projectId.isEmpty()) tr("No project") else name(chat.projectId)) {
         PanelRow(
-            "Home project",
-            if (vm.conversation.busy) "Wait for the reply to finish." else "Its files, memory and tool choices apply here. Switches you set in this chat stay.",
+            tr("Home project"),
+            if (vm.conversation.busy) tr("Wait for the reply to finish.") else tr("Its files, memory and tool choices apply here. Switches you set in this chat stay."),
             onClick = { picking = "home" }.takeUnless { vm.conversation.busy },
         )
-        Text("Also reads from", style = MaterialTheme.typography.labelLarge)
+        Text(tr("Also reads from"), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             chat.pulled.forEach { id ->
                 InputChip(
                     selected = false,
                     onClick = { vm.conversation.pull(chat.pulled - id) },
                     label = { Text(name(id)) },
-                    trailingIcon = { Icon(Icons.Outlined.Close, "Stop reading from ${name(id)}", Modifier.size(InputChipDefaults.IconSize)) },
+                    trailingIcon = { Icon(Icons.Outlined.Close, tr("Stop reading from {}", name(id)), Modifier.size(InputChipDefaults.IconSize)) },
                 )
             }
-            if (chat.pulled.size < Projects.PULL_MAX) AssistChip(onClick = { picking = "pull" }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Outlined.Add, null) })
+            if (chat.pulled.size < Projects.PULL_MAX) AssistChip(onClick = { picking = "pull" }, label = { Text(tr("Add")) }, leadingIcon = { Icon(Icons.Outlined.Add, null) })
         }
     }
     val close = { picking = "" }
     when (picking) {
-        "home" -> ProjectPicker("Move this chat to", vm.projects.usable, chat.projectId, "No project", onDismiss = close, onPick = { close(); vm.conversation.moveTo(it?.id.orEmpty()) })
+        "home" -> ProjectPicker(tr("Move this chat to"), vm.projects.usable, chat.projectId, tr("No project"), onDismiss = close, onPick = { close(); vm.conversation.moveTo(it?.id.orEmpty()) })
         "pull" -> ProjectPicker(
-            "Also read from", vm.projects.readable.filter { it.id != chat.projectId && it.id !in chat.pulled }, null, null,
+            tr("Also read from"), vm.projects.readable.filter { it.id != chat.projectId && it.id !in chat.pulled }, null, null,
             onDismiss = close, onPick = { picked -> close(); picked?.let { vm.conversation.pull(chat.pulled + it.id) } },
         )
     }

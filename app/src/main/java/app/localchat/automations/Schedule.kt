@@ -1,5 +1,6 @@
 package app.localchat.automations
 
+import app.localchat.core.tr
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -8,8 +9,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** How often an automation runs, in the choices of LocalAI's own web interface; [CRON] is any other schedule, as the server writes it. */
-enum class Repeat(val label: String) {
-    DAILY("Every day"), WEEKDAYS("Weekdays"), WEEKLY("Weekly"), ONCE("Once"), MONTHLY("Monthly"), HOURS("Every few hours"), MINUTES("Every few minutes"), CRON("Advanced")
+enum class Repeat(private val words: String) {
+    DAILY("Every day"), WEEKDAYS("Weekdays"), WEEKLY("Weekly"), ONCE("Once"), MONTHLY("Monthly"), HOURS("Every few hours"), MINUTES("Every few minutes"), CRON("Advanced");
+
+    val label get() = tr(words)
 }
 
 /** When an automation runs, as its form shows it; [text] is the server's words for it. Each [Repeat] uses only its own parts. */
@@ -38,9 +41,9 @@ data class Schedule(
     /** What is still missing, in words; null when it can be asked of the server. */
     val problem
         get() = when {
-            repeat == Repeat.WEEKLY && days.isEmpty() -> "Choose at least one day."
-            repeat == Repeat.ONCE && date.isEmpty() -> "Choose the date."
-            repeat == Repeat.CRON && cron.isBlank() -> "Write the schedule."
+            repeat == Repeat.WEEKLY && days.isEmpty() -> tr("Choose at least one day.")
+            repeat == Repeat.ONCE && date.isEmpty() -> tr("Choose the date.")
+            repeat == Repeat.CRON && cron.isBlank() -> tr("Write the schedule.")
             else -> null
         }
 
@@ -72,9 +75,9 @@ data class Schedule(
 fun moment(time: String, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
     val at = runCatching { OffsetDateTime.parse(time).atZoneSameInstant(zone) }.getOrNull() ?: return ""
     val day = when (val date = at.toLocalDate()) {
-        today -> "Today"
-        today.plusDays(1) -> "Tomorrow"
-        today.minusDays(1) -> "Yesterday"
+        today -> tr("Today")
+        today.plusDays(1) -> tr("Tomorrow")
+        today.minusDays(1) -> tr("Yesterday")
         else -> date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "EEE d MMM" else "d MMM yyyy"))
     }
     return "$day " + at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))

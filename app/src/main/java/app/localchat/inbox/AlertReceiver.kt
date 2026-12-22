@@ -10,6 +10,8 @@ import androidx.core.app.RemoteInput
 import app.localchat.chat.Chats
 import app.localchat.core.Http
 import app.localchat.core.ServerError
+import app.localchat.core.tr
+import app.localchat.phone.Widget
 import app.localchat.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +29,7 @@ class AlertReceiver : BroadcastReceiver() {
                 withTimeout(LONGEST_MS) { act(Http(Settings(context).load()), alerts, tag, intent) }
             } catch (failure: Exception) {
                 val answered = failure is ServerError && failure.code == 409
-                alerts.result(tag, if (answered) "Already answered" else "That didn't reach your server", if (answered) "Someone answered first, or it timed out." else "Open the app to try again.")
+                alerts.result(tag, if (answered) tr("Already answered") else tr("That didn't reach your server"), if (answered) tr("Someone answered first, or it timed out.") else tr("Open the app to try again."))
             } finally {
                 pending.finish()
             }
@@ -39,6 +41,7 @@ class AlertReceiver : BroadcastReceiver() {
             ANSWER -> {
                 http.answer(Call(intent.getStringExtra(METHOD)!!, intent.getStringExtra(PATH)!!, intent.getStringExtra(JSON)!!))
                 alerts.cancel(tag)
+                Widget.refresh(alerts.context)
             }
             READ -> {
                 http.readNews(intent.getLongExtra(ITEM, 0))
@@ -48,7 +51,7 @@ class AlertReceiver : BroadcastReceiver() {
                 val words = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WORDS)?.toString()?.trim().orEmpty()
                 val chat = intent.getStringExtra(CHAT)!!
                 if (words.isNotEmpty()) Chats.send(http, chat, words)
-                alerts.result(tag, if (words.isEmpty()) "Nothing was sent" else "Sent", words) // Android shows the reply as on its way until the notification changes
+                alerts.result(tag, if (words.isEmpty()) tr("Nothing was sent") else tr("Sent"), words) // Android shows the reply as on its way until the notification changes
                 if (words.isNotEmpty()) alerts.await(alerts.awaited.value + chat)
             }
         }

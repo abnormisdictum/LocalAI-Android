@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.GridView
@@ -36,15 +37,17 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.core.tr
 
 /** A place the dock leads to. */
 private class Destination(val place: Place, val label: String, val icon: ImageVector)
 
-private val DOCK = listOf(
-    Destination(Place.CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
-    Destination(Place.LIBRARY, "Library", Icons.Outlined.CollectionsBookmark),
-    Destination(Place.AGENTS, "Agents", Icons.Outlined.SmartToy),
-    Destination(Place.MORE, "More", Icons.Outlined.GridView),
+private val DOCK get() = listOf(
+    Destination(Place.CHAT, tr("Chat"), Icons.AutoMirrored.Outlined.Chat),
+    Destination(Place.CREATE, tr("Create"), Icons.Outlined.AutoAwesome),
+    Destination(Place.LIBRARY, tr("Library"), Icons.Outlined.CollectionsBookmark),
+    Destination(Place.AGENTS, tr("Agents"), Icons.Outlined.SmartToy),
+    Destination(Place.MORE, tr("More"), Icons.Outlined.GridView),
 )
 
 /** The floating bar of the main places, with the current one highlighted and [news], how much is new, on More. */
@@ -98,7 +101,7 @@ private fun DockButton(open: Boolean, news: Int, onClick: () -> Unit) = Surface(
     modifier = Modifier.size(56.dp),
 ) {
     Box(contentAlignment = Alignment.Center) {
-        Marked(news) { Icon(if (open) Icons.Outlined.Close else Icons.Outlined.Apps, if (open) "Close navigation" else "Open navigation") }
+        Marked(news) { Icon(if (open) Icons.Outlined.Close else Icons.Outlined.Apps, if (open) tr("Close navigation") else tr("Open navigation")) }
     }
 }
 
