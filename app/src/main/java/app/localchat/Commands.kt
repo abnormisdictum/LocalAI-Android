@@ -3,6 +3,8 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.objects
+import app.localchat.core.text
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
@@ -130,10 +132,10 @@ object Commands {
     }
 
     /** The commands in the person's commands.json. */
-    fun own(json: JSONObject): List<OwnCommand> = Json.objects(json.optJSONArray("commands")).map { command ->
+    fun own(json: JSONObject): List<OwnCommand> = json.objects("commands").map { command ->
         OwnCommand(
-            command.optString("name"), command.optString("description"), command.optString("template"),
-            Json.objects(command.optJSONArray("args")).map { it.optString("name") to it.optString("default") }, command.optString("tool"),
+            command.text("name"), command.text("description"), command.text("template"),
+            command.objects("args").map { it.text("name") to it.text("default") }, command.text("tool"),
         )
     }.filter { it.name.isNotEmpty() && (it.template.isNotEmpty() || it.tool.isNotEmpty()) }
 }
@@ -144,11 +146,11 @@ class CommandBook(private val session: Session, private val chat: () -> ToolsOf)
 
     /** Reads the names; a part the server doesn't give (skills or files switched off) is left empty. */
     suspend fun load() = coroutineScope {
-        val config = session.config
+        val http = session.http
         val about = chat()
-        val tools = async { runCatching { Tools.of(config, about) }.getOrDefault(emptyList()) }
-        val agents = async { runCatching { Agents.list(config) }.getOrDefault(emptyList()) }
-        val own = async { runCatching { Commands.own(HomeFiles.read(config, "commands").data) }.getOrDefault(emptyList()) }
+        val tools = async { runCatching { Tools.of(http, about) }.getOrDefault(emptyList()) }
+        val agents = async { runCatching { Agents.list(http) }.getOrDefault(emptyList()) }
+        val own = async { runCatching { Commands.own(HomeFiles.read(http, "commands").data) }.getOrDefault(emptyList()) }
         names = CommandNames(
             skills = tools.await().filter { it.kind == SwitchKind.SKILL && it.on },
             agents = agents.await(),

@@ -1,6 +1,8 @@
 package app.localchat.browser
 
 import android.content.Context
+import app.localchat.core.text
+import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.WebExtension
 
@@ -19,7 +21,7 @@ object ExtensionCheck {
         val files = context.assets.list(dir).orEmpty().toSet()
         if ("manifest.json" !in files) return "manifest.json is missing from the app"
         val manifest = JSONObject(context.assets.open("$dir/manifest.json").bufferedReader().use { it.readText() })
-        val locale = manifest.optString("default_locale")
+        val locale = manifest.text("default_locale")
         when {
             locale.isNotEmpty() && "_locales" !in files -> "its _locales folder is missing from the app"
             locale.isNotEmpty() && "messages.json" !in context.assets.list("$dir/_locales/$locale").orEmpty() -> "_locales/$locale/messages.json is missing from the app"

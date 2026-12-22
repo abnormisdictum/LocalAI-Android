@@ -2,6 +2,8 @@ package app.localchat.browser
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateMapOf
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
@@ -9,8 +11,6 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Firefox's engine, started once in the browser's own process, with one sealed-off tab per chat.

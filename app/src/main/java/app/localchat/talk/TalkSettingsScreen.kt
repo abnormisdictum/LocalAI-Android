@@ -16,12 +16,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -35,9 +34,11 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -82,13 +83,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import app.localchat.Agents
-import app.localchat.Errors
 import app.localchat.InstalledModel
 import app.localchat.Models
 import app.localchat.Thinking
+import app.localchat.core.Errors
+import app.localchat.core.models
 import app.localchat.ui.EffortChoice
 import app.localchat.ui.Field
 import app.localchat.ui.FormGroup
@@ -99,13 +100,13 @@ import app.localchat.ui.Panel
 import app.localchat.ui.PanelRow
 import app.localchat.ui.SecretField
 import app.localchat.ui.Section
-import app.localchat.ui.SwitchRow
 import app.localchat.ui.SettingSlider
+import app.localchat.ui.SwitchRow
 import app.localchat.ui.TextEditor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * The Talk assistant's own settings (mockup Q), apart from the app's: how it starts, its own server,
@@ -123,7 +124,7 @@ fun TalkSettingsScreen(prefs: TalkPrefs, onBack: () -> Unit) = Section("Talk ass
         AssistantPanel(prefs)
         ConnectionPanel(prefs)
         // Lists come from the server set now: a new connection reads them afresh.
-        key(prefs.settings.connection) {
+        key(prefs.settings.http) {
             WhoAnswersPanel(prefs)
             PromptPanel(prefs)
             SpeechPanel(prefs)
@@ -237,9 +238,9 @@ private fun ConnectionPanel(prefs: TalkPrefs) {
 /** Who answers (mockup I): a saved agent or a model on Talk's server; the talk window can switch it too. */
 @Composable
 private fun WhoAnswersPanel(prefs: TalkPrefs) {
-    val connection = prefs.settings.connection
+    val connection = prefs.settings.http
     val agents by produceState(emptyList<Target>()) { value = runCatching { Agents.list(connection).map { Target(it.model, it.id, it.name) } }.getOrDefault(emptyList()) }
-    val models by produceState(emptyList<String>()) { value = runCatching { Models.installed(connection) }.getOrDefault(emptyList()) }
+    val models by produceState(emptyList<String>()) { value = runCatching { connection.models() }.getOrDefault(emptyList()) }
     val chosen = prefs.settings.target
     val listed = listOf(Target("") to "The server's first model") + agents.map { it to "${it.label} · agent" } + models.map { Target(it) to it }
     // An agent is kept by its id alone, so it is found in the list by that; one the server no longer lists still shows by name.
@@ -458,8 +459,8 @@ private fun AdvancedPanel(prefs: TalkPrefs) {
         )
         Hint("Separate from the app's Developer mode. Your choices stay when you turn it off.")
         if (!talk.advanced) return@Panel
-        val hears by produceState(emptyList<String>(), talk.connection) { value = runCatching { Speech.serverModels(talk.connection, Speech.HEARS) }.getOrDefault(emptyList()) }
-        val speaks by produceState(emptyList<String>(), talk.connection) { value = runCatching { Speech.serverModels(talk.connection, Speech.SPEAKS) }.getOrDefault(emptyList()) }
+        val hears by produceState(emptyList<String>(), talk.connection) { value = runCatching { Speech.serverModels(talk.http, Speech.HEARS) }.getOrDefault(emptyList()) }
+        val speaks by produceState(emptyList<String>(), talk.connection) { value = runCatching { Speech.serverModels(talk.http, Speech.SPEAKS) }.getOrDefault(emptyList()) }
         FormGroup("On the talk server") {
             Pick("Speech to text", Icons.Outlined.Dns, listOf("" to "First one the server has") + hears.map { it to it }, talk.serverStt) { model -> prefs.update { it.copy(serverStt = model) } }
             Pick("Voice model", Icons.Outlined.Dns, listOf("" to "First one the server has") + speaks.map { it to it }, talk.serverTts) { model -> prefs.update { it.copy(serverTts = model) } }
@@ -519,7 +520,7 @@ private fun PhoneModel(prefs: TalkPrefs, context: Context, stage: Stage) {
                         busy = true
                         status = null
                         scope.launch {
-                            status = runCatching { VoiceModels.fetch(context, talk.connection, stage, path.trim(), sha) }
+                            status = runCatching { VoiceModels.fetch(context, talk.http, stage, path.trim(), sha) }
                                 .onSuccess {
                                     prefs.update { it.copy(sources = it.sources + (stage to path.trim())) }
                                     if (stage == Stage.WAKE) WakeService.restart(context)

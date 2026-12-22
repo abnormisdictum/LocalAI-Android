@@ -32,7 +32,7 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
 
     /** Reads the list. A chat that stopped working while not on screen becomes unread; while any works, it is read again soon. */
     suspend fun load(): Unit = reading.withLock {
-        val fresh = Chats.list(session.config)
+        val fresh = Chats.list(session.http)
         val running = fresh.filter { it.running }.map { it.id }.toSet()
         chats.filter { it.running && it.id !in running && it.id != onScreen() }.forEach { finishedElsewhere(it.id) }
         chats = fresh
@@ -67,26 +67,26 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
     }
 
     suspend fun rename(chat: Chat, title: String) {
-        Chats.rename(session.config, chat.id, title)
+        Chats.rename(session.http, chat.id, title)
         load()
     }
 
     suspend fun delete(chat: Chat) {
-        Chats.delete(session.config, chat.id)
+        Chats.delete(session.http, chat.id)
         load()
     }
 
     /** A copy of the whole chat, as a new chat. */
-    suspend fun duplicate(chat: Chat): Chat = Chats.fork(session.config, chat.id, null).also { load() }
+    suspend fun duplicate(chat: Chat): Chat = Chats.fork(session.http, chat.id, null).also { load() }
 
     /** A title for [chat] written by its model, for the rename dialog. */
-    suspend fun suggestTitle(chat: Chat) = Titles.suggest(session.config, modelOf(chat), Chats.lines(session.config, chat.id))
+    suspend fun suggestTitle(chat: Chat) = Titles.suggest(session.http, modelOf(chat), Chats.lines(session.http, chat.id))
 
     /** Once the first reply is in, names the chat after what it is about, unless the person named it. Returns the new title. */
     suspend fun nameIfNeeded(id: String, lines: List<Line>): String? {
         val chat = chats.firstOrNull { it.id == id } ?: return null
         if (lines.none { it.role == "assistant" } || !named.add(id)) return null // tried once, after the first reply
-        return Titles.name(session.config, id, chat.title, modelOf(chat), lines)?.also { load() }
+        return Titles.name(session.http, id, chat.title, modelOf(chat), lines)?.also { load() }
     }
 
     fun modelOf(chat: Chat) = chat.model.ifBlank { session.config.model }

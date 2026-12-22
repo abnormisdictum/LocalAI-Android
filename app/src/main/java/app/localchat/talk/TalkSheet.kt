@@ -64,8 +64,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.localchat.Branding
 import app.localchat.Replies
+import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.webPage
@@ -183,7 +183,7 @@ private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spaced
     )
     talk.doing?.let { if (talk.reply.isEmpty() && it.waits) Waiting(it, talk) else DoingRow(it, talk) }
     talk.asks.forEach { ask ->
-        AskCard(ask, webPage(talk.connection, Page(Place.CHAT, talk.thread?.id.orEmpty()).web.orEmpty()).orEmpty(), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
+        AskCard(ask, talk.connection.webPage(Page(Place.CHAT, talk.thread?.id.orEmpty()).web.orEmpty()).orEmpty(), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
     }
     if (talk.phase == Phase.ANSWERING) Hint(
         when {

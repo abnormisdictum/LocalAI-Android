@@ -80,8 +80,8 @@ private data class Nested(val folder: String = "", val file: String = "", val sk
  */
 @Composable
 fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -> Unit) {
-    val config = vm.session.config
-    val remote = rememberRemote { Projects.get(config, id) }
+    val http = vm.session.http
+    val remote = rememberRemote { Projects.get(http, id) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var asking by remember { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -89,20 +89,20 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
     val project = remote.data
     // Tool defaults changed and not saved yet: kept while other tabs are read.
     var tools by rememberSaveable { mutableStateOf<Pair<ToolLists, ToolLists>?>(null) }
-    if (newAgent && project != null) return AgentEditor(config, Agent(model = config.model, projectId = project.id), onDone = { newAgent = false; tab = tabs.indexOf("Agents") })
+    if (newAgent && project != null) return AgentEditor(http, Agent(model = http.config.model, projectId = project.id), onDone = { newAgent = false; tab = tabs.indexOf("Agents") })
     var opened by rememberSaveable { mutableStateOf<Nested?>(null) }
     if (project != null) opened?.let { return ProjectPage(vm, project, it, onOpen = { next -> opened = next }) }
     if (editing && project != null) return ProjectEditor(vm, project, onDone = { editing = false; remote.reload() }, onBack = { editing = false })
-    val usedByTalk = id == talkProject(LocalContext.current, config)
+    val usedByTalk = id == talkProject(LocalContext.current, http)
     val chat = { chat: Chat -> vm.open(chat); go(Trail.HOME) }
     Section(project?.name ?: "Project", onBack, remote, edited = tools != null, actions = {
         if (project != null) {
             if (project.active) IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Edit project") }
-            ProjectMenu(project, onArchive = { if (usedByTalk) asking = "archive" else remote.act { Projects.archive(config, id) } }, onRestore = { remote.act { Projects.restore(config, id) } }, onDelete = { asking = "delete" })
+            ProjectMenu(project, onArchive = { if (usedByTalk) asking = "archive" else remote.act { Projects.archive(http, id) } }, onRestore = { remote.act { Projects.restore(http, id) } }, onDelete = { asking = "delete" })
         }
     }) {
         project ?: return@Section
-        Header(project, onRestore = { remote.act { Projects.restore(config, id) } })
+        Header(project, onRestore = { remote.act { Projects.restore(http, id) } })
         if (project.broken) return@Section
         PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = MaterialTheme.colorScheme.background) {
             tabs.forEachIndexed { index, title -> Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) }) }
@@ -111,13 +111,13 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
             when (tabs[tab]) {
                 "Overview" -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Trail.HOME) })
                 "Chats" -> ChatsTab(vm, project, onChat = chat)
-                "Files" -> ProjectFiles(config, project) { folder, path -> opened = if (folder) Nested(folder = path) else Nested(file = path) }
+                "Files" -> ProjectFiles(http, project) { folder, path -> opened = if (folder) Nested(folder = path) else Nested(file = path) }
                 "Memory" -> MemoryTab(vm, project)
-                "Skills" -> ProjectSkills(config, project, onNew = { opened = Nested(newSkill = true) }, onOpen = { opened = Nested(skill = it) })
+                "Skills" -> ProjectSkills(http, project, onNew = { opened = Nested(newSkill = true) }, onOpen = { opened = Nested(skill = it) })
                 "Tool defaults" -> ToolsTab(vm, project, tools, onEdit = { tools = it }, onSaved = { tools = null; remote.reload() })
                 "Agents" -> AgentsTab(vm, project, onNew = { newAgent = true }, onChat = { agent -> vm.conversation.newChat(agent); go(Trail.HOME) })
-                "Automations" -> ProjectAutomations(config, project, onNew = { opened = Nested(agent = it.id) }, onOpen = { opened = Nested(automation = Saved(it)) }, onChat = vm::openChat)
-                "Connections" -> ProjectConnections(config, project)
+                "Automations" -> ProjectAutomations(http, project, onNew = { opened = Nested(agent = it.id) }, onOpen = { opened = Nested(automation = Saved(it)) }, onChat = vm::openChat)
+                "Connections" -> ProjectConnections(http, project)
             }
         }
     }
@@ -125,7 +125,7 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
     when (asking) {
         "archive" -> Confirm(
             "Archive “${project?.name}”?", "Talk keeps its talks in this project. If you archive it, the next talk restores it.", "Archive",
-            onConfirm = { close(); remote.act { Projects.archive(config, id) } }, onDismiss = close,
+            onConfirm = { close(); remote.act { Projects.archive(http, id) } }, onDismiss = close,
         )
         "delete" -> project?.let { DeleteProject(vm, it, usedByTalk, onConfirm = { close(); vm.projects.delete(it); onBack() }, onDismiss = close) }
     }
@@ -134,16 +134,16 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
 /** What was [opened] from a tab of the project, on a page of its own. */
 @Composable
 private fun ProjectPage(vm: AppViewModel, project: Project, opened: Nested, onOpen: (Nested?) -> Unit) {
-    val config = vm.session.config
+    val http = vm.session.http
     val back = { onOpen(null) }
     val ask = { path: String -> vm.askAbout(path, newChat = true) }
     when {
-        opened.folder.isNotEmpty() -> FilesScreen(config, vm.fileUploads, ask, back, start = opened.folder, title = if (opened.folder == project.files) "Files of ${project.name}" else Files.name(opened.folder))
-        opened.file.isNotEmpty() -> FileScreen(config, opened.file, ask, back)
+        opened.folder.isNotEmpty() -> FilesScreen(http, vm.fileUploads, ask, back, start = opened.folder, title = if (opened.folder == project.files) "Files of ${project.name}" else Files.name(opened.folder))
+        opened.file.isNotEmpty() -> FileScreen(http, opened.file, ask, back)
         opened.skill != null -> SkillPage(vm, opened.skill, back)
-        opened.newSkill -> SkillEditor(config, SkillDraft(source = SkillSource.PROJECT, project = project.id), onDone = back, onBack = back)
+        opened.newSkill -> SkillEditor(http, SkillDraft(source = SkillSource.PROJECT, project = project.id), onDone = back, onBack = back)
         opened.automation != null -> AutomationPage(vm, opened.automation, agents = null, back)
-        else -> AutomationEditor(config, AutomationDraft(agentId = opened.agent), onSaved = { onOpen(Nested(automation = it)) }, onBack = back)
+        else -> AutomationEditor(http, AutomationDraft(agentId = opened.agent), onSaved = { onOpen(Nested(automation = it)) }, onBack = back)
     }
 }
 
@@ -185,7 +185,7 @@ private fun Header(project: Project, onRestore: () -> Unit) = Column(Modifier.pa
 @Composable
 private fun DeleteProject(vm: AppViewModel, project: Project, usedByTalk: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     var triggers by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(project.id) { triggers = runCatching { Projects.triggerCount(vm.session.config, project.id) }.getOrNull() }
+    LaunchedEffect(project.id) { triggers = runCatching { Projects.triggerCount(vm.session.http, project.id) }.getOrNull() }
     val effects = listOfNotNull(
         "Agents that stop working: ${project.agentCount}".takeIf { project.agentCount > 0 },
         triggers?.takeIf { it > 0 }?.let { "Triggers of those agents that stop: $it" },
@@ -226,9 +226,9 @@ private fun Block(title: String = "", link: String = "", onLink: () -> Unit = {}
 /** Start here, the counts, three recent chats and the start of the memory. */
 @Composable
 private fun Overview(vm: AppViewModel, project: Project, onTab: (String) -> Unit, onChat: (Chat) -> Unit, onStart: () -> Unit) {
-    val config = vm.session.config
-    val chats = rememberRemote { Projects.chats(config, project.id) }
-    val memory = rememberRemote { runCatching { Projects.memory(config, project.id) }.getOrDefault(ProjectMemory()) }
+    val http = vm.session.http
+    val chats = rememberRemote { Projects.chats(http, project.id) }
+    val memory = rememberRemote { runCatching { Projects.memory(http, project.id) }.getOrDefault(ProjectMemory()) }
     Block("Start here") {
         Hint(if (project.archived) "Restore the project to start chats in it." else "A new chat gets this project's files, memory and tool choices.")
         Button(onClick = onStart, enabled = project.active) {
@@ -278,7 +278,7 @@ private fun ChatItem(chat: Chat, onOpen: () -> Unit) =
 /** Every chat of the project, newest first. */
 @Composable
 private fun ChatsTab(vm: AppViewModel, project: Project, onChat: (Chat) -> Unit) {
-    val chats = rememberRemote { Projects.chats(vm.session.config, project.id) }
+    val chats = rememberRemote { Projects.chats(vm.session.http, project.id) }
     Status(chats)
     if (chats.data?.isEmpty() == true) Hint("No chats in this project yet.")
     chats.data.orEmpty().forEach { ChatItem(it) { onChat(it) } }
@@ -290,11 +290,11 @@ private fun ChatsTab(vm: AppViewModel, project: Project, onChat: (Chat) -> Unit)
  */
 @Composable
 private fun MemoryTab(vm: AppViewModel, project: Project) {
-    val config = vm.session.config
-    val memory = rememberRemote { Projects.memory(config, project.id) }
+    val http = vm.session.http
+    val memory = rememberRemote { Projects.memory(http, project.id) }
     var editing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var naming by remember { mutableStateOf(false) }
-    val open = { file: String -> memory.act { editing = file to Projects.memoryText(config, project, file) } }
+    val open = { file: String -> memory.act { editing = file to Projects.memoryText(http, project, file) } }
     Hint("A short index that every chat in the project reads, and topic files it reads when needed. Changes apply to every chat in this project.")
     Status(memory)
     val data = memory.data ?: return
@@ -313,7 +313,7 @@ private fun MemoryTab(vm: AppViewModel, project: Project) {
     if (naming) NewMemoryFile(data, onDismiss = { naming = false }) { name -> naming = false; editing = name to "" }
     editing?.let { (file, text) ->
         TextEditor(file, text, monospace = true, problem = memory.error, onDismiss = { editing = null }, onDone = { next ->
-            memory.act { Projects.saveMemory(config, project, file, text, next); editing = null }
+            memory.act { Projects.saveMemory(http, project, file, text, next); editing = null }
         })
     }
 }
@@ -347,8 +347,8 @@ private fun NewMemoryFile(memory: ProjectMemory, onDismiss: () -> Unit, onName: 
 /** The attached tools and the limit (mockup E), changed here ([edits]: attached, then limit) and sent with Save. An archived project shows them only. */
 @Composable
 private fun ToolsTab(vm: AppViewModel, project: Project, edits: Pair<ToolLists, ToolLists>?, onEdit: (Pair<ToolLists, ToolLists>?) -> Unit, onSaved: () -> Unit) {
-    val config = vm.session.config
-    val choices = rememberRemote { Projects.choices(config, vm.session.models) }
+    val http = vm.session.http
+    val choices = rememberRemote { Projects.choices(http, vm.session.models) }
     val saved = project.attached to project.limit
     val (attached, limit) = edits ?: saved
     val edit = { next: Pair<ToolLists, ToolLists> -> if (project.active) onEdit(next.takeIf { it != saved }) }
@@ -357,7 +357,7 @@ private fun ToolsTab(vm: AppViewModel, project: Project, edits: Pair<ToolLists, 
     ToolEditor(attached, limit, choices.data.orEmpty(), project.attachedBlocked, { edit(it to limit) }, { edit(attached to it) })
     if (edits != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         OutlinedButton(onClick = { onEdit(null) }) { Text("Discard") }
-        Button(onClick = { choices.act { Projects.update(config, project.id, project.name, project.description, limit, attached); onSaved() } }) { Text("Save") }
+        Button(onClick = { choices.act { Projects.update(http, project.id, project.name, project.description, limit, attached); onSaved() } }) { Text("Save") }
     }
 }
 
@@ -367,8 +367,8 @@ private fun ToolsTab(vm: AppViewModel, project: Project, edits: Pair<ToolLists, 
  */
 @Composable
 private fun AgentsTab(vm: AppViewModel, project: Project, onNew: () -> Unit, onChat: (Agent) -> Unit) {
-    val config = vm.session.config
-    val agents = rememberRemote { Projects.agents(config, project.id) }
+    val http = vm.session.http
+    val agents = rememberRemote { Projects.agents(http, project.id) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Hint("A project agent works only in this project's files and memory.") }
         TextButton(onClick = onNew, enabled = project.active) {
@@ -392,7 +392,7 @@ private fun AgentsTab(vm: AppViewModel, project: Project, onNew: () -> Unit, onC
         Item(agent.name, if (agent.remembers) Icons.Outlined.Psychology else Icons.Outlined.SmartToy, why ?: traits,
             onClick = { onChat(Agent(id = agent.id, name = agent.name, model = agent.model, projectId = project.id)) }.takeIf { why == null },
             trailing = {
-                if (why != null && project.active) TextButton(onClick = { agents.act { Projects.reconnect(config, agent.id) } }) { Text("Reconnect") }
+                if (why != null && project.active) TextButton(onClick = { agents.act { Projects.reconnect(http, agent.id) } }) { Text("Reconnect") }
             },
         )
     }

@@ -3,6 +3,8 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.ServerError
+import app.localchat.core.Upload
 import app.localchat.inbox.Ask
 import app.localchat.inbox.answer
 import app.localchat.inbox.asks
@@ -145,7 +147,7 @@ class Conversation(
     fun reopen(id: String) {
         work.launch {
             val chat = try {
-                Chats.get(session.config, id)
+                Chats.get(session.http, id)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -217,7 +219,7 @@ class Conversation(
             val deliver: suspend () -> Unit = {
                 val seen = ends
                 val sent = try {
-                    Chats.send(session.config, chat.id, text, files, aim)
+                    Chats.send(session.http, chat.id, text, files, aim)
                 } catch (left: CancellationException) {
                     done(true)
                     throw left
@@ -250,7 +252,7 @@ class Conversation(
     /** This list without that very [item]; an equal one the person sent before stays. */
     private fun <T> List<T>.without(item: T) = filterNot { it === item }
 
-    fun stop() = current?.let { chat -> attempt { Chats.stop(session.config, chat.id) } }
+    fun stop() = current?.let { chat -> attempt { Chats.stop(session.http, chat.id) } }
 
     /** Runs [call] on the open chat (a new one is created first), then reads how it stands; [lost] when it failed. */
     private fun change(lost: () -> Unit = {}, call: suspend (Chat) -> Unit) = attempt(lost) {
@@ -262,7 +264,7 @@ class Conversation(
     /** Gives the chat a goal: it goes on by itself, turn after turn, until it is reached. [lost] when the server didn't take it. */
     fun setGoal(text: String, lost: () -> Unit = {}) = change(lost) { chat ->
         try {
-            Standing.setGoal(session.config, chat.id, text)
+            Standing.setGoal(session.http, chat.id, text)
         } catch (refused: ServerError) {
             throw if (refused.code == 409) IllegalStateException("Only a chat you started yourself can have a goal.", refused) else refused
         }
@@ -271,35 +273,35 @@ class Conversation(
     /** Pauses the goal, which stops the reply that works on it. */
     fun pauseGoal() = stop()
 
-    fun resumeGoal() = change { Standing.resumeGoal(session.config, it.id) }
+    fun resumeGoal() = change { Standing.resumeGoal(session.http, it.id) }
 
-    fun clearGoal() = change { Standing.clearGoal(session.config, it.id) }
+    fun clearGoal() = change { Standing.clearGoal(session.http, it.id) }
 
     /** Repeats [prompt] in this chat every [interval] ("" when the model asks for it). */
     fun startLoop(interval: String, prompt: String, lost: () -> Unit = {}) = change(lost) { chat ->
         try {
-            Standing.startLoop(session.config, chat.id, interval, prompt)
+            Standing.startLoop(session.http, chat.id, interval, prompt)
         } catch (refused: ServerError) {
             throw if (refused.code == 400) IllegalStateException("The server doesn't take that interval. Try a longer one, such as 5m or 2h.", refused) else refused
         }
     }
 
-    fun runLoop(loop: Loop, on: Boolean) = change { Standing.runLoop(session.config, it.id, loop.id, on) }
+    fun runLoop(loop: Loop, on: Boolean) = change { Standing.runLoop(session.http, it.id, loop.id, on) }
 
-    fun endLoop(loop: Loop) = change { Standing.endLoop(session.config, it.id, loop.id) }
+    fun endLoop(loop: Loop) = change { Standing.endLoop(session.http, it.id, loop.id) }
 
-    fun endLoops() = change { chat -> now?.loops.orEmpty().forEach { Standing.endLoop(session.config, chat.id, it.id) } }
+    fun endLoops() = change { chat -> now?.loops.orEmpty().forEach { Standing.endLoop(session.http, chat.id, it.id) } }
 
-    fun stopHelper(helper: Helper) = change { Standing.stopHelper(session.config, it.id, helper.id) }
+    fun stopHelper(helper: Helper) = change { Standing.stopHelper(session.http, it.id, helper.id) }
 
-    fun editPending(message: Pending, text: String) = change { Standing.editPending(session.config, it.id, message.id, text) }
+    fun editPending(message: Pending, text: String) = change { Standing.editPending(session.http, it.id, message.id, text) }
 
-    fun cancelPending(message: Pending) = change { Standing.cancelPending(session.config, it.id, message.id) }
+    fun cancelPending(message: Pending) = change { Standing.cancelPending(session.http, it.id, message.id) }
 
     /** Starts a reply to the messages that wait, once none runs. */
-    fun sendNow() = change { Standing.sendNow(session.config, it.id) }
+    fun sendNow() = change { Standing.sendNow(session.http, it.id) }
 
-    fun leaveQueue() = change { Standing.leaveQueue(session.config, it.id) }
+    fun leaveQueue() = change { Standing.leaveQueue(session.http, it.id) }
 
     /** Adds a line written on this phone (by the browser) to what is shown. */
     fun append(line: Line) {
@@ -311,13 +313,13 @@ class Conversation(
         val at = lines.indexOf(line).takeIf { it >= 0 } ?: return@let
         val text = Quotes.split(line.text).first?.let { Quotes.join(it, words) } ?: words
         lines = lines.take(at) + line.copy(text = text)
-        rerun { Chats.edit(session.config, chat.id, line.seq, text) }
+        rerun { Chats.edit(session.http, chat.id, line.seq, text) }
     }
 
     /** Writes the last reply again: what came after your last message goes, and a new turn starts. */
     fun regenerate() = current?.let { chat ->
         lines = lines.take(lines.indexOfLast { it.role == "user" } + 1)
-        rerun { Chats.regenerate(session.config, chat.id) }
+        rerun { Chats.regenerate(session.http, chat.id) }
     }
 
     /** Copies the chat up to [line] into a new chat, and opens it. */
@@ -327,7 +329,7 @@ class Conversation(
     fun compact() = current?.let { chat ->
         compacting = true
         attempt({ compacting = false }) {
-            val (before, after) = Chats.compact(session.config, chat.id)
+            val (before, after) = Chats.compact(session.http, chat.id)
             stats = stats.copy(used = after)
             compacting = false
             feedback.notice = "The model now reads a summary of the older messages: %,d tokens became %,d. Every message stays here to read.".format(before, after)
@@ -336,24 +338,24 @@ class Conversation(
 
     /** Clears what the model remembers of the open chat; the transcript is read again after it. */
     fun clear() = current?.let { chat ->
-        attempt { Chats.clear(session.config, chat.id); stats = stats.copy(used = 0); catchUp(chat) }
+        attempt { Chats.clear(session.http, chat.id); stats = stats.copy(used = 0); catchUp(chat) }
     }
 
     /** Picks the model for a new chat, or moves the open chat to it (its history stays). */
     fun switchModel(model: String) {
         session.selectModel(model)
-        current?.let { chat -> attempt { Chats.switchModel(session.config, chat.id, model); list.load() } }
+        current?.let { chat -> attempt { Chats.switchModel(session.http, chat.id, model); list.load() } }
     }
 
-    suspend fun settings() = current?.let { Chats.settings(session.config, it.id) } ?: ChatSettings()
+    suspend fun settings() = current?.let { Chats.settings(session.http, it.id) } ?: ChatSettings()
 
-    suspend fun saveSettings(settings: ChatSettings) = current?.let { Chats.saveSettings(session.config, it.id, settings) }
+    suspend fun saveSettings(settings: ChatSettings) = current?.let { Chats.saveSettings(session.http, it.id, settings) }
 
     /** Puts the open chat in [projectId] ("" takes it out of its project); the server allows it only while no reply runs. */
-    fun moveTo(projectId: String) = current?.let { chat -> attempt { Projects.move(session.config, chat.id, projectId); list.load() } }
+    fun moveTo(projectId: String) = current?.let { chat -> attempt { Projects.move(session.http, chat.id, projectId); list.load() } }
 
     /** Sets the other projects the open chat reads from. */
-    fun pull(projectIds: List<String>) = current?.let { chat -> attempt { Projects.pull(session.config, chat.id, projectIds); list.load() } }
+    fun pull(projectIds: List<String>) = current?.let { chat -> attempt { Projects.pull(session.http, chat.id, projectIds); list.load() } }
 
     /** Answers [ask] with yes or no; then what waits is read again. */
     fun answer(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle { session.http.answer(call) } }
@@ -395,7 +397,7 @@ class Conversation(
     /** Copies the open chat up to line [seq] into a new chat, opens it with [notice], then runs [then] there. */
     private fun branch(seq: Long, notice: String, onFailure: () -> Unit = {}, then: () -> Unit) = current?.let { chat ->
         feedback.attempt(onFailure) {
-            val copy = Chats.fork(session.config, chat.id, seq)
+            val copy = Chats.fork(session.http, chat.id, seq)
             list.load()
             open(copy)
             feedback.notice = notice
@@ -413,14 +415,14 @@ class Conversation(
 
     /** Creates the new chat on the server, as its setup and the person's switches say; it is the open chat from then on. */
     private suspend fun created(): Chat {
-        val config = session.config
+        val http = session.http
         // A setup may name tools that are gone by now, and the server refuses a chat that does.
-        val known = if (switches.untouched) switches else switches.known(Tools.of(config, ToolsOf(null, config.model, agent?.id.orEmpty())))
-        val chat = Chats.create(config, agent?.id, projectId = project?.id, switches = known)
+        val known = if (switches.untouched) switches else switches.known(Tools.of(http, ToolsOf(null, http.config.model, agent?.id.orEmpty())))
+        val chat = Chats.create(http, agent?.id, projectId = project?.id, switches = known)
         val effort = setup?.effort.orEmpty()
         place(chat)
         list.load()
-        if (effort.isNotEmpty()) Chats.saveSettings(config, chat.id, ChatSettings(reasoningEffort = effort))
+        if (effort.isNotEmpty()) Chats.saveSettings(http, chat.id, ChatSettings(reasoningEffort = effort))
         return chat
     }
 
@@ -454,7 +456,7 @@ class Conversation(
         work.launch {
             var shown: String? = null
             try {
-                ChatFeed.of(session.config, chat.id).collect { event ->
+                ChatFeed.of(session.http, chat.id).collect { event ->
                     when (event) {
                         is ChatEvent.Connected -> {
                             shown?.let(feedback::clear)
@@ -539,7 +541,7 @@ class Conversation(
      * whether a turn runs: what streamed events add up to, from the source.
      */
     private suspend fun catchUp(chat: Chat) = safely {
-        val transcript = Chats.lines(session.config, chat.id)
+        val transcript = Chats.lines(session.http, chat.id)
         lines = transcript + local(chat.id)
         stand(chat)
         readAsks(chat)
@@ -548,7 +550,7 @@ class Conversation(
 
     /** How the chat stands on the server: whether a turn runs, what waits, its goal and its loops. */
     private suspend fun stand(chat: Chat) {
-        val fresh = Standing.now(session.config, chat.id)
+        val fresh = Standing.now(session.http, chat.id)
         now = fresh
         turn = fresh.chat.running
         if (fresh.chat.window > 0) stats = stats.copy(window = fresh.chat.window)
@@ -556,7 +558,7 @@ class Conversation(
 
     /** The chat's sub-agents; a server that has none to list shows none. */
     private suspend fun readHelpers(chat: Chat) {
-        helpers = runCatching { Standing.helpers(session.config, chat.id) }.getOrDefault(emptyList())
+        helpers = runCatching { Standing.helpers(session.http, chat.id) }.getOrDefault(emptyList())
     }
 
     /** What the chat waits on, from the server; answered asks already known aren't read again. */

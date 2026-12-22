@@ -1,5 +1,10 @@
 package app.localchat
 
+import app.localchat.core.Http
+import app.localchat.core.Upload
+import app.localchat.core.objects
+import app.localchat.core.text
+import app.localchat.core.texts
 import org.json.JSONObject
 
 /** The knowledge page in one read: your collections, those shared with you, and how searching works on this server. */
@@ -27,57 +32,57 @@ data class EntryContent(val text: String, val chunks: Int)
 object Knowledge {
     private const val BASE = "/api/collections"
 
-    private fun path(name: String, rest: String = "") = Api.path(BASE, name) + rest
+    private fun path(name: String, rest: String = "") = Http.path(BASE, name) + rest
 
-    suspend fun library(config: ServerConfig) = JSONObject(Api.get(config, BASE)).let { json ->
+    suspend fun library(http: Http) = http.get(BASE).let { json ->
         Library(
-            collections = Json.strings(json.optJSONArray("collections")),
-            shared = Json.objects(json.optJSONArray("shared")).map {
-                SharedCollection(it.getString("name"), it.optString("title").ifBlank { it.getString("name") }, it.optString("owner"), it.optString("role"))
+            collections = json.texts("collections"),
+            shared = json.objects("shared").map {
+                SharedCollection(it.getString("name"), it.text("title").ifBlank { it.getString("name") }, it.text("owner"), it.text("role"))
             },
-            embeddingModel = json.optString("embedding_model"),
+            embeddingModel = json.text("embedding_model"),
             embeddingInstalled = json.optBoolean("embedding_model_installed", true),
-            searchMode = json.optString("search_mode"),
+            searchMode = json.text("search_mode"),
         )
     }
 
-    suspend fun collections(config: ServerConfig) = library(config).collections
+    suspend fun collections(http: Http) = library(http).collections
 
-    suspend fun create(config: ServerConfig, name: String) = Api.post(config, BASE, JSONObject().put("name", name).toString())
+    suspend fun create(http: Http, name: String) = http.post(BASE, JSONObject().put("name", name))
 
-    suspend fun delete(config: ServerConfig, name: String) = Api.delete(config, path(name))
+    suspend fun delete(http: Http, name: String) = http.delete(path(name))
 
     /** Removes every document of a collection but keeps the collection. */
-    suspend fun reset(config: ServerConfig, name: String) = Api.post(config, path(name, "/reset"))
+    suspend fun reset(http: Http, name: String) = http.post(path(name, "/reset"))
 
-    suspend fun entries(config: ServerConfig, name: String) = Json.strings(JSONObject(Api.get(config, path(name, "/entries"))).optJSONArray("entries"))
+    suspend fun entries(http: Http, name: String) = http.get(path(name, "/entries")).texts("entries")
 
-    suspend fun content(config: ServerConfig, name: String, entry: String) =
-        JSONObject(Api.get(config, Api.path(path(name, "/entries"), entry))).let { EntryContent(it.optString("content"), it.optInt("chunk_count")) }
+    suspend fun content(http: Http, name: String, entry: String) =
+        http.get(Http.path(path(name, "/entries"), entry)).let { EntryContent(it.text("content"), it.optInt("chunk_count")) }
 
-    suspend fun upload(config: ServerConfig, name: String, file: Upload) = Api.form(config, path(name, "/upload"), "file", listOf(file))
+    suspend fun upload(http: Http, name: String, file: Upload) = http.form(path(name, "/upload"), "file", listOf(file))
 
-    suspend fun deleteEntry(config: ServerConfig, name: String, entry: String) =
-        Api.delete(config, path(name, "/entry/delete"), JSONObject().put("entry", entry).toString())
+    suspend fun deleteEntry(http: Http, name: String, entry: String) =
+        http.delete(path(name, "/entry/delete"), JSONObject().put("entry", entry))
 
     /** The [count] passages that best match [query]. */
-    suspend fun search(config: ServerConfig, name: String, query: String, count: Int = 5) =
-        Json.objects(JSONObject(Api.post(config, path(name, "/search"), JSONObject().put("query", query).put("max_results", count).toString())).optJSONArray("results"))
-            .map { Passage(it.optString("content").ifBlank { it.optString("text") }, source(it.optJSONObject("metadata")), score(it)) }
+    suspend fun search(http: Http, name: String, query: String, count: Int = 5) =
+        http.post(path(name, "/search"), JSONObject().put("query", query).put("max_results", count)).objects("results")
+            .map { Passage(it.text("content").ifBlank { it.text("text") }, source(it.optJSONObject("metadata")), score(it)) }
 
-    suspend fun sources(config: ServerConfig, name: String) =
-        Json.objects(JSONObject(Api.get(config, path(name, "/sources"))).optJSONArray("sources")).map {
-            WebSource(it.optString("url"), it.optInt("update_interval"), it.optString("last_update").takeUnless { time -> time.startsWith("0001") }.orEmpty())
+    suspend fun sources(http: Http, name: String) =
+        http.get(path(name, "/sources")).objects("sources").map {
+            WebSource(it.text("url"), it.optInt("update_interval"), it.text("last_update").takeUnless { time -> time.startsWith("0001") }.orEmpty())
         }
 
-    suspend fun addSource(config: ServerConfig, name: String, url: String, minutes: Int) =
-        Api.post(config, path(name, "/sources"), JSONObject().put("url", url).put("update_interval", minutes).toString())
+    suspend fun addSource(http: Http, name: String, url: String, minutes: Int) =
+        http.post(path(name, "/sources"), JSONObject().put("url", url).put("update_interval", minutes))
 
-    suspend fun removeSource(config: ServerConfig, name: String, url: String) =
-        Api.delete(config, path(name, "/sources"), JSONObject().put("url", url).toString())
+    suspend fun removeSource(http: Http, name: String, url: String) =
+        http.delete(path(name, "/sources"), JSONObject().put("url", url))
 
     private fun source(metadata: JSONObject?) =
-        listOf("filename", "file", "source", "url", "title").firstNotNullOfOrNull { key -> metadata?.optString(key)?.takeIf(String::isNotBlank) }.orEmpty()
+        listOf("filename", "file", "source", "url", "title").firstNotNullOfOrNull { key -> metadata?.text(key)?.takeIf(String::isNotBlank) }.orEmpty()
 
     private fun score(result: JSONObject) =
         listOf("similarity", "score").firstNotNullOfOrNull { key -> result.optDouble(key).takeUnless(Double::isNaN) }

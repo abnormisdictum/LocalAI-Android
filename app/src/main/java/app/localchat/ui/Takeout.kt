@@ -19,10 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
-import app.localchat.Errors
 import app.localchat.Files
 import app.localchat.Parcel
-import app.localchat.ServerConfig
+import app.localchat.core.Errors
+import app.localchat.core.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
  * Takes files from the server to where the person wants them: a place on the phone, or another app.
  * It works while its page is open; [TakeoutStatus] shows how it goes.
  */
-class Takeout(private val context: Context, private val config: ServerConfig, private val scope: CoroutineScope, private val detail: Boolean) {
+class Takeout(private val context: Context, private val http: Http, private val scope: CoroutineScope, private val detail: Boolean) {
     var doing by mutableStateOf<String?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var done by mutableStateOf<String?>(null); private set
@@ -44,7 +44,7 @@ class Takeout(private val context: Context, private val config: ServerConfig, pr
     /** Copies [parcel] to [place], which Android's picker made; an unfinished copy is removed again. */
     fun put(parcel: Parcel, place: Uri) = run("Saving ${parcel.name}…") {
         try {
-            Files.save(config, parcel) { checkNotNull(context.contentResolver.openOutputStream(place, "wt")) { "This place can't be written to." } }
+            Files.save(http, parcel) { checkNotNull(context.contentResolver.openOutputStream(place, "wt")) { "This place can't be written to." } }
         } catch (failure: Throwable) {
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, place) }
             throw failure
@@ -54,7 +54,7 @@ class Takeout(private val context: Context, private val config: ServerConfig, pr
 
     /** Hands a copy of [parcel] to the app the person picks. */
     fun share(parcel: Parcel) = run("Getting ${parcel.name}…") {
-        val copy = Files.borrow(config, parcel, context.cacheDir)
+        val copy = Files.borrow(http, parcel, context.cacheDir)
         val uri = FileProvider.getUriForFile(context, context.packageName + ".outbox", copy)
         val send = Intent(Intent.ACTION_SEND).setType(Files.mime(parcel.name)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = android.content.ClipData.newRawUri(null, uri) // the picker's preview may read it too
@@ -90,11 +90,11 @@ class Takeout(private val context: Context, private val config: ServerConfig, pr
 }
 
 @Composable
-fun rememberTakeout(config: ServerConfig): Takeout {
+fun rememberTakeout(http: Http): Takeout {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val detail = LocalDevMode.current
-    val takeout = remember { Takeout(context, config, scope, detail) }
+    val takeout = remember { Takeout(context, http, scope, detail) }
     var wanted by rememberSaveable { mutableStateOf<Parcel?>(null) } // Android may restart the app while its picker is open
     val picker = rememberLauncherForActivityResult(NewFile) { place -> if (place != null) wanted?.let { takeout.put(it, place) } }
     takeout.save = { parcel ->

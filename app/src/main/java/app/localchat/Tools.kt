@@ -1,5 +1,10 @@
 package app.localchat
 
+import app.localchat.core.Http
+import app.localchat.core.objects
+import app.localchat.core.text
+import app.localchat.core.texts
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** What a switch in a chat turns off: a group of built-in tools, an add-on, an MCP server or connector, or a skill. */
@@ -36,11 +41,11 @@ data class Switches(
 
     private val lists get() = linkedMapOf("builtins_off" to builtinsOff, "builtins_on" to builtinsOn, "addons_off" to addonsOff, "mcp_off" to mcpOff, "skills_off" to skillsOff)
 
-    fun json(): JSONObject = JSONObject().also { json -> lists.forEach { (key, names) -> names?.let { json.put(key, Json.array(it)) } } }
+    fun json(): JSONObject = JSONObject().also { json -> lists.forEach { (key, names) -> names?.let { json.put(key, JSONArray(it)) } } }
 
     /** As the server's draft calls take them, each starting with "&". */
     fun query() = lists.filter { (key, names) -> key != "skills_off" && !names.isNullOrEmpty() }
-        .map { (key, names) -> "&$key=" + Api.encode(names!!.joinToString(",")) }.joinToString("")
+        .map { (key, names) -> "&$key=" + Http.encode(names!!.joinToString(",")) }.joinToString("")
 
     /** [rows] as they stand with these switches. */
     fun applied(rows: List<Switch>) = rows.map { row ->
@@ -76,7 +81,7 @@ data class Switches(
 
     companion object {
         fun of(json: JSONObject?) = Switches().let { none ->
-            if (json == null) none else none.lists.keys.map { key -> json.optJSONArray(key)?.let(Json::strings) }.let { (off, on, addons, mcp, skills) -> Switches(off, on, addons, mcp, skills) }
+            if (json == null) none else none.lists.keys.map { key -> json.optJSONArray(key)?.texts() }.let { (off, on, addons, mcp, skills) -> Switches(off, on, addons, mcp, skills) }
         }
     }
 }
@@ -110,63 +115,63 @@ object Tools {
     private const val BASE = "/api/chats"
 
     /** Everything the chat can use, with [attached] (its project's tools) on and locked, as the server applies them. */
-    suspend fun of(config: ServerConfig, chat: ToolsOf, attached: ToolLists = ToolLists()): List<Switch> {
-        val panel = JSONObject(Api.get(config, if (chat.id != null) Chats.path(chat.id, "/tools") else draft("tools", chat)))
-        val rows = panel(panel) + skills(config, chat.id)
+    suspend fun of(http: Http, chat: ToolsOf, attached: ToolLists = ToolLists()): List<Switch> {
+        val panel = http.get(if (chat.id != null) Chats.path(chat.id, "/tools") else draft("tools", chat))
+        val rows = panel(panel) + skills(http, chat.id)
         return lock(if (chat.id == null) chat.switches.applied(rows) else rows, attached)
     }
 
     /** The skills of [chat] (null: a new one) that would run when called by name. */
-    suspend fun skills(config: ServerConfig, chat: String?): List<Switch> =
-        Skills.working(JSONObject(Api.get(config, "$BASE/skills" + chat?.let { "?chat=" + Api.encode(it) }.orEmpty())))
-            .map { Switch(SwitchKind.SKILL, it.optString("id").ifEmpty { it.getString("name") }, it.getString("name"), it.optString("description"), on = it.optBoolean("enabled", true), locked = it.optBoolean("locked")) }
+    suspend fun skills(http: Http, chat: String?): List<Switch> =
+        Skills.working(http.get("$BASE/skills" + chat?.let { "?chat=" + Http.encode(it) }.orEmpty()))
+            .map { Switch(SwitchKind.SKILL, it.text("id").ifEmpty { it.getString("name") }, it.getString("name"), it.text("description"), on = it.optBoolean("enabled", true), locked = it.optBoolean("locked")) }
 
     /** Saves the switches of [kind] in chat [id] as [rows] stand. */
-    suspend fun save(config: ServerConfig, id: String, kind: SwitchKind, rows: List<Switch>) {
+    suspend fun save(http: Http, id: String, kind: SwitchKind, rows: List<Switch>) {
         val switches = Switches().with(kind, rows)
         val (path, body) = when (kind) {
-            SwitchKind.BUILTIN -> "/builtins" to JSONObject().put("off", Json.array(switches.builtinsOff.orEmpty()))
-                .also { body -> if (rows.any { it.kind == kind && it.optIn }) body.put("on", Json.array(switches.builtinsOn.orEmpty())) }
-            SwitchKind.ADDON -> "/addons" to JSONObject().put("off", Json.array(switches.addonsOff.orEmpty()))
-            SwitchKind.MCP -> "/mcp" to JSONObject().put("off", Json.array(switches.mcpOff.orEmpty()))
-            SwitchKind.SKILL -> "/skills" to JSONObject().put("off", Json.array(switches.skillsOff.orEmpty()))
+            SwitchKind.BUILTIN -> "/builtins" to JSONObject().put("off", JSONArray(switches.builtinsOff.orEmpty()))
+                .also { body -> if (rows.any { it.kind == kind && it.optIn }) body.put("on", JSONArray(switches.builtinsOn.orEmpty())) }
+            SwitchKind.ADDON -> "/addons" to JSONObject().put("off", JSONArray(switches.addonsOff.orEmpty()))
+            SwitchKind.MCP -> "/mcp" to JSONObject().put("off", JSONArray(switches.mcpOff.orEmpty()))
+            SwitchKind.SKILL -> "/skills" to JSONObject().put("off", JSONArray(switches.skillsOff.orEmpty()))
         }
-        Api.put(config, Chats.path(id, path), body.toString())
+        http.put(Chats.path(id, path), body)
     }
 
     /** Where the chat's words can go; "unknown" when the server gives no answer, never "local". */
-    suspend fun reach(config: ServerConfig, chat: ToolsOf): Reach = JSONObject(Api.get(config, if (chat.id != null) Chats.path(chat.id, "/reach") else draft("reach", chat))).let { json ->
-        Reach(json.optString("level").ifEmpty { "unknown" }, Json.objects(json.optJSONArray("reasons")).map(::reason))
+    suspend fun reach(http: Http, chat: ToolsOf): Reach = http.get(if (chat.id != null) Chats.path(chat.id, "/reach") else draft("reach", chat)).let { json ->
+        Reach(json.text("level").ifEmpty { "unknown" }, json.objects("reasons").map(::reason))
     }
 
     private fun draft(what: String, chat: ToolsOf) =
-        "$BASE/draft/$what?model=" + Api.encode(chat.model) + chat.agentId.takeIf(String::isNotEmpty)?.let { "&agent_id=" + Api.encode(it) }.orEmpty() + chat.switches.query()
+        "$BASE/draft/$what?model=" + Http.encode(chat.model) + chat.agentId.takeIf(String::isNotEmpty)?.let { "&agent_id=" + Http.encode(it) }.orEmpty() + chat.switches.query()
 
     /** The rows of the server's tools panel: built-in groups, then add-ons, the model's MCP servers and the person's connectors. */
     fun panel(json: JSONObject): List<Switch> {
-        val off = Json.strings(json.optJSONArray("off")).toSet()
-        val rows = Json.objects(json.optJSONArray("builtins")).map {
+        val off = json.texts("off").toSet()
+        val rows = json.objects("builtins").map {
             Switch(
-                SwitchKind.BUILTIN, it.getString("group"), it.optString("title").ifBlank { it.getString("group") },
-                it.reasonOr(it.optString("description")), on = !it.optBoolean("off"), optIn = it.optBoolean("opt_in"), usable = it.optBoolean("usable", true),
+                SwitchKind.BUILTIN, it.getString("group"), it.text("title").ifBlank { it.getString("group") },
+                it.reasonOr(it.text("description")), on = !it.optBoolean("off"), optIn = it.optBoolean("opt_in"), usable = it.optBoolean("usable", true),
             )
-        } + Json.objects(json.optJSONArray("addons")).map {
+        } + json.objects("addons").map {
             val needs = "Needs a connection: set it up on LocalAI's web page.".takeIf { _ -> it.optBoolean("needs_connection") }
             Switch(
-                SwitchKind.ADDON, it.getString("id"), it.optString("title").ifBlank { it.getString("id") },
-                needs ?: it.optString("description").ifBlank { "${it.optInt("tools")} tools" }, on = !it.optBoolean("off"),
+                SwitchKind.ADDON, it.getString("id"), it.text("title").ifBlank { it.getString("id") },
+                needs ?: it.text("description").ifBlank { "${it.optInt("tools")} tools" }, on = !it.optBoolean("off"),
             )
-        } + Json.objects(json.optJSONArray("servers")).map {
+        } + json.objects("servers").map {
             Switch(SwitchKind.MCP, it.getString("name"), it.getString("name"), it.reasonOr("MCP server of the model"), on = it.getString("name") !in off, usable = it.optBoolean("usable", true))
-        } + Json.objects(json.optJSONArray("connectors")).map {
+        } + json.objects("connectors").map {
             val id = "connector:" + it.getString("id")
-            Switch(SwitchKind.MCP, id, it.optString("name").ifBlank { it.getString("id") }, it.reasonOr("Your MCP connector"), on = id !in off, usable = it.optBoolean("usable", true))
+            Switch(SwitchKind.MCP, id, it.text("name").ifBlank { it.getString("id") }, it.reasonOr("Your MCP connector"), on = id !in off, usable = it.optBoolean("usable", true))
         }
         // One switched off that this model doesn't have stays listed, so saving the switches never turns it on unseen.
         return rows + (off - rows.map(Switch::id).toSet()).map { Switch(SwitchKind.MCP, it, it.removePrefix("connector:"), "Not available with this model", on = false, usable = false) }
     }
 
-    private fun JSONObject.reasonOr(text: String) = if (optBoolean("usable", true)) text else optString("reason").ifBlank { "Not available now" }
+    private fun JSONObject.reasonOr(text: String) = if (optBoolean("usable", true)) text else text("reason").ifBlank { "Not available now" }
 
     /** What the project attaches is on, whatever the switch says. */
     private fun lock(rows: List<Switch>, attached: ToolLists): List<Switch> {
@@ -184,8 +189,8 @@ object Tools {
 
     /** One of the server's facts about where words go, for people. */
     private fun reason(json: JSONObject): String {
-        val name = json.optString("title").ifBlank { json.optString("subject") }
-        return when (val code = json.optString("code")) {
+        val name = json.text("title").ifBlank { json.text("subject") }
+        return when (val code = json.text("code")) {
             "model_local" -> "The model runs on this server"
             "model_proxy", "model_external" -> "$name runs outside this server"
             "model_unknown", "model_too_deep" -> "It isn't known where $name runs"

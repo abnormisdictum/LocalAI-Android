@@ -18,12 +18,14 @@ import androidx.core.app.ServiceCompat
 import app.localchat.ChatEvent
 import app.localchat.ChatFeed
 import app.localchat.Chats
-import app.localchat.Errors
 import app.localchat.MainActivity
 import app.localchat.R
-import app.localchat.ServerConfig
-import app.localchat.ServerError
 import app.localchat.Settings
+import app.localchat.core.Errors
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.ServerError
+import java.io.IOException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +35,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * Keeps one connection to the server's inbox open while the app is away, so the server's news arrives
@@ -64,7 +65,7 @@ class NewsService : Service() {
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
             val config = Settings(this).load()
             scope.launch { inbox(config) }
-            scope.launch { alerts.awaited.collectLatest { chats -> coroutineScope { chats.forEach { launch { reply(config, it) } } } } }
+            scope.launch { alerts.awaited.collectLatest { chats -> coroutineScope { chats.forEach { launch { reply(Http(config), it) } } } } }
         }
         return START_STICKY
     }
@@ -92,15 +93,15 @@ class NewsService : Service() {
     }
 
     /** Follows chat [id] until its reply is done, then shows it. */
-    private suspend fun reply(config: ServerConfig, id: String) {
+    private suspend fun reply(http: Http, id: String) {
         while (true) {
             try {
-                return ChatFeed.of(config, id).collect { event ->
+                return ChatFeed.of(http, id).collect { event ->
                     if (event is ChatEvent.TurnEnd || event is ChatEvent.Connected) {
                         awake.acquire(AWAKE_MS)
-                        val chat = Chats.get(config, id)
+                        val chat = Chats.get(http, id)
                         // Connected: the reply may have ended before anyone listened.
-                        if (event is ChatEvent.TurnEnd || !chat.running) alerts.replied(chat, Chats.lines(config, id))
+                        if (event is ChatEvent.TurnEnd || !chat.running) alerts.replied(chat, Chats.lines(http, id))
                     }
                 }
             } catch (failure: IOException) {

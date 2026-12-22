@@ -1,12 +1,11 @@
 package app.localchat.inbox
 
-import app.localchat.core.webPage
 import app.localchat.Feedback
 import app.localchat.Prefs
-import app.localchat.ServerConfig
 import app.localchat.Session
 import app.localchat.Settings
 import app.localchat.core.Http
+import app.localchat.core.ServerConfig
 import app.localchat.core.webPage
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -99,8 +98,8 @@ class InboxTest {
     }
 
     @Test fun aLinkOnlyEverLeadsToTheServersOwnPages() {
-        assertEquals(config.baseUrl + "/app/models", webPage(config, "/app/models"))
-        listOf("https://elsewhere.example/app/", "//elsewhere.example", "", "/api/settings", "/app/\\elsewhere").forEach { assertNull(it, webPage(config, it)) }
+        assertEquals(config.baseUrl + "/app/models", Http(config).webPage("/app/models"))
+        listOf("https://elsewhere.example/app/", "//elsewhere.example", "", "/api/settings", "/app/\\elsewhere").forEach { assertNull(it, Http(config).webPage(it)) }
     }
 
     @Test fun everythingIsToldOnce() {

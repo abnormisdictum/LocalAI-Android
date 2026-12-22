@@ -1,8 +1,7 @@
 package app.localchat.core
 
-import app.localchat.ServerConfig
-import app.localchat.ServerError
-import app.localchat.Upload
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
@@ -17,8 +16,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.system.measureTimeMillis
 
 /** The network core against a tiny server on localhost. */
 class HttpTest {
@@ -54,6 +51,13 @@ class HttpTest {
         assertThrows(IllegalArgumentException::class.java) { http.url("@elsewhere.org/x") }
         assertThrows(IllegalArgumentException::class.java) { Http(ServerConfig("file:///etc", "", "")).url("/x") }
         assertEquals("/a/b%2F..%20c?q=1%262", Http.query(Http.path("/a", "b/.. c"), "q" to "1&2", "left" to null))
+    }
+
+    @Test fun aRedirectIsAFailureAndIsNotFollowed() {
+        fake.on("/moved") { it.responseHeaders.add("Location", "/v1/models"); it.say("", 302) }
+        fake.on("/v1/models") { error("followed") }
+        assertEquals(302, assertThrows(ServerError::class.java) { runBlocking { fake.http.get("/moved") } }.code)
+        assertThrows(IllegalArgumentException::class.java) { Http(ServerConfig("file:///etc", "", "")).url("/v1/models") }
     }
 
     @Test fun aFormKeepsNamesInsideTheirQuotes() = runBlocking {

@@ -3,11 +3,7 @@ package app.localchat.core
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.localchat.Access
-import app.localchat.Branding
-import app.localchat.ServerConfig
-import app.localchat.ServerError
-import app.localchat.optional
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +14,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
 
 /**
  * One server, reached with one key: the way to it ([http]) and what it says about itself. Another

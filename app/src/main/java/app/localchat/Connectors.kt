@@ -1,7 +1,12 @@
 package app.localchat
 
-import org.json.JSONObject
+import app.localchat.core.Http
+import app.localchat.core.objects
+import app.localchat.core.text
+import app.localchat.core.texts
 import java.io.Serializable
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** An MCP server the server's chats and agents can use: reached over http, or started as a command. */
 data class Connector(
@@ -33,22 +38,22 @@ object Connectors {
     /** How an agent names this connector in its list of MCP servers. */
     fun ref(connector: Connector) = "connector:" + connector.id
 
-    suspend fun list(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, BASE)).optJSONArray("connectors")).map(::connector)
+    suspend fun list(http: Http) = http.get(BASE).objects("connectors").map(::connector)
 
     /** Creates the connector when it has no id yet, otherwise updates it; [secrets] left null stay as they are. */
-    suspend fun save(config: ServerConfig, connector: Connector, secrets: ConnectorSecrets = ConnectorSecrets()) =
-        body(connector, secrets).let { if (connector.id.isEmpty()) Api.post(config, BASE, it) else Api.put(config, Api.path(BASE, connector.id), it) }
+    suspend fun save(http: Http, connector: Connector, secrets: ConnectorSecrets = ConnectorSecrets()) =
+        body(connector, secrets).let { if (connector.id.isEmpty()) http.post(BASE, it) else http.put(Http.path(BASE, connector.id), it) }
 
-    suspend fun delete(config: ServerConfig, connector: Connector) = Api.delete(config, Api.path(BASE, connector.id))
+    suspend fun delete(http: Http, connector: Connector) = http.delete(Http.path(BASE, connector.id))
 
     /** Connects to the MCP server and says which tools it offers, or why it failed. */
-    suspend fun test(config: ServerConfig, connector: Connector) =
-        JSONObject(Api.post(config, Api.path(BASE, connector.id) + "/test")).let { json ->
-            val details = Json.objects(json.optJSONArray("tool_details")).map { it.optString("name") to it.optString("description") }
+    suspend fun test(http: Http, connector: Connector) =
+        http.post(Http.path(BASE, connector.id) + "/test").let { json ->
+            val details = json.objects("tool_details").map { it.text("name") to it.text("description") }
             ConnectorTest(
                 json.optBoolean("ok"),
-                details.ifEmpty { Json.strings(json.optJSONArray("tools")).map { it to "" } },
-                listOf(json.optString("error"), json.optString("output")).filter(String::isNotBlank).joinToString("\n"),
+                details.ifEmpty { json.texts("tools").map { it to "" } },
+                listOf(json.text("error"), json.text("output")).filter(String::isNotBlank).joinToString("\n"),
             )
         }
 
@@ -59,17 +64,17 @@ object Connectors {
 
     private fun connector(json: JSONObject) = Connector(
         id = json.getString("id"),
-        name = json.optString("name"),
+        name = json.text("name"),
         transport = json.optString("transport", "http"),
-        url = json.optString("url"),
-        command = json.optString("command"),
-        args = Json.strings(json.optJSONArray("args")),
+        url = json.text("url"),
+        command = json.text("command"),
+        args = json.texts("args"),
         enabled = json.optBoolean("enabled"),
         agentsOnly = json.optBoolean("agents_only"),
         hasToken = json.optBoolean("has_token"),
         hasHeaders = json.optBoolean("has_headers"),
         hasEnv = json.optBoolean("has_env"),
-        plugin = json.optString("plugin_install"),
+        plugin = json.text("plugin_install"),
     )
 
     private fun body(connector: Connector, secrets: ConnectorSecrets) = JSONObject()
@@ -77,11 +82,10 @@ object Connectors {
         .put("transport", connector.transport)
         .put("url", connector.url)
         .put("command", connector.command)
-        .put("args", Json.array(connector.args))
+        .put("args", JSONArray(connector.args))
         .put("enabled", connector.enabled)
         .put("agents_only", connector.agentsOnly)
         .putOpt("token", secrets.token)
         .putOpt("headers", secrets.headers?.let { pairs(it, ':') })
         .putOpt("env", secrets.env?.let { pairs(it, '=') })
-        .toString()
 }

@@ -1,12 +1,13 @@
 package app.localchat
 
+import app.localchat.core.ServerConfig
 import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.net.InetSocketAddress
 
 /** The setups file against a fake LocalAI that checks versions, as the real one does. */
 class SetupsTest {

@@ -1,9 +1,11 @@
 package app.localchat.core
 
-import app.localchat.ServerConfig
-import app.localchat.ServerError
-import app.localchat.Upload
-import app.localchat.extraHeaders
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -11,18 +13,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 
 /**
  * The app's only network code: requests to the one server of [config]. Every URL is its address plus
@@ -30,7 +26,7 @@ import java.net.URLEncoder
  * can reach another host. Requests run, and their answers are read, off the main thread; one that is
  * no longer wanted is closed at once. Nothing is ever sent twice.
  */
-class Http(private val config: ServerConfig) {
+data class Http(val config: ServerConfig) {
 
     suspend fun get(path: String): JSONObject = call("GET", path, read = ::json)
 
@@ -45,6 +41,10 @@ class Http(private val config: ServerConfig) {
     suspend fun patch(path: String, body: JSONObject): JSONObject = call("PATCH", path, Body.Json(body), read = ::json)
 
     suspend fun delete(path: String, body: JSONObject? = null): JSONObject = call("DELETE", path, body?.let { Body.Json(it) }, read = ::json)
+
+    /** Sends [files] in the field [field] of a form, with its other [fields]. */
+    suspend fun form(path: String, field: String, files: List<Upload>, fields: Map<String, String> = emptyMap()): JSONObject =
+        call("POST", path, Body.Form(fields, files.map { field to it }), read = ::json)
 
     /**
      * Sends [body] and gives what [read] makes of the answer; any status but success is a
@@ -125,6 +125,8 @@ class Http(private val config: ServerConfig) {
     private fun json(answer: InputStream) = answer.bufferedReader().readText().let { if (it.isBlank()) JSONObject() else JSONObject(it) }
 
     companion object {
+        /** The patience for whole files. */
+        const val LONG = 600_000
         private const val SILENT_MS = 45_000
         private const val ERROR_BYTES = 10_000
 

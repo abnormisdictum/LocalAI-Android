@@ -1,7 +1,14 @@
 package app.localchat
 
-import org.json.JSONObject
+import app.localchat.core.Http
+import app.localchat.core.ServerError
+import app.localchat.core.objects
+import app.localchat.core.optional
+import app.localchat.core.text
+import app.localchat.core.texts
 import java.io.Serializable
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The five kinds of tool a project names, each a list of names or ids: skills, add-ons, MCP
@@ -36,12 +43,12 @@ data class ToolLists(
     /** What is attached here but left out of a [limit] that has entries: the server refuses a project like that. */
     fun outside(limit: ToolLists) = kinds.flatMap { kind -> this[kind].filter { limit[kind].isNotEmpty() && it !in limit[kind] } }
 
-    fun json(): JSONObject = JSONObject().also { json -> kinds.forEach { json.put(it.key, Json.array(this[it])) } }
+    fun json(): JSONObject = JSONObject().also { json -> kinds.forEach { json.put(it.key, JSONArray(this[it])) } }
 
     companion object {
         val kinds = ToolKind.entries
 
-        fun of(json: JSONObject?) = kinds.fold(ToolLists()) { lists, kind -> lists.with(kind, Json.strings(json?.optJSONArray(kind.key))) }
+        fun of(json: JSONObject?) = kinds.fold(ToolLists()) { lists, kind -> lists.with(kind, json?.texts(kind.key).orEmpty()) }
     }
 }
 
@@ -137,121 +144,121 @@ object Projects {
     /** True when [error] says projects are switched off on the server (or for this person). */
     fun isOff(error: Throwable) = error is ServerError && (error.code == 403 || (error.code == 409 && error.type == "projects_off"))
 
-    private fun path(id: String, rest: String = "") = Api.path(BASE, id) + rest
+    private fun path(id: String, rest: String = "") = Http.path(BASE, id) + rest
 
-    suspend fun list(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, BASE)).optJSONArray("projects")).map(::project)
+    suspend fun list(http: Http) = http.get(BASE).objects("projects").map(::project)
 
-    suspend fun get(config: ServerConfig, id: String) = project(JSONObject(Api.get(config, path(id))))
+    suspend fun get(http: Http, id: String) = project(http.get(path(id)))
 
-    suspend fun create(config: ServerConfig, name: String, description: String, limit: ToolLists, attached: ToolLists) =
-        project(JSONObject(Api.post(config, BASE, body(name, description, limit, attached))))
+    suspend fun create(http: Http, name: String, description: String, limit: ToolLists, attached: ToolLists) =
+        project(http.post(BASE, body(name, description, limit, attached)))
 
-    suspend fun update(config: ServerConfig, id: String, name: String, description: String, limit: ToolLists, attached: ToolLists) =
-        project(JSONObject(Api.patch(config, path(id), body(name, description, limit, attached))))
+    suspend fun update(http: Http, id: String, name: String, description: String, limit: ToolLists, attached: ToolLists) =
+        project(http.patch(path(id), body(name, description, limit, attached)))
 
     /** Its folder goes to the server's Trash; its agents stop working; its chats lose it. */
-    suspend fun delete(config: ServerConfig, id: String) = Api.delete(config, path(id))
+    suspend fun delete(http: Http, id: String) = http.delete(path(id))
 
-    suspend fun archive(config: ServerConfig, id: String) = Api.post(config, path(id, "/archive"))
+    suspend fun archive(http: Http, id: String) = http.post(path(id, "/archive"))
 
-    suspend fun restore(config: ServerConfig, id: String) = Api.post(config, path(id, "/restore"))
+    suspend fun restore(http: Http, id: String) = http.post(path(id, "/restore"))
 
-    suspend fun chats(config: ServerConfig, id: String) = Chats.inProject(config, id)
+    suspend fun chats(http: Http, id: String) = Chats.inProject(http, id)
 
-    suspend fun agents(config: ServerConfig, id: String) = Json.objects(JSONObject(Api.get(config, path(id, "/agents"))).optJSONArray("agents")).map {
+    suspend fun agents(http: Http, id: String) = http.get(path(id, "/agents")).objects("agents").map {
         ProjectAgent(
-            it.getString("id"), it.optString("name"), it.optString("description"), it.optString("model"),
-            it.optBoolean("unavailable"), it.optString("files_mode") == "write", it.optBoolean("memory_write"),
+            it.getString("id"), it.text("name"), it.text("description"), it.text("model"),
+            it.optBoolean("unavailable"), it.text("files_mode") == "write", it.optBoolean("memory_write"),
         )
     }
 
     /** The projects others share with the person, by a reference that only reads them; none on a server that doesn't have this. */
-    suspend fun shared(config: ServerConfig) = optional(emptyList()) {
-        Json.objects(JSONObject(Api.get(config, "$BASE/shared")).optJSONArray("projects")).map {
-            Project(it.getString("ref"), it.optString("name"), it.optString("description"), status = it.optString("status", Project.ACTIVE), error = it.optString("error"), owner = it.optString("owner_name").ifBlank { "someone" })
+    suspend fun shared(http: Http) = optional(emptyList()) {
+        http.get("$BASE/shared").objects("projects").map {
+            Project(it.getString("ref"), it.text("name"), it.text("description"), status = it.optString("status", Project.ACTIVE), error = it.text("error"), owner = it.text("owner_name").ifBlank { "someone" })
         }
     }
 
-    suspend fun sharedMemory(config: ServerConfig, ref: String) = memory(JSONObject(Api.get(config, Api.path("$BASE/shared", ref) + "/memory")))
+    suspend fun sharedMemory(http: Http, ref: String) = memory(http.get(Http.path("$BASE/shared", ref) + "/memory"))
 
     /** What runs by itself in the project; no automations for a person who may not use them. */
-    suspend fun work(config: ServerConfig, id: String): ProjectWork {
-        val triggers = optional(JSONObject()) { JSONObject(Api.get(config, path(id, "/triggers"))) }
-        val loops = JSONObject(Api.get(config, path(id, "/loops"))).optJSONArray("loops")
-        return work(triggers, Json.objects(loops))
+    suspend fun work(http: Http, id: String): ProjectWork {
+        val triggers = optional(JSONObject()) { http.get(path(id, "/triggers")) }
+        val loops = http.get(path(id, "/loops")).optJSONArray("loops")
+        return work(triggers, loops.objects())
     }
 
     /** A workflow that a trigger starts is one automation with it. */
     fun work(triggers: JSONObject, loops: List<JSONObject>): ProjectWork {
-        val flows = Json.objects(triggers.optJSONArray("workflows"))
-        val own = Json.objects(triggers.optJSONArray("triggers")).filterNot { it.optBoolean("proposed") }.map { trigger ->
-            ProjectAutomation(trigger.getString("id"), trigger.optString("name"), trigger.optBoolean("enabled"), trigger.optString("agent_name"), trigger.optString("next"), flows.any { it.optString("trigger_id") == trigger.getString("id") })
+        val flows = triggers.objects("workflows")
+        val own = triggers.objects("triggers").filterNot { it.optBoolean("proposed") }.map { trigger ->
+            ProjectAutomation(trigger.getString("id"), trigger.text("name"), trigger.optBoolean("enabled"), trigger.text("agent_name"), trigger.text("next"), flows.any { it.text("trigger_id") == trigger.getString("id") })
         }
         val known = own.map(ProjectAutomation::key)
-        val rest = flows.filter { it.optString("trigger_id") !in known }.map { ProjectAutomation(it.optString("trigger_id").ifEmpty { it.getString("id") }, it.optString("name"), it.optBoolean("enabled"), steps = true) }
-        return ProjectWork(own + rest, loops.map { ProjectLoop(it.getString("id"), it.optString("chat_id"), it.optString("chat_title"), it.optString("prompt"), it.optString("state")) })
+        val rest = flows.filter { it.text("trigger_id") !in known }.map { ProjectAutomation(it.text("trigger_id").ifEmpty { it.getString("id") }, it.text("name"), it.optBoolean("enabled"), steps = true) }
+        return ProjectWork(own + rest, loops.map { ProjectLoop(it.getString("id"), it.text("chat_id"), it.text("chat_title"), it.text("prompt"), it.text("state")) })
     }
 
-    suspend fun connections(config: ServerConfig, id: String) = Json.objects(JSONObject(Api.get(config, path(id, "/connections"))).optJSONArray("connections")).map {
-        ProjectConnection(it.getString("id"), it.optString("name"), it.optString("kind"), it.optString("agent_name"), it.optBoolean("enabled"))
+    suspend fun connections(http: Http, id: String) = http.get(path(id, "/connections")).objects("connections").map {
+        ProjectConnection(it.getString("id"), it.text("name"), it.text("kind"), it.text("agent_name"), it.optBoolean("enabled"))
     }
 
     /** How many triggers the project's agents have; they stop when it is deleted. */
-    suspend fun triggerCount(config: ServerConfig, id: String) = JSONObject(Api.get(config, path(id, "/triggers"))).optJSONArray("triggers")?.length() ?: 0
+    suspend fun triggerCount(http: Http, id: String) = http.get(path(id, "/triggers")).optJSONArray("triggers")?.length() ?: 0
 
-    suspend fun memory(config: ServerConfig, id: String) = memory(JSONObject(Api.get(config, path(id, "/memory"))))
+    suspend fun memory(http: Http, id: String) = memory(http.get(path(id, "/memory")))
 
     private fun memory(json: JSONObject) =
-        ProjectMemory(json.optString("index"), Json.objects(json.optJSONArray("files")).map { MemoryFile(it.getString("name"), it.optLong("size"), it.optString("modified")) })
+        ProjectMemory(json.text("index"), json.objects("files").map { MemoryFile(it.getString("name"), it.optLong("size"), it.text("modified")) })
 
     /** One memory file's text, read through the person's files (the memory call lists names only). */
-    suspend fun memoryText(config: ServerConfig, project: Project, file: String) =
-        Chats.file(config, "/Projects/${project.slug}/memory/$file").decodeToString()
+    suspend fun memoryText(http: Http, project: Project, file: String) =
+        Chats.file(http, "/Projects/${project.slug}/memory/$file").decodeToString()
 
     /**
      * Saves [text] as memory [file], which was [before] when the person began to edit it ("" when new).
      * Chats write to these files too, and the server just replaces them, so it is read again first: a
      * file that changed meanwhile isn't overwritten.
      */
-    suspend fun saveMemory(config: ServerConfig, project: Project, file: String, before: String, text: String) {
+    suspend fun saveMemory(http: Http, project: Project, file: String, before: String, text: String) {
         check(text.encodeToByteArray().size <= MEMORY_MAX) { "$file is too large: a memory file holds at most 16 KB." }
-        val now = if (file == INDEX) memory(config, project.id).index else optional("") { memoryText(config, project, file) }
+        val now = if (file == INDEX) memory(http, project.id).index else optional("") { memoryText(http, project, file) }
         check(now == before) { "$file changed on the server while you were editing, so nothing was saved. Copy your text, go back, and open the file again." }
-        Api.put(config, path(project.id, "/memory/") + Api.encode(file), JSONObject().put("content", text).toString())
+        http.put(path(project.id, "/memory/") + Http.encode(file), JSONObject().put("content", text))
     }
 
     /** The memory file every chat of a project reads. */
     const val INDEX = "index.md"
 
     /** Puts a chat in [projectId], or takes it out of its project when empty. The chat must be idle. */
-    suspend fun move(config: ServerConfig, chat: String, projectId: String) =
-        Api.put(config, Chats.path(chat, "/project"), JSONObject().put("project_id", projectId).toString())
+    suspend fun move(http: Http, chat: String, projectId: String) =
+        http.put(Chats.path(chat, "/project"), JSONObject().put("project_id", projectId))
 
     /** The other projects [chat] reads from (read only), replacing the earlier list. */
-    suspend fun pull(config: ServerConfig, chat: String, projectIds: List<String>) =
-        Api.put(config, Chats.path(chat, "/projects"), JSONObject().put("project_ids", Json.array(projectIds)).toString())
+    suspend fun pull(http: Http, chat: String, projectIds: List<String>) =
+        http.put(Chats.path(chat, "/projects"), JSONObject().put("project_ids", JSONArray(projectIds)))
 
     /** Saves an agent again as it is, which connects it to its project's folders again. */
-    suspend fun reconnect(config: ServerConfig, agent: String) =
-        Api.put(config, Api.path("/api/chats/agents", agent), Api.get(config, Api.path("/api/chats/agents", agent)))
+    suspend fun reconnect(http: Http, agent: String) =
+        http.put(Http.path("/api/chats/agents", agent), http.get(Http.path("/api/chats/agents", agent)))
 
     /**
      * What is installed that a project can name, by kind; a kind that couldn't be read is left out, so
      * its entries are neither offered nor marked missing. MCP servers come from the chat [models]' own settings.
      */
-    suspend fun choices(config: ServerConfig, models: List<String>): Map<ToolKind, List<ToolChoice>> {
-        val tools = runCatching { JSONObject(Api.get(config, "/api/chats/draft/tools")) }.getOrNull()
+    suspend fun choices(http: Http, models: List<String>): Map<ToolKind, List<ToolChoice>> {
+        val tools = runCatching { http.get("/api/chats/draft/tools") }.getOrNull()
         return listOfNotNull(
             runCatching {
-                ToolKind.SKILLS to Skills.working(JSONObject(Api.get(config, "/api/chats/skills")))
+                ToolKind.SKILLS to Skills.working(http.get("/api/chats/skills"))
                     .map { ToolChoice(it.getString("name"), it.getString("name"), !it.optBoolean("locked")) }
             }.getOrNull(),
-            tools?.let { json -> ToolKind.ADDONS to Json.objects(json.optJSONArray("addons")).map { ToolChoice(it.getString("id"), it.optString("title").ifBlank { it.getString("id") }) } },
-            tools?.let { json -> ToolKind.CONNECTORS to Json.objects(json.optJSONArray("connectors")).map { ToolChoice(it.getString("id"), it.optString("name").ifBlank { it.getString("id") }, it.optBoolean("usable", true)) } },
-            runCatching { ToolKind.COLLECTIONS to Knowledge.collections(config).map { ToolChoice(it, it) } }.getOrNull(),
+            tools?.let { json -> ToolKind.ADDONS to json.objects("addons").map { ToolChoice(it.getString("id"), it.text("title").ifBlank { it.getString("id") }) } },
+            tools?.let { json -> ToolKind.CONNECTORS to json.objects("connectors").map { ToolChoice(it.getString("id"), it.text("name").ifBlank { it.getString("id") }, it.optBoolean("usable", true)) } },
+            runCatching { ToolKind.COLLECTIONS to Knowledge.collections(http).map { ToolChoice(it, it) } }.getOrNull(),
             runCatching {
                 ToolKind.MCP_SERVERS to models.take(MAX_MODELS).flatMap { model ->
-                    Json.objects(JSONObject(Api.get(config, Api.path("/v1/mcp/servers", model))).optJSONArray("servers")).map { it.getString("name") }
+                    http.get(Http.path("/v1/mcp/servers", model)).objects("servers").map { it.getString("name") }
                 }.distinct().map { ToolChoice(it, it) }
             }.getOrNull(),
         ).associate { (kind, list) -> kind to list.distinctBy(ToolChoice::value).sortedBy { it.label.lowercase() } }
@@ -265,16 +272,15 @@ object Projects {
         .put("description", description.trim())
         .put("defaults", limit.json())
         .put("attached", attached.json())
-        .toString()
 
     private fun project(json: JSONObject) = Project(
         id = json.getString("id"),
-        name = json.optString("name"),
-        description = json.optString("description"),
-        slug = json.optString("slug"),
+        name = json.text("name"),
+        description = json.text("description"),
+        slug = json.text("slug"),
         status = json.optString("status", Project.ACTIVE),
-        error = json.optString("error"),
-        updated = json.optString("updated"),
+        error = json.text("error"),
+        updated = json.text("updated"),
         chatCount = json.optInt("chat_count"),
         agentCount = json.optInt("agent_count"),
         limit = ToolLists.of(json.optJSONObject("defaults")),

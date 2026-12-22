@@ -3,6 +3,7 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -17,7 +18,7 @@ import kotlinx.coroutines.sync.withLock
  * back by itself. In a new chat nothing is saved yet: [onChoose] keeps the choices for its first message.
  */
 class Toolbox(
-    private val config: ServerConfig,
+    private val http: Http,
     private var chat: ToolsOf,
     private val attached: ToolLists,
     private val scope: CoroutineScope,
@@ -40,8 +41,8 @@ class Toolbox(
         busy = true
         try {
             coroutineScope {
-                val where = async { runCatching { Tools.reach(config, chat) }.getOrDefault(Reach("unknown")) }
-                val fresh = Tools.of(config, chat, attached)
+                val where = async { runCatching { Tools.reach(http, chat) }.getOrDefault(Reach("unknown")) }
+                val fresh = Tools.of(http, chat, attached)
                 val now = where.await()
                 if (seen == changes) {
                     rows = fresh
@@ -69,7 +70,7 @@ class Toolbox(
         scope.launch {
             saving.withLock {
                 if (id != null) try {
-                    Tools.save(config, id, switch.kind, wanted)
+                    Tools.save(http, id, switch.kind, wanted)
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     error = describe(failure)

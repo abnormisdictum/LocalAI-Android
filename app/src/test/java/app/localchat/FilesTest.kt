@@ -1,6 +1,14 @@
 package app.localchat
 
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.ServerError
+import app.localchat.core.Upload
 import com.sun.net.httpserver.HttpServer
+import java.io.File
+import java.net.InetSocketAddress
+import java.nio.file.Files.createTempDirectory
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -10,10 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.net.InetSocketAddress
-import java.nio.file.Files.createTempDirectory
-import java.util.concurrent.ConcurrentHashMap
 
 /** The person's files on the server, against a server that answers as LocalAI does. */
 class FilesTest {
@@ -30,7 +34,7 @@ class FilesTest {
         }
         start()
     }
-    private val config = ServerConfig("http://127.0.0.1:${server.address.port}", "", "")
+    private val http = Http(ServerConfig("http://127.0.0.1:${server.address.port}", "", ""))
 
     @After fun stop() = server.stop(0)
 
@@ -38,7 +42,7 @@ class FilesTest {
         answers["GET ?path=%2F"] = 200 to """{"path":"/","max_file_size":100,"entries":[
             {"path":"/b.txt","name":"b.txt","kind":"file","size":3},{"path":"/Work","name":"Work","kind":"dir"},{"path":"/a.txt","name":"a.txt","kind":"file"},
             {"path":"/Chats","name":"Chats","kind":"dir","managed":"chats"}]}"""
-        val listing = Files.list(config, "/")
+        val listing = Files.list(http, "/")
         assertEquals(listOf("Work", "a.txt", "b.txt"), listing.own.map { it.name })
         assertEquals(listOf("Chats"), listing.managed.map { it.name })
         assertEquals("“B.TXT” is already here.", Files.problem("B.TXT", listing))
@@ -53,13 +57,13 @@ class FilesTest {
         answers["PUT /content?path=%2FWork%2Fa%20%26%20b.txt"] = 200 to "{}"
         answers["PUT /content?path=%2FWork%2Fa%20%26%20b.txt&overwrite=1"] = 200 to "{}"
         val file = Upload("a & b.txt", size = 5) { "hello".byteInputStream() }
-        Files.upload(config, "/Work", file, limit = 0, replace = false)
+        Files.upload(http, "/Work", file, limit = 0, replace = false)
         assertEquals("hello", sent["PUT /content?path=%2FWork%2Fa%20%26%20b.txt"])
         assertFalse(sent.containsKey("PUT /content?path=%2FWork%2Fa%20%26%20b.txt&overwrite=1"))
-        Files.upload(config, "/Work", file, limit = 5, replace = true)
+        Files.upload(http, "/Work", file, limit = 5, replace = true)
         assertEquals("hello", sent["PUT /content?path=%2FWork%2Fa%20%26%20b.txt&overwrite=1"])
         sent.clear()
-        assertThrows(IllegalStateException::class.java) { runBlocking { Files.upload(config, "/Work", file, limit = 4, replace = false) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { Files.upload(http, "/Work", file, limit = 4, replace = false) } }
         assertTrue(sent.isEmpty())
     }
 
@@ -67,26 +71,26 @@ class FilesTest {
         answers["DELETE ?path=%2FWork%2Fa.txt"] = 200 to """{"deleted":true}"""
         answers["GET /history?path=%2FWork&limit=100"] = 200 to """{"entries":[
             {"rev":9,"kind":"user","at":"","ops":[{"kind":"write","path":"/Work/a.txt"}]},{"rev":8,"kind":"user","at":"","ops":[{"kind":"delete","path":"/Work/a.txt"}]}]}"""
-        assertEquals(8L, Files.delete(config, "/Work/a.txt"))
+        assertEquals(8L, Files.delete(http, "/Work/a.txt"))
         answers.remove("GET /history?path=%2FWork&limit=100")
-        assertNull(Files.delete(config, "/Work/a.txt"))
+        assertNull(Files.delete(http, "/Work/a.txt"))
     }
 
     @Test fun laterChangesStopAnUndoAndOtherRefusalsAreErrors() = runBlocking {
         answers["POST /undo"] = 409 to """{"rev":0,"conflicts":[{"path":"/a.txt","reason":"changed"}]}"""
-        assertEquals(listOf("/a.txt"), Files.undo(config, 4).clashes)
+        assertEquals(listOf("/a.txt"), Files.undo(http, 4).clashes)
         assertEquals(4, JSONObject(sent["POST /undo"]!!).getInt("rev"))
         answers["POST /undo"] = 409 to """{"error":{"message":"files are off","type":"files_off"}}"""
-        assertEquals("Files are off.", assertThrows(ServerError::class.java) { runBlocking { Files.undo(config, 4) } }.said)
+        assertEquals("Files are off.", assertThrows(ServerError::class.java) { runBlocking { Files.undo(http, 4) } }.said)
         answers["POST /undo"] = 200 to """{"rev":5}"""
-        assertEquals(Undone(), Files.undo(config, 4))
+        assertEquals(Undone(), Files.undo(http, 4))
     }
 
     @Test fun longTextIsCutBetweenLetters() = runBlocking {
         answers["GET /content?path=%2Fa.txt"] = 200 to "short"
-        assertEquals("short" to false, Files.text(config, "/a.txt"))
+        assertEquals("short" to false, Files.text(http, "/a.txt"))
         answers["GET /content?path=%2Fa.txt"] = 200 to "a" + "é".repeat(Files.TEXT_LIMIT)
-        val (text, cut) = Files.text(config, "/a.txt")
+        val (text, cut) = Files.text(http, "/a.txt")
         assertTrue(cut)
         assertEquals('é', text.last())
     }
@@ -94,11 +98,11 @@ class FilesTest {
     @Test fun aBorrowedCopyKeepsItsNameAndAFailedOneLeavesNothing() = runBlocking {
         val cache = createTempDirectory("files").toFile()
         answers["GET /content?path=%2Fa.txt"] = 200 to "hello"
-        val copy = Files.borrow(config, "/a.txt", cache)
+        val copy = Files.borrow(http, "/a.txt", cache)
         assertEquals("a.txt", copy.name)
         assertEquals("hello", copy.readText())
         Files.giveBack(copy)
-        runCatching { Files.borrow(config, "/gone.txt", cache) }
+        runCatching { Files.borrow(http, "/gone.txt", cache) }
         assertEquals(emptyList<File>(), Files.borrowed(cache).listFiles()!!.toList())
         cache.deleteRecursively()
         Unit

@@ -40,11 +40,11 @@ import app.localchat.AppViewModel
 import app.localchat.ChatHit
 import app.localchat.ChatHits
 import app.localchat.ChatSearch
-import app.localchat.Errors
+import app.localchat.core.Errors
 import app.localchat.period
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import java.time.LocalDate
 
 /** How long typing has to rest before the server is asked. */
 private const val REST_MS = 300L
@@ -65,7 +65,7 @@ fun SearchScreen(vm: AppViewModel, start: String, onBack: () -> Unit, onOpen: (C
         busy = true
         delay(REST_MS)
         try {
-            found = ChatSearch.find(vm.session.config, words.trim(), origin)
+            found = ChatSearch.find(vm.session.http, words.trim(), origin)
         } catch (left: CancellationException) {
             throw left
         } catch (failure: Exception) {

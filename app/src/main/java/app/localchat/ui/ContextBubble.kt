@@ -51,11 +51,11 @@ import app.localchat.AppViewModel
 import app.localchat.ContextStats
 import app.localchat.Models
 import app.localchat.Usage
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
+import kotlinx.coroutines.delay
 
 /** How often the bubble reads the pace of a streaming reply: often enough to feel live, not so often that it flickers. */
 private const val PACE_MS = 500L
@@ -84,7 +84,7 @@ fun ContextBubble(vm: AppViewModel, onClose: () -> Unit) = Bubble(onClose) {
             }
         }
         val backend by produceState<String?>(null, last.model) {
-            value = runCatching { Models.backend(vm.session.config, last.model) }.getOrDefault("")
+            value = runCatching { Models.backend(vm.session.http, last.model) }.getOrDefault("")
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LastRequest(last, stats, backend, conversation.pace.firstToken, speed.takeIf { conversation.busy })

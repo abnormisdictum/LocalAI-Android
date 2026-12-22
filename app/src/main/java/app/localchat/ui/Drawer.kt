@@ -65,8 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.localchat.AppViewModel
-import app.localchat.Branding
 import app.localchat.Chat
+import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.period

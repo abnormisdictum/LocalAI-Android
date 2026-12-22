@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.localchat.browser.BrowserChats
 import app.localchat.browser.BrowserLink
 import app.localchat.browser.saveClosed
+import app.localchat.core.Errors
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.Trail
@@ -80,7 +81,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Nothing of the last one is left: its open chat, browsers (saved there first), uploads and lists go.
      */
     fun connect(baseUrl: String, apiKey: String, headers: String) {
-        val before = session.config
+        val before = session.http
         session.connect(baseUrl, apiKey, headers)
         if (session.config != before) {
             val closed = browser.closeAll()
@@ -122,10 +123,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Starts a chat that reads from [project], which someone else shares. */
     fun chatReading(project: Project) = feedback.attempt {
-        val chat = Chats.create(session.config)
-        Projects.pull(session.config, chat.id, listOf(project.id))
+        val chat = Chats.create(session.http)
+        Projects.pull(session.http, chat.id, listOf(project.id))
         chatList.load()
-        open(Chats.get(session.config, chat.id))
+        open(Chats.get(session.http, chat.id))
         goTo = Trail.HOME
     }
 
@@ -143,7 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the chat [id], which may not be in the side panel's list, on the chat screen. */
     fun openChat(id: String) {
         goTo = Trail.HOME
-        feedback.attempt { open(Chats.get(session.config, id)) }
+        feedback.attempt { open(Chats.get(session.http, id)) }
     }
 
     /** Opens [chat], at the line [at] when one was searched for. */
@@ -214,7 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toolbox(): Toolbox {
         val project = projects.named(conversation.current?.projectId.orEmpty()) ?: conversation.project
         return Toolbox(
-            session.config, conversation.toolsOf, project?.takeUnless(Project::attachedBlocked)?.attached ?: ToolLists(), viewModelScope,
+            session.http, conversation.toolsOf, project?.takeUnless(Project::attachedBlocked)?.attached ?: ToolLists(), viewModelScope,
             describe = { Errors.describe(it, session.devMode) }, onChoose = { if (conversation.current == null) conversation.switches = it },
         )
     }
@@ -223,7 +224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveSetup(name: String, rows: List<Switch>) = feedback.attempt {
         val open = conversation.current
         val switches = if (open == null) conversation.switches else SwitchKind.entries.fold(Switches()) { all, kind -> all.with(kind, rows) }
-        val effort = if (open == null) conversation.setup?.effort.orEmpty() else Chats.settings(session.config, open.id).reasoningEffort
+        val effort = if (open == null) conversation.setup?.effort.orEmpty() else Chats.settings(session.http, open.id).reasoningEffort
         val saved = setups.add(Setup("", name, open?.model ?: session.config.model, effort, switches))
         if (conversation.current == null) conversation.use(saved)
         feedback.notice = "Saved. “${saved.name}” is offered when you start a new chat."

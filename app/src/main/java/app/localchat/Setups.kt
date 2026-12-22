@@ -3,6 +3,10 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.Http
+import app.localchat.core.ServerError
+import app.localchat.core.objects
+import app.localchat.core.text
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,26 +17,26 @@ data class HomeFile(val data: JSONObject, val version: Long)
 object HomeFiles {
     private const val CONFLICT = 409
 
-    suspend fun read(config: ServerConfig, name: String) = JSONObject(Api.get(config, path(name))).let {
+    suspend fun read(http: Http, name: String) = http.get(path(name)).let {
         HomeFile(it.optJSONObject("data") ?: JSONObject(), it.optLong("version"))
     }
 
     /** Applies [change] to the newest file; when it changed on the way, once more on top of that. */
-    suspend fun change(config: ServerConfig, name: String, change: (JSONObject) -> Unit): JSONObject = try {
-        write(config, name, change)
+    suspend fun change(http: Http, name: String, change: (JSONObject) -> Unit): JSONObject = try {
+        write(http, name, change)
     } catch (refused: ServerError) {
         if (refused.code != CONFLICT) throw refused
-        write(config, name, change)
+        write(http, name, change)
     }
 
-    private suspend fun write(config: ServerConfig, name: String, change: (JSONObject) -> Unit): JSONObject {
-        val file = read(config, name)
+    private suspend fun write(http: Http, name: String, change: (JSONObject) -> Unit): JSONObject {
+        val file = read(http, name)
         change(file.data)
-        Api.put(config, path(name), JSONObject().put("values", file.data).toString(), version = file.version)
+        http.put(path(name), JSONObject().put("values", file.data), version = file.version)
         return file.data
     }
 
-    private fun path(name: String) = Api.path("/api/chats/wellknown", name)
+    private fun path(name: String) = Http.path("/api/chats/wellknown", name)
 }
 
 /** A saved way to start a chat: its [model], thinking [effort] and [switches] ("" and untouched mean the usual ones). */
@@ -54,7 +58,7 @@ class SetupList(private val session: Session) {
     val default get() = all.firstOrNull { it.id == defaultId }
 
     suspend fun load() {
-        val file = runCatching { HomeFiles.read(session.config, FILE) }.getOrNull()
+        val file = runCatching { HomeFiles.read(session.http, FILE) }.getOrNull()
         available = file != null
         show(file?.data ?: JSONObject())
     }
@@ -71,34 +75,34 @@ class SetupList(private val session: Session) {
             val list = data.setups()
             check(list.size < MAX) { "You already have $MAX setups. Delete one first." }
             saved = setup.copy(
-                id = free(setup.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(MAX_ID).trim('-').ifEmpty { "setup" }, "-", list.map { it.optString("id") }),
-                name = free(setup.name.trim().take(MAX_NAME), " ", list.map { it.optString("name") }),
+                id = free(setup.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(MAX_ID).trim('-').ifEmpty { "setup" }, "-", list.map { it.text("id") }),
+                name = free(setup.name.trim().take(MAX_NAME), " ", list.map { it.text("name") }),
             )
             data.put("setups", JSONArray(list + json(saved)))
         }
         return saved
     }
 
-    suspend fun rename(setup: Setup, name: String) = change { data -> data.setups().firstOrNull { it.optString("id") == setup.id }?.put("name", name.trim().take(MAX_NAME)) }
+    suspend fun rename(setup: Setup, name: String) = change { data -> data.setups().firstOrNull { it.text("id") == setup.id }?.put("name", name.trim().take(MAX_NAME)) }
 
     suspend fun delete(setup: Setup) = change { data ->
-        data.put("setups", JSONArray(data.setups().filter { it.optString("id") != setup.id }))
-        if (data.optString("default") == setup.id) data.put("default", "")
+        data.put("setups", JSONArray(data.setups().filter { it.text("id") != setup.id }))
+        if (data.text("default") == setup.id) data.put("default", "")
     }
 
     /** New chats start with [setup] from now on; null: with none. */
     suspend fun makeDefault(setup: Setup?) = change { it.put("default", setup?.id.orEmpty()) }
 
-    private suspend fun change(change: (JSONObject) -> Unit) = show(HomeFiles.change(session.config, FILE) { data -> change(data); if (!data.has("setups")) data.put("setups", JSONArray()) })
+    private suspend fun change(change: (JSONObject) -> Unit) = show(HomeFiles.change(session.http, FILE) { data -> change(data); if (!data.has("setups")) data.put("setups", JSONArray()) })
 
     private fun show(data: JSONObject) {
         all = data.setups().map(::setup).filter { it.id.isNotEmpty() && it.name.isNotEmpty() }
-        defaultId = data.optString("default")
+        defaultId = data.text("default")
     }
 
-    private fun JSONObject.setups() = Json.objects(optJSONArray("setups"))
+    private fun JSONObject.setups() = objects("setups")
 
-    private fun setup(json: JSONObject) = Setup(json.optString("id"), json.optString("name"), json.optString("model"), json.optString("effort"), Switches.of(json.optJSONObject("tools")))
+    private fun setup(json: JSONObject) = Setup(json.text("id"), json.text("name"), json.text("model"), json.text("effort"), Switches.of(json.optJSONObject("tools")))
 
     private fun json(setup: Setup) = JSONObject().put("id", setup.id).put("name", setup.name).put("model", setup.model).put("effort", setup.effort).put("tools", setup.switches.json())
 

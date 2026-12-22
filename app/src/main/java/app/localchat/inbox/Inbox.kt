@@ -4,10 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.Feedback
-import app.localchat.ServerConfig
-import app.localchat.ServerError
 import app.localchat.Session
 import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.ServerError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

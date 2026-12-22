@@ -42,8 +42,8 @@ import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.Project
 import app.localchat.Projects
-import app.localchat.ServerConfig
 import app.localchat.ToolLists
+import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.talk.TalkStore
@@ -63,7 +63,7 @@ private val filters = listOf("All" to null, "Active" to Project.ACTIVE, "Archive
 @Composable
 fun ProjectsScreen(vm: AppViewModel, go: (Page) -> Unit, onBack: () -> Unit) {
     val list = vm.projects
-    val talk = talkProject(LocalContext.current, vm.session.config)
+    val talk = talkProject(LocalContext.current, vm.session.http)
     val remote = rememberRemote { list.load() }
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) return ProjectEditor(vm, null, onDone = { saved -> creating = false; saved?.let { go(Page(Place.PROJECT, it.id)) } }, onBack = { creating = false })
@@ -150,16 +150,16 @@ fun UndoBar(text: String, onUndo: () -> Unit) = Surface(
  */
 @Composable
 fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project?) -> Unit, onBack: () -> Unit) {
-    val config = vm.session.config
+    val http = vm.session.http
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(original?.description.orEmpty()) }
     var attached by rememberSaveable { mutableStateOf(original?.attached ?: ToolLists()) }
     var limit by rememberSaveable { mutableStateOf(original?.limit ?: ToolLists()) }
-    val choices = rememberRemote { Projects.choices(config, vm.session.models) }
+    val choices = rememberRemote { Projects.choices(http, vm.session.models) }
     val edited = name != original?.name.orEmpty() || description != original?.description.orEmpty() || attached != (original?.attached ?: ToolLists()) || limit != (original?.limit ?: ToolLists())
     val save = {
         if (name.isNotBlank()) choices.finish {
-            val saved = original?.let { Projects.update(config, it.id, name, description, limit, attached) } ?: Projects.create(config, name, description, limit, attached)
+            val saved = original?.let { Projects.update(http, it.id, name, description, limit, attached) } ?: Projects.create(http, name, description, limit, attached)
             vm.projects.load()
             onDone(saved)
         }
@@ -180,7 +180,7 @@ fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project?) -> Un
 }
 
 /** Talk's Voice project on this server, when Talk has used it: the app marks it and warns before it is archived or deleted. */
-fun talkProject(context: Context, config: ServerConfig): String? = TalkStore.of(context).project(config.baseUrl.trimEnd('/'))
+fun talkProject(context: Context, http: Http): String? = TalkStore.of(context).project(http.config.baseUrl.trimEnd('/'))
 
 /** "2 hours ago", from a time the server gave; "" when it gave none. */
 fun ago(time: String): String = runCatching {

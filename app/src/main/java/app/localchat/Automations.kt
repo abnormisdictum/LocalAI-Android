@@ -1,14 +1,23 @@
 package app.localchat
 
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.transformWhile
-import org.json.JSONObject
+import app.localchat.core.Http
+import app.localchat.core.ServerError
+import app.localchat.core.changes
+import app.localchat.core.objects
+import app.localchat.core.optional
+import app.localchat.core.text
+import app.localchat.core.texts
 import java.io.Serializable
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformWhile
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** What starts an automation. This app makes the first three; [EVENT], a change an add-on reports, is chosen on LocalAI's web page. */
 enum class Start { TIME, FILE, CALL, EVENT, HAND }
@@ -146,50 +155,50 @@ object Automations {
     private const val RECENT = 30
 
     /** Every automation: those that start by themselves, then the workflows only a hand starts. */
-    suspend fun list(config: ServerConfig): List<Automation> = coroutineScope {
-        val triggers = async { Json.objects(JSONObject(Api.get(config, "/api/chats/automations")).optJSONArray("automations")) }
-        val flows = async { optional(emptyList()) { Json.objects(JSONObject(Api.get(config, FLOWS)).optJSONArray("workflows")) } }
+    suspend fun list(http: Http): List<Automation> = coroutineScope {
+        val triggers = async { http.get("/api/chats/automations").objects("automations") }
+        val flows = async { optional(emptyList()) { http.get(FLOWS).objects("workflows") } }
         join(triggers.await(), flows.await())
     }
 
     /** The automations of [triggers] and [flows], as the server lists each. */
     fun join(triggers: List<JSONObject>, flows: List<JSONObject>): List<Automation> {
-        val byTrigger = flows.associateBy { it.optString("trigger_id") }
+        val byTrigger = flows.associateBy { it.text("trigger_id") }
         val known = triggers.map { it.getString("id") }.toSet()
-        return triggers.map { automation(it, byTrigger[it.getString("id")]) } + flows.filter { it.optString("trigger_id") !in known }.map(::byHand)
+        return triggers.map { automation(it, byTrigger[it.getString("id")]) } + flows.filter { it.text("trigger_id") !in known }.map(::byHand)
     }
 
     /** The automation with [key]; null when it is gone. */
-    suspend fun find(config: ServerConfig, key: String) = list(config).find { it.key == key }
+    suspend fun find(http: Http, key: String) = list(http).find { it.key == key }
 
     /** The form of [automation], with what its trigger says now. */
-    suspend fun edit(config: ServerConfig, automation: Automation) = draft(JSONObject(Api.get(config, Api.path(TRIGGERS, automation.id))), automation.flow != null)
+    suspend fun edit(http: Http, automation: Automation) = draft(http.get(Http.path(TRIGGERS, automation.id)), automation.flow != null)
 
     fun draft(json: JSONObject, steps: Boolean) = AutomationDraft(
         id = json.getString("id"),
-        name = json.optString("name"),
+        name = json.text("name"),
         start = start(json),
-        schedule = Schedule.of(json.optString("schedule")),
-        zone = json.optString("time_zone"),
-        folder = json.optString("folder"),
-        agentId = json.optString("agent_id"),
-        model = json.optString("model"),
-        prompt = json.optString("prompt"),
+        schedule = Schedule.of(json.text("schedule")),
+        zone = json.text("time_zone"),
+        folder = json.text("folder"),
+        agentId = json.text("agent_id"),
+        model = json.text("model"),
+        prompt = json.text("prompt"),
         place = place(json),
         report = report(json),
-        acts = Json.strings(json.optJSONArray("acts")),
+        acts = json.texts("acts"),
         mostRuns = json.optInt("daily_cap").takeIf { it > 0 },
-        runLimit = json.optString("run_limit"),
+        runLimit = json.text("run_limit"),
         on = json.optBoolean("enabled"),
         steps = steps,
         reminds = json.has("watch"),
     )
 
     /** Makes the automation, or changes the one it is of, which starts from what the server has now: what the form doesn't show stays as it is. */
-    suspend fun save(config: ServerConfig, draft: AutomationDraft): Saved {
-        val answer = if (draft.id.isEmpty()) Api.post(config, TRIGGERS, body(draft).toString())
-        else Api.path(TRIGGERS, draft.id).let { path -> Api.put(config, path, body(draft, JSONObject(Api.get(config, path))).toString()) }
-        return JSONObject(answer).let { Saved(it.optString("id").ifEmpty { draft.id }, it.optString("secret")) }
+    suspend fun save(http: Http, draft: AutomationDraft): Saved {
+        val answer = if (draft.id.isEmpty()) http.post(TRIGGERS, body(draft))
+        else Http.path(TRIGGERS, draft.id).let { path -> http.put(path, body(draft, http.get(path))) }
+        return answer.let { Saved(it.text("id").ifEmpty { draft.id }, it.text("secret")) }
     }
 
     /** What to send for [draft]. A change replaces the whole trigger, so it carries over what the form doesn't hold from [before]. */
@@ -207,7 +216,7 @@ object Automations {
         json.put("name", draft.title).put("prompt", draft.prompt).put("enabled", draft.on)
             .put("agent_id", draft.agentId).put("model", draft.model)
             .put("daily_cap", draft.mostRuns ?: 0).put("run_limit", draft.runLimit.trim())
-        if (draft.acts.toSet() != Json.strings(before?.optJSONArray("acts")).toSet()) json.put("acts", Json.array(draft.acts))
+        if (draft.acts.toSet() != before?.texts("acts").orEmpty().toSet()) json.put("acts", JSONArray(draft.acts))
         delivery(draft, before)?.let { json.put("delivery", it) }
         return json
     }
@@ -227,101 +236,101 @@ object Automations {
     }
 
     /** Turns [automation] on or off: its steps, then its trigger, as the web interface does. */
-    suspend fun turn(config: ServerConfig, automation: Automation, on: Boolean) {
+    suspend fun turn(http: Http, automation: Automation, on: Boolean) {
         val way = if (on) "/enable" else "/disable"
-        automation.flow?.let { Api.post(config, Api.path(FLOWS, it.id) + way) }
-        if (automation.id.isNotEmpty()) Api.post(config, Api.path(TRIGGERS, automation.id) + way)
+        automation.flow?.let { http.post(Http.path(FLOWS, it.id) + way) }
+        if (automation.id.isNotEmpty()) http.post(Http.path(TRIGGERS, automation.id) + way)
     }
 
     /** Starts [automation] now; gives the run when it is one with steps. */
-    suspend fun run(config: ServerConfig, automation: Automation): Run? {
+    suspend fun run(http: Http, automation: Automation): Run? {
         val flow = automation.flow
-        if (flow != null) return flowRun(JSONObject(Api.post(config, Api.path(FLOWS, flow.id) + "/run")))
-        Api.post(config, Api.path(TRIGGERS, automation.id) + "/run")
+        if (flow != null) return flowRun(http.post(Http.path(FLOWS, flow.id) + "/run"))
+        http.post(Http.path(TRIGGERS, automation.id) + "/run")
         return null
     }
 
-    suspend fun delete(config: ServerConfig, automation: Automation) {
-        automation.flow?.let { Api.delete(config, Api.path(FLOWS, it.id)) }
-        if (automation.id.isNotEmpty()) Api.delete(config, Api.path(TRIGGERS, automation.id))
+    suspend fun delete(http: Http, automation: Automation) {
+        automation.flow?.let { http.delete(Http.path(FLOWS, it.id)) }
+        if (automation.id.isNotEmpty()) http.delete(Http.path(TRIGGERS, automation.id))
     }
 
     /** The latest runs of [automation], newest first. */
-    suspend fun runs(config: ServerConfig, automation: Automation, limit: Int = 20): List<Run> {
+    suspend fun runs(http: Http, automation: Automation, limit: Int = 20): List<Run> {
         val flow = automation.flow
-        val path = if (flow != null) Api.path(FLOWS, flow.id) else Api.path(TRIGGERS, automation.id)
-        return Json.objects(JSONObject(Api.get(config, "$path/runs?limit=$limit")).optJSONArray("runs")).map(if (flow != null) ::flowRun else ::run)
+        val path = if (flow != null) Http.path(FLOWS, flow.id) else Http.path(TRIGGERS, automation.id)
+        return http.get("$path/runs?limit=$limit").objects("runs").map(if (flow != null) ::flowRun else ::run)
     }
 
     /** The latest runs of all of [automations], newest first, each with the one that ran. One whose runs can't be read is left out. */
-    suspend fun recent(config: ServerConfig, automations: List<Automation>): List<Pair<Automation, Run>> = coroutineScope {
+    suspend fun recent(http: Http, automations: List<Automation>): List<Pair<Automation, Run>> = coroutineScope {
         automations.filter { it.last != null || it.flow != null }
-            .map { each -> async { optional(emptyList()) { runs(config, each, limit = 10) }.map { each to it } } }.awaitAll().flatten()
+            .map { each -> async { optional(emptyList()) { runs(http, each, limit = 10) }.map { each to it } } }.awaitAll().flatten()
             .sortedByDescending { (_, run) -> instant(run.at) }.take(RECENT)
     }
 
     /** A run with steps and how each went, now and each time that changes until it ended. */
-    fun follow(config: ServerConfig, id: String) =
-        Live.follow(config, Api.path("$FLOWS/runs", id) + "/events") { flowRunSteps(config, id) }.transformWhile { emit(it); it.first.going }
+    fun follow(http: Http, id: String) =
+        http.changes(Http.path("$FLOWS/runs", id) + "/events").map { flowRunSteps(http, id) }.transformWhile { emit(it); it.first.going }
 
-    suspend fun flowRunSteps(config: ServerConfig, id: String): Pair<Run, List<StepRun>> {
-        val json = JSONObject(Api.get(config, Api.path("$FLOWS/runs", id)))
-        return flowRun(json.getJSONObject("run")) to Json.objects(json.optJSONArray("steps")).map {
-            StepRun(it.optString("step_id"), run(it).copy(reason = it.optString("error"), at = it.optString("started")), it.optJSONObject("output")?.toString(2).orEmpty())
+    suspend fun flowRunSteps(http: Http, id: String): Pair<Run, List<StepRun>> {
+        val json = http.get(Http.path("$FLOWS/runs", id))
+        return flowRun(json.getJSONObject("run")) to json.objects("steps").map {
+            StepRun(it.text("step_id"), run(it).copy(reason = it.text("error"), at = it.text("started")), it.optJSONObject("output")?.toString(2).orEmpty())
         }
     }
 
-    suspend fun stop(config: ServerConfig, run: Run) = Api.post(config, Api.path("$FLOWS/runs", run.id) + "/stop")
+    suspend fun stop(http: Http, run: Run) = http.post(Http.path("$FLOWS/runs", run.id) + "/stop")
 
     /** What the server makes of a schedule [text] on the clock of [zone]. */
-    suspend fun forecast(config: ServerConfig, text: String, zone: String): Forecast = try {
-        val json = JSONObject(Api.get(config, "$TRIGGERS/preview?when=${Api.encode(text)}&tz=${Api.encode(zone)}&n=3"))
-        Forecast(json.optString("summary"), Json.strings(json.optJSONArray("times")))
+    suspend fun forecast(http: Http, text: String, zone: String): Forecast = try {
+        val json = http.get("$TRIGGERS/preview?when=${Http.encode(text)}&tz=${Http.encode(zone)}&n=3")
+        Forecast(json.text("summary"), json.texts("times"))
     } catch (refused: ServerError) {
         if (refused.code == 400) Forecast(problem = refused.said) else throw refused
     }
 
     /** The channels of chat apps that answers may go to, besides the inbox. */
-    suspend fun places(config: ServerConfig, draft: AutomationDraft): List<Place> {
-        val json = JSONObject(Api.get(config, "$TRIGGERS/destinations?agent_id=${Api.encode(draft.agentId)}&trigger=${Api.encode(draft.id)}"))
-        return Json.objects(json.optJSONArray("connections")).flatMap { app ->
-            Json.objects(app.optJSONArray("channels")).filterNot { it.optBoolean("current") }.map { channel ->
-                Place(app.getString("id"), channel.getString("id"), app.optString("name").ifBlank { app.optString("kind_title") } + " · " + channel.optString("label").ifBlank { channel.getString("id") })
+    suspend fun places(http: Http, draft: AutomationDraft): List<Place> {
+        val json = http.get("$TRIGGERS/destinations?agent_id=${Http.encode(draft.agentId)}&trigger=${Http.encode(draft.id)}")
+        return json.objects("connections").flatMap { app ->
+            app.objects("channels").filterNot { it.optBoolean("current") }.map { channel ->
+                Place(app.getString("id"), channel.getString("id"), app.text("name").ifBlank { app.text("kind_title") } + " · " + channel.text("label").ifBlank { channel.getString("id") })
             }
         }
     }
 
     /** Makes a new secret for one that a web call starts; the old one stops working. */
-    suspend fun newSecret(config: ServerConfig, id: String): String = JSONObject(Api.post(config, Api.path(TRIGGERS, id) + "/secret")).getString("secret")
+    suspend fun newSecret(http: Http, id: String): String = http.post(Http.path(TRIGGERS, id) + "/secret").getString("secret")
 
     private fun automation(json: JSONObject, flow: JSONObject?) = Automation(
         id = json.getString("id"),
-        name = json.optString("name"),
-        summary = json.optString("summary"),
+        name = json.text("name"),
+        summary = json.text("summary"),
         start = start(json),
         on = json.optBoolean("enabled") && flow?.optBoolean("enabled") != false,
-        prompt = json.optString("prompt"),
-        agentId = json.optString("agent_id"),
-        model = json.optString("model"),
-        next = json.optString("next_run"),
-        broken = json.optString("status") == "needs_attention",
+        prompt = json.text("prompt"),
+        agentId = json.text("agent_id"),
+        model = json.text("model"),
+        next = json.text("next_run"),
+        broken = json.text("status") == "needs_attention",
         reminds = json.has("watch"),
         readOnly = json.optBoolean("read_only"),
-        acts = Json.strings(json.optJSONArray("acts_held")),
+        acts = json.texts("acts_held"),
         place = place(json),
         report = report(json),
-        address = json.optString("hook_path"),
+        address = json.text("hook_path"),
         last = json.optJSONObject("last_run")?.let(::run),
         flow = flow?.let(::flow),
     )
 
-    private fun byHand(json: JSONObject) = Automation("", json.optString("name"), "When you start it", Start.HAND, on = json.optBoolean("enabled"), flow = flow(json))
+    private fun byHand(json: JSONObject) = Automation("", json.text("name"), "When you start it", Start.HAND, on = json.optBoolean("enabled"), flow = flow(json))
 
     private fun flow(json: JSONObject) = Flow(
         id = json.getString("id"),
         enabled = json.optBoolean("enabled"),
-        steps = Json.objects(json.optJSONArray("steps")).filter { it.optString("kind") != "start" }.map { Step(it.getString("id"), KINDS[it.optString("kind")] ?: "Step", it.optString("title")) },
-        problems = Json.objects(json.optJSONArray("problems")).map { it.optString("message") },
+        steps = json.objects("steps").filter { it.text("kind") != "start" }.map { Step(it.getString("id"), KINDS[it.text("kind")] ?: "Step", it.text("title")) },
+        problems = json.objects("problems").map { it.text("message") },
     )
 
     private val KINDS = mapOf(
@@ -329,35 +338,35 @@ object Automations {
         "filter" to "Go on only if", "extractor" to "Pick out details", "decision" to "Decide",
     )
 
-    private fun start(json: JSONObject) = when (json.optString("kind")) {
+    private fun start(json: JSONObject) = when (json.text("kind")) {
         "schedule" -> Start.TIME
         "file" -> Start.FILE
-        else -> if (json.optString("source") == "webhook") Start.CALL else Start.EVENT
+        else -> if (json.text("source") == "webhook") Start.CALL else Start.EVENT
     }
 
     private fun place(json: JSONObject): Place {
         val to = json.optJSONObject("delivery") ?: return Place()
-        val names = listOf("connection_name", "connection_kind_title", "channel_label").map(to::optString).filter(String::isNotBlank).distinct()
-        return if (to.optString("target") in setOf("", "inbox")) Place() else Place(to.optString("connection_id"), label = names.joinToString(" · ").ifEmpty { "A chat app" })
+        val names = listOf("connection_name", "connection_kind_title", "channel_label").map(to::text).filter(String::isNotBlank).distinct()
+        return if (to.text("target") in setOf("", "inbox")) Place() else Place(to.text("connection_id"), label = names.joinToString(" · ").ifEmpty { "A chat app" })
     }
 
-    private fun report(json: JSONObject) = json.optJSONObject("delivery")?.optString("mode").let { mode -> Report.entries.find { it.value == mode } ?: Report.ALWAYS }
+    private fun report(json: JSONObject) = json.optJSONObject("delivery")?.text("mode").let { mode -> Report.entries.find { it.value == mode } ?: Report.ALWAYS }
 
     /** The chat of a run that a flow did is that flow's run, not a chat. */
     private fun run(json: JSONObject) = Run(
-        id = json.optString("id"),
-        status = json.optString("status"),
-        reason = json.optString("reason"),
-        at = json.optString("started").ifEmpty { json.optString("due") },
+        id = json.text("id"),
+        status = json.text("status"),
+        reason = json.text("reason"),
+        at = json.text("started").ifEmpty { json.text("due") },
         length = length(json),
-        chat = json.optString("chat_id").takeUnless { it.startsWith("wfr_") }.orEmpty(),
-        file = json.optString("file"),
+        chat = json.text("chat_id").takeUnless { it.startsWith("wfr_") }.orEmpty(),
+        file = json.text("file"),
     )
 
-    private fun flowRun(json: JSONObject) = run(json).copy(reason = json.optString("error"), at = json.optString("started").ifEmpty { json.optString("created") }, steps = true)
+    private fun flowRun(json: JSONObject) = run(json).copy(reason = json.text("error"), at = json.text("started").ifEmpty { json.text("created") }, steps = true)
 
     private fun length(json: JSONObject): String {
-        val seconds = Duration.between(instant(json.optString("started")) ?: return "", instant(json.optString("ended")) ?: return "").seconds
+        val seconds = Duration.between(instant(json.text("started")) ?: return "", instant(json.text("ended")) ?: return "").seconds
         return if (seconds < 60) "$seconds s" else if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h ${seconds % 3600 / 60} min"
     }
 

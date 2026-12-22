@@ -1,5 +1,8 @@
 package app.localchat
 
+import app.localchat.core.objects
+import java.time.LocalDate
+import java.time.ZoneId
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -7,8 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
 
 class AutomationsTest {
     private val weekly = JSONObject(
@@ -70,7 +71,7 @@ class AutomationsTest {
             """[{"id":"w1","name":"x","trigger_id":"t1","enabled":false,"steps":[{"id":"s","kind":"start"},{"id":"a","kind":"agent","title":"Write"},{"id":"b","kind":"send"}],"problems":[{"message":"No channel"}]},
             {"id":"w2","name":"By hand","enabled":true,"steps":[]}]""",
         )
-        val (report, hand) = Automations.join(listOf(weekly), Json.objects(flows))
+        val (report, hand) = Automations.join(listOf(weekly), flows.objects())
         assertFalse("its steps are off", report.on)
         assertEquals(listOf("Write", "Send a message"), report.flow!!.steps.map(Step::name))
         assertEquals(listOf("No channel"), report.flow!!.problems)

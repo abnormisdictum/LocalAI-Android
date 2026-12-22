@@ -3,16 +3,16 @@ package app.localchat.talk
 import android.content.Context
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.DataInputStream
-import java.io.DataOutputStream
-import java.io.File
-import kotlin.math.sqrt
 
 /**
  * "Only my voice": a voice print made from a few sentences the person reads once. It is kept in this

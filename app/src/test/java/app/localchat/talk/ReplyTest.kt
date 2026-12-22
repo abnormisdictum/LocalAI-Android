@@ -3,6 +3,7 @@ package app.localchat.talk
 import app.localchat.ChatEvent
 import app.localchat.Line
 import app.localchat.Sent
+import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -11,7 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.io.IOException
 
 class ReplyTest {
     /** A chat's events, then a stream that stays open (as LocalAI's does). */

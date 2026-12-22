@@ -1,49 +1,46 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Eject
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.ToggleOff
-import androidx.compose.material.icons.outlined.ToggleOn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.vector.ImageVector
-import app.localchat.InstalledModel
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Eject
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.ToggleOff
+import androidx.compose.material.icons.outlined.ToggleOn
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -51,27 +48,29 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import android.text.format.Formatter
 import app.localchat.GalleryModel
+import app.localchat.InstalledModel
 import app.localchat.ModelJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
 import app.localchat.Models
-import app.localchat.ServerConfig
+import app.localchat.core.Http
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /** How often the server is asked how far its jobs are: while some run, and otherwise (one may start elsewhere). */
 private const val BUSY_MS = 1_000L
@@ -82,12 +81,12 @@ private const val IDLE_MS = 5_000L
  * they are read from it for as long as this screen is looked at, whoever started them.
  */
 @Composable
-fun ModelsScreen(config: ServerConfig, onBack: () -> Unit) {
+fun ModelsScreen(http: Http, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var jobs by remember { mutableStateOf(emptyList<ModelJob>()) }
     var finished by remember { mutableIntStateOf(0) }
-    val readJobs = suspend { jobs = readJobs(config, jobs) }
-    val installed = rememberRemote { Models.detailed(config).also { readJobs() } }
+    val readJobs = suspend { jobs = readJobs(http, jobs) }
+    val installed = rememberRemote { Models.detailed(http).also { readJobs() } }
     LaunchedEffect(finished) { if (finished > 0) installed.reload() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
@@ -102,19 +101,19 @@ fun ModelsScreen(config: ServerConfig, onBack: () -> Unit) {
         }
     }
     Section("Models", onBack = onBack, actions = {
-        IconButton(onClick = { installed.act { Models.reloadAll(config) } }) { Icon(Icons.Outlined.Refresh, "Read model files again") }
+        IconButton(onClick = { installed.act { Models.reloadAll(http) } }) { Icon(Icons.Outlined.Refresh, "Read model files again") }
     }) {
         PrimaryTabRow(selectedTabIndex = tab) {
             Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Installed") }, icon = { Icon(Icons.Outlined.Inventory2, null) })
             Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Gallery") }, icon = { Icon(Icons.Outlined.Explore, null) })
         }
-        if (tab == 0) Installed(config, installed, jobs) else Gallery(config, jobs, finished, readJobs)
+        if (tab == 0) Installed(http, installed, jobs) else Gallery(http, jobs, finished, readJobs)
     }
 }
 
 /** The server's jobs now; [last] when they can't be read (the connection dropped for a moment, or the server keeps no such list). */
-private suspend fun readJobs(config: ServerConfig, last: List<ModelJob>) = try {
-    Models.jobs(config)
+private suspend fun readJobs(http: Http, last: List<ModelJob>) = try {
+    Models.jobs(http)
 } catch (left: CancellationException) {
     throw left
 } catch (_: Exception) {
@@ -122,15 +121,15 @@ private suspend fun readJobs(config: ServerConfig, last: List<ModelJob>) = try {
 }
 
 @Composable
-private fun Installed(config: ServerConfig, remote: Remote<List<InstalledModel>>, jobs: List<ModelJob>) {
+private fun Installed(http: Http, remote: Remote<List<InstalledModel>>, jobs: List<ModelJob>) {
     var filter by rememberSaveable { mutableStateOf("") }
     Status(remote)
     if (remote.data?.isEmpty() == true && jobs.isEmpty()) EmptyState(Icons.Outlined.Memory, "No models installed yet. Find one in the Gallery tab.")
     LazyColumn(contentPadding = ListPadding) {
-        jobs(jobs) { job -> remote.act { Models.end(config, job) } }
+        jobs(jobs) { job -> remote.act { Models.end(http, job) } }
         if (remote.data.orEmpty().size > 5) item { FilterField(filter, { filter = it }, "Find a model") }
         items(remote.data.orEmpty().filter { it.id.contains(filter, ignoreCase = true) }, key = { it.id }) { model ->
-            Item(model.id, if (model.disabled) Icons.Outlined.Block else Icons.Outlined.Memory, state(model), trailing = { ModelMenu(config, model, remote) })
+            Item(model.id, if (model.disabled) Icons.Outlined.Block else Icons.Outlined.Memory, state(model), trailing = { ModelMenu(http, model, remote) })
         }
     }
 }
@@ -173,7 +172,7 @@ private fun state(model: InstalledModel) = listOfNotNull(
 
 /** The ⋮ menu of an installed model: load or unload, keep loaded, switch off, delete. */
 @Composable
-private fun ModelMenu(config: ServerConfig, model: InstalledModel, remote: Remote<List<InstalledModel>>) {
+private fun ModelMenu(http: Http, model: InstalledModel, remote: Remote<List<InstalledModel>>) {
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     Box {
@@ -183,21 +182,21 @@ private fun ModelMenu(config: ServerConfig, model: InstalledModel, remote: Remot
                 DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = { menu = false; remote.act { action() } })
             }
             if (!model.disabled) {
-                if (model.loaded) item("Unload from memory", Icons.Outlined.Eject) { Models.unload(config, model.id) }
-                else item("Load now", Icons.Outlined.PlayArrow) { Models.load(config, model.id) }
-                if (model.pinned) item("Stop keeping loaded", Icons.Outlined.PushPin) { Models.setPinned(config, model.id, false) }
-                else item("Keep loaded", Icons.Outlined.PushPin) { Models.setPinned(config, model.id, true) }
+                if (model.loaded) item("Unload from memory", Icons.Outlined.Eject) { Models.unload(http, model.id) }
+                else item("Load now", Icons.Outlined.PlayArrow) { Models.load(http, model.id) }
+                if (model.pinned) item("Stop keeping loaded", Icons.Outlined.PushPin) { Models.setPinned(http, model.id, false) }
+                else item("Keep loaded", Icons.Outlined.PushPin) { Models.setPinned(http, model.id, true) }
             }
-            item(if (model.disabled) "Turn on" else "Turn off", if (model.disabled) Icons.Outlined.ToggleOn else Icons.Outlined.ToggleOff) { Models.setEnabled(config, model.id, model.disabled) }
+            item(if (model.disabled) "Turn on" else "Turn off", if (model.disabled) Icons.Outlined.ToggleOn else Icons.Outlined.ToggleOff) { Models.setEnabled(http, model.id, model.disabled) }
             DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; deleting = true })
         }
     }
-    if (deleting) Confirm("Delete ${model.id}?", "This removes the model and its files from the server.", "Delete", onConfirm = { deleting = false; remote.act { Models.remove(config, model.id) } }, onDismiss = { deleting = false })
+    if (deleting) Confirm("Delete ${model.id}?", "This removes the model and its files from the server.", "Delete", onConfirm = { deleting = false; remote.act { Models.remove(http, model.id) } }, onDismiss = { deleting = false })
 }
 
 @Composable
-private fun Gallery(config: ServerConfig, jobs: List<ModelJob>, finished: Int, readJobs: suspend () -> Unit) {
-    val remote = rememberRemote { Models.gallery(config).also { readJobs() } }
+private fun Gallery(http: Http, jobs: List<ModelJob>, finished: Int, readJobs: suspend () -> Unit) {
+    val remote = rememberRemote { Models.gallery(http).also { readJobs() } }
     LaunchedEffect(finished) { if (remote.data != null) remote.reload() }
     var query by rememberSaveable { mutableStateOf("") }
     val going = jobs.filter { it.error.isEmpty() }.map(ModelJob::model)
@@ -210,9 +209,9 @@ private fun Gallery(config: ServerConfig, jobs: List<ModelJob>, finished: Int, r
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     )
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        jobs(jobs) { job -> remote.act { Models.end(config, job) } }
+        jobs(jobs) { job -> remote.act { Models.end(http, job) } }
         items(remote.data.orEmpty().filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }, key = { it.id }) { model ->
-            GalleryCard(model, installEnabled = !remote.busy && model.id !in going) { remote.act { Models.install(config, model.id) } }
+            GalleryCard(model, installEnabled = !remote.busy && model.id !in going) { remote.act { Models.install(http, model.id) } }
         }
     }
 }

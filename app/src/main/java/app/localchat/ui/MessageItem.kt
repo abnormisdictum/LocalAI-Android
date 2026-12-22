@@ -57,9 +57,9 @@ import androidx.compose.ui.unit.dp
 import app.localchat.Line
 import app.localchat.Quotes
 import app.localchat.Replies
-import app.localchat.ServerConfig
 import app.localchat.ToolCall
 import app.localchat.Turn
+import app.localchat.core.Http
 
 /** What can be done with one message; an action left null isn't offered. */
 class MessageActions(
@@ -76,8 +76,8 @@ class MessageActions(
 
 /** Draws one of your messages, one answer with its steps, or a line LocalAI added; [live] while that answer is still being written. [onFile] opens a file it shows. */
 @Composable
-fun MessageItem(turn: Turn, config: ServerConfig, actions: MessageActions?, live: Boolean, onFile: (String) -> Unit) = when (turn) {
-    is Turn.Asked -> UserBubble(turn.line, config, actions, onFile)
+fun MessageItem(turn: Turn, http: Http, actions: MessageActions?, live: Boolean, onFile: (String) -> Unit) = when (turn) {
+    is Turn.Asked -> UserBubble(turn.line, http, actions, onFile)
     is Turn.Answered -> Reply(turn, actions, live, onFile)
     is Turn.Marked -> Marked(Replies.mark(turn.line))
     is Turn.Posted -> Posted(turn.line)
@@ -105,7 +105,7 @@ private fun Posted(line: Line) = Surface(shape = MaterialTheme.shapes.medium, co
 
 /** User turns sit in a bubble on the right, under the files they carried, with what they reply to at the top; tap or hold it for reply, copy, edit and fork. */
 @Composable
-private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions?, onFile: (String) -> Unit) = Column(
+private fun UserBubble(line: Line, http: Http, actions: MessageActions?, onFile: (String) -> Unit) = Column(
     Modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.End,
     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -113,7 +113,7 @@ private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions
     var menu by remember { mutableStateOf(false) }
     val copy = rememberCopy()
     val (quote, words) = remember(line.text) { Quotes.split(line.text) }
-    if (line.files.isNotEmpty()) Box(Modifier.widthIn(max = 300.dp)) { SentFiles(line.files, config, onFile) }
+    if (line.files.isNotEmpty()) Box(Modifier.widthIn(max = 300.dp)) { SentFiles(line.files, http, onFile) }
     Surface(
         shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,

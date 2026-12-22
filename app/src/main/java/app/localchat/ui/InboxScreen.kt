@@ -76,7 +76,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
     val browser = LocalUriHandler.current
     var kept by rememberSaveable { mutableStateOf(Kept.ALL) }
     var clearing by remember { mutableStateOf(false) }
-    val config = vm.session.config
+    val http = vm.session.http
     val news = mail.news.filter(kept.keeps)
     val asks = if (kept == Kept.ALL || kept == Kept.NEEDS_YOU) mail.asks else emptyList()
     val today = LocalDate.now()
@@ -95,7 +95,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
             items(asks, key = Ask::id) { ask ->
                 Box(Modifier.padding(vertical = 4.dp)) {
                     AskCard(
-                        ask, if (ask.chat.isEmpty()) webPage(config, "/app/automations").orEmpty() else webPage(config, Page(Place.CHAT, ask.chat).web.orEmpty()).orEmpty(),
+                        ask, if (ask.chat.isEmpty()) http.webPage("/app/automations").orEmpty() else http.webPage(Page(Place.CHAT, ask.chat).web.orEmpty()).orEmpty(),
                         onYes = { inbox.answer(ask, yes = true) }, onNo = { inbox.answer(ask, yes = false) }, onReply = {},
                         onChat = { vm.openChat(ask.chat) }.takeIf { ask.chat.isNotEmpty() },
                     )
@@ -107,7 +107,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
                 when {
                     item.chat != null -> vm.openChat(item.chat!!)
                     page?.isShown(vm.session.access) == true -> go(page)
-                    else -> webPage(config, item.link)?.let(browser::openUri)
+                    else -> http.webPage(item.link)?.let(browser::openUri)
                 }
             }
             items(news.filter(News::waiting), key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }

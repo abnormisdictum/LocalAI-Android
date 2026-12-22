@@ -1,8 +1,5 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,23 +7,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -36,9 +33,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,15 +46,15 @@ import app.localchat.Connector
 import app.localchat.ConnectorSecrets
 import app.localchat.ConnectorTest
 import app.localchat.Connectors
-import app.localchat.ServerConfig
+import app.localchat.core.Http
 
 /** The MCP servers the server's chats and agents can use. */
 @Composable
-fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
-    val remote = rememberRemote { Connectors.list(config) }
+fun ConnectorsScreen(http: Http, onBack: () -> Unit) {
+    val remote = rememberRemote { Connectors.list(http) }
     var editing by rememberSaveable { mutableStateOf<Connector?>(null) }
     editing?.let { connector ->
-        ConnectorEditor(config, connector, onDone = { editing = null; remote.reload() })
+        ConnectorEditor(http, connector, onDone = { editing = null; remote.reload() })
         return
     }
     Section("Tool connections", onBack, remote, button = {
@@ -69,7 +68,7 @@ fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
                     if (connector.transport == "http") Icons.Outlined.Language else Icons.Outlined.Terminal,
                     connector.url.ifBlank { connector.command },
                     onClick = { editing = connector },
-                    trailing = { Switch(connector.enabled, onCheckedChange = { on -> remote.act { Connectors.save(config, connector.copy(enabled = on)) } }, Modifier.semantics { contentDescription = "Use ${connector.name}" }) },
+                    trailing = { Switch(connector.enabled, onCheckedChange = { on -> remote.act { Connectors.save(http, connector.copy(enabled = on)) } }, Modifier.semantics { contentDescription = "Use ${connector.name}" }) },
                 )
             }
         }
@@ -78,7 +77,7 @@ fun ConnectorsScreen(config: ServerConfig, onBack: () -> Unit) {
 
 /** One connector: an http address, or a command the server starts (with one argument per line). */
 @Composable
-private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: () -> Unit) {
+private fun ConnectorEditor(http: Http, original: Connector, onDone: () -> Unit) {
     var connector by rememberSaveable { mutableStateOf(original) }
     var test by remember { mutableStateOf<ConnectorTest?>(null) }
     val token = rememberTextFieldState()
@@ -89,12 +88,12 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
     // A secret left empty keeps what the server has; a new connector sends what was typed.
     val secret = { state: androidx.compose.foundation.text.input.TextFieldState -> state.text.toString().takeIf { it.isNotBlank() || original.id.isEmpty() } }
     Section(original.name.ifBlank { "New connection" }, onDone, remote, edited = connector != original || listOf(token, headers, env).any { it.text.isNotEmpty() }, actions = {
-        if (original.id.isNotEmpty() && !locked) DeleteButton(original.name) { remote.act { Connectors.delete(config, original); onDone() } }
+        if (original.id.isNotEmpty() && !locked) DeleteButton(original.name) { remote.act { Connectors.delete(http, original); onDone() } }
     }, button = {
         if (!locked) {
             ActionButton("Save", Icons.Outlined.Save) {
                 if (connector.name.isNotBlank()) remote.finish {
-                    Connectors.save(config, connector.copy(args = connector.args.filter(String::isNotBlank)), ConnectorSecrets(secret(token), secret(headers), secret(env)))
+                    Connectors.save(http, connector.copy(args = connector.args.filter(String::isNotBlank)), ConnectorSecrets(secret(token), secret(headers), secret(env)))
                     onDone()
                 }
             }
@@ -134,7 +133,7 @@ private fun ConnectorEditor(config: ServerConfig, original: Connector, onDone: (
             }
             if (original.id.isNotEmpty()) {
                 Panel("Test", Icons.Outlined.NetworkCheck, test?.let { if (it.ok) "Works · ${it.tools.size} tools" else "Failed" } ?: "Check that it connects") {
-                    OutlinedButton(onClick = { remote.act { test = Connectors.test(config, original) } }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { remote.act { test = Connectors.test(http, original) } }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Outlined.NetworkCheck, null, Modifier.padding(end = ButtonDefaults.IconSpacing))
                         Text("Test connection")
                     }

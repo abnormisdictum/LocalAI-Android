@@ -8,10 +8,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.RemoteInput
 import app.localchat.Chats
-import app.localchat.ServerConfig
-import app.localchat.ServerError
 import app.localchat.Settings
 import app.localchat.core.Http
+import app.localchat.core.ServerError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,7 +24,7 @@ class AlertReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                withTimeout(LONGEST_MS) { act(Settings(context).load(), alerts, tag, intent) }
+                withTimeout(LONGEST_MS) { act(Http(Settings(context).load()), alerts, tag, intent) }
             } catch (failure: Exception) {
                 val answered = failure is ServerError && failure.code == 409
                 alerts.result(tag, if (answered) "Already answered" else "That didn't reach your server", if (answered) "Someone answered first, or it timed out." else "Open the app to try again.")
@@ -35,20 +34,20 @@ class AlertReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun act(config: ServerConfig, alerts: Alerts, tag: String, intent: Intent) {
+    private suspend fun act(http: Http, alerts: Alerts, tag: String, intent: Intent) {
         when (intent.action) {
             ANSWER -> {
-                Http(config).answer(Call(intent.getStringExtra(METHOD)!!, intent.getStringExtra(PATH)!!, intent.getStringExtra(JSON)!!))
+                http.answer(Call(intent.getStringExtra(METHOD)!!, intent.getStringExtra(PATH)!!, intent.getStringExtra(JSON)!!))
                 alerts.cancel(tag)
             }
             READ -> {
-                Http(config).readNews(intent.getLongExtra(ITEM, 0))
+                http.readNews(intent.getLongExtra(ITEM, 0))
                 alerts.cancel(tag)
             }
             REPLY -> {
                 val words = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WORDS)?.toString()?.trim().orEmpty()
                 val chat = intent.getStringExtra(CHAT)!!
-                if (words.isNotEmpty()) Chats.send(config, chat, words)
+                if (words.isNotEmpty()) Chats.send(http, chat, words)
                 alerts.result(tag, if (words.isEmpty()) "Nothing was sent" else "Sent", words) // Android shows the reply as on its way until the notification changes
                 if (words.isNotEmpty()) alerts.await(alerts.awaited.value + chat)
             }

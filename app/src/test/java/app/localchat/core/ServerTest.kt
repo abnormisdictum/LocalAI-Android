@@ -1,7 +1,6 @@
 package app.localchat.core
 
-import app.localchat.Access
-import app.localchat.ServerError
+import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -10,7 +9,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import kotlin.system.measureTimeMillis
 
 /** What a server says about itself. */
 class ServerTest {

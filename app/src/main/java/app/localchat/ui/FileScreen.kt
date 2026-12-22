@@ -85,21 +85,21 @@ import app.localchat.Look
 import app.localchat.Paper
 import app.localchat.Pdf
 import app.localchat.Player
-import app.localchat.ServerConfig
 import app.localchat.Sheet
 import app.localchat.Slide
+import app.localchat.core.Http
+import java.io.File
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.concurrent.thread
 
 /** One file: what is in it, and what was changed in it. It can be saved, shared, and asked about in a chat ([onAsk]). */
 @Composable
-fun FileScreen(config: ServerConfig, path: String, onAsk: (String) -> Unit, onBack: () -> Unit) {
+fun FileScreen(http: Http, path: String, onAsk: (String) -> Unit, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var version by remember { mutableIntStateOf(0) } // an undo makes it another file
-    val takeout = rememberTakeout(config)
+    val takeout = rememberTakeout(http)
     Section(
         Files.name(path), onBack,
         actions = {
@@ -112,17 +112,17 @@ fun FileScreen(config: ServerConfig, path: String, onAsk: (String) -> Unit, onBa
             listOf("Preview", "History").forEachIndexed { index, label -> Tab(tab == index, onClick = { tab = index }, text = { Text(label) }) }
         }
         TakeoutStatus(takeout)
-        if (tab == 0) key(path, version) { Preview(config, path) } else History(config, path, onUndone = { version++ })
+        if (tab == 0) key(path, version) { Preview(http, path) } else History(http, path, onUndone = { version++ })
     }
 }
 
 @Composable
-private fun ColumnScope.Preview(config: ServerConfig, path: String) = when (Files.look(path)) {
-    Look.IMAGE -> Copied(config, path) { Photo(it) }
-    Look.PDF -> Copied(config, path) { Pages(it) }
-    Look.SOUND, Look.VIDEO -> Copied(config, path) { Playing(it) }
-    Look.MARKDOWN, Look.TEXT -> Words(config, path)
-    Look.PAPER -> Office(config, path)
+private fun ColumnScope.Preview(http: Http, path: String) = when (Files.look(path)) {
+    Look.IMAGE -> Copied(http, path) { Photo(it) }
+    Look.PDF -> Copied(http, path) { Pages(it) }
+    Look.SOUND, Look.VIDEO -> Copied(http, path) { Playing(it) }
+    Look.MARKDOWN, Look.TEXT -> Words(http, path)
+    Look.PAPER -> Office(http, path)
     Look.NONE -> Unseen()
 }
 
@@ -132,9 +132,9 @@ private fun Unseen(why: String = "This kind of file can't be shown here.") = Emp
 
 /** Shows a copy of the file that is on the phone only while it is looked at. */
 @Composable
-private fun Copied(config: ServerConfig, path: String, show: @Composable (File) -> Unit) {
+private fun Copied(http: Http, path: String, show: @Composable (File) -> Unit) {
     val cache = LocalContext.current.cacheDir
-    val copy = rememberRemote { Files.borrow(config, path, cache) }
+    val copy = rememberRemote { Files.borrow(http, path, cache) }
     DisposableEffect(copy.data) { val held = copy.data; onDispose { held?.let(Files::giveBack) } }
     Status(copy)
     copy.data?.let { show(it) }
@@ -237,8 +237,8 @@ private const val CUT = "Only the start is shown. Save the file to see all of it
 
 /** Text as it is, or Markdown as it is meant. */
 @Composable
-private fun Words(config: ServerConfig, path: String) {
-    val remote = rememberRemote { Files.text(config, path) }
+private fun Words(http: Http, path: String) {
+    val remote = rememberRemote { Files.text(http, path) }
     Status(remote)
     val (text, cut) = remote.data ?: return
     when {
@@ -262,8 +262,8 @@ private fun Words(config: ServerConfig, path: String) {
 
 /** A table, a document or slides, as the server reads them out. */
 @Composable
-private fun Office(config: ServerConfig, path: String) {
-    val remote = rememberRemote { Files.paper(config, path) }
+private fun Office(http: Http, path: String) {
+    val remote = rememberRemote { Files.paper(http, path) }
     Status(remote)
     when (val paper = remote.data) {
         null -> Unit

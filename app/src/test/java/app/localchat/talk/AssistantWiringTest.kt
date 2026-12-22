@@ -2,12 +2,12 @@ package app.localchat.talk
 
 import android.service.voice.VoiceInteractionService
 import android.speech.RecognitionService
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Android lists the app as a digital assistant only when the manifest and res/xml agree with it to

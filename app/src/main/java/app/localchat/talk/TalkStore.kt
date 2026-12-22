@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.localchat.Settings
+import app.localchat.core.text
 import org.json.JSONObject
 
 /**
@@ -25,7 +26,7 @@ class TalkStore(private val prefs: SharedPreferences) {
     fun saveLastThread(server: String, who: String, id: String) = put(KEY_THREADS, "$server $who", id)
 
     /** The id of the Voice project on [server], once found or made. */
-    fun project(server: String): String? = map(KEY_PROJECTS).optString(server).ifEmpty { null }
+    fun project(server: String): String? = map(KEY_PROJECTS).text(server).ifEmpty { null }
 
     fun saveProject(server: String, id: String) = put(KEY_PROJECTS, server, id)
 

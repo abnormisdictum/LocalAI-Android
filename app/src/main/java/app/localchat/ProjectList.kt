@@ -3,6 +3,8 @@ package app.localchat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.Http
+import app.localchat.core.ServerError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,8 +45,8 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
     /** Reads the list; a server without projects, or that refuses them to this person, turns them off without an error. */
     suspend fun load() {
         try {
-            projects = Projects.list(session.config)
-            shared = Projects.shared(session.config)
+            projects = Projects.list(session.http)
+            shared = Projects.shared(session.http)
             off = false
         } catch (failure: ServerError) {
             if (!Projects.isOff(failure)) throw failure
@@ -64,11 +66,11 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
 
     /** Takes [project] out of sight now and deletes it on the server once the Undo time is over. */
     fun delete(project: Project) {
-        val config = session.config
+        val http = session.http
         val wait = scope.launch { delay(UNDO_MS) }
         // Sent only when the wait ends by itself: Undo and flush cancel it, and flush sends on its own.
-        wait.invokeOnCompletion { stopped -> if (stopped == null) scope.launch { send(project, config) } }
-        deleting = deleting + (project to Waiting(config, wait))
+        wait.invokeOnCompletion { stopped -> if (stopped == null) scope.launch { send(project, http) } }
+        deleting = deleting + (project to Waiting(http, wait))
     }
 
     /** Brings back a project whose delete is still waiting; nothing was sent. */
@@ -80,15 +82,15 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
     /** Sends every delete still waiting now; one whose wait is over is already on its way and is not sent twice. */
     fun flush() = deleting.filterValues { it.job.isActive }.forEach { (project, waiting) ->
         waiting.job.cancel()
-        scope.launch { send(project, waiting.config) }
+        scope.launch { send(project, waiting.http) }
     }
 
-    private suspend fun send(project: Project, config: ServerConfig) {
-        feedback.report { Projects.delete(config, project.id) }.join()
+    private suspend fun send(project: Project, http: Http) {
+        feedback.report { Projects.delete(http, project.id) }.join()
         deleting = deleting - project
-        if (config == session.config) feedback.report { load() }
+        if (http == session.http) feedback.report { load() }
     }
 }
 
 /** A delete waiting out its Undo time: the server it goes to and the job that sends it. */
-class Waiting(val config: ServerConfig, val job: Job)
+class Waiting(val http: Http, val job: Job)

@@ -74,7 +74,7 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var naming by remember { mutableStateOf(false) }
     LaunchedEffect(box) { box.load() }
-    LaunchedEffect(Unit) { agents = runCatching { Agents.list(vm.session.config) }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { agents = runCatching { Agents.list(vm.session.http) }.getOrDefault(emptyList()) }
     val skills = box.rows.filter { it.kind == SwitchKind.SKILL }
     val helpers = box.rows.firstOrNull { it.id == Tools.SAVED_AGENTS }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {

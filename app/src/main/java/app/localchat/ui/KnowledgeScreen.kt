@@ -1,8 +1,5 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -56,10 +53,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,14 +67,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.localchat.EntryContent
 import app.localchat.Adding
+import app.localchat.EntryContent
 import app.localchat.Knowledge
-import app.localchat.Uploads
 import app.localchat.Library
 import app.localchat.Passage
-import app.localchat.ServerConfig
 import app.localchat.SharedCollection
+import app.localchat.Uploads
+import app.localchat.core.Http
 import app.localchat.pending
 import java.io.Serializable
 
@@ -84,13 +83,13 @@ private data class Opened(val name: String, val title: String, val canEdit: Bool
 
 /** The knowledge base: your collections and those shared with you, with search warnings from the server. */
 @Composable
-fun KnowledgeScreen(config: ServerConfig, uploads: Uploads, onBack: () -> Unit) {
-    val remote = rememberRemote { Knowledge.library(config) }
+fun KnowledgeScreen(http: Http, uploads: Uploads, onBack: () -> Unit) {
+    val remote = rememberRemote { Knowledge.library(http) }
     var open by rememberSaveable { mutableStateOf<Opened?>(null) }
     var naming by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("") }
     open?.let { opened ->
-        CollectionScreen(config, opened, uploads, onBack = { open = null; remote.reload() })
+        CollectionScreen(http, opened, uploads, onBack = { open = null; remote.reload() })
         return
     }
     val library = remote.data ?: Library(emptyList())
@@ -108,7 +107,7 @@ fun KnowledgeScreen(config: ServerConfig, uploads: Uploads, onBack: () -> Unit) 
             if (shared.isNotEmpty() && mine.isNotEmpty()) item { ListHeader("Yours") }
             items(mine) { name ->
                 Item(name, Icons.Outlined.FolderOpen, onClick = { open = Opened(name, name, canEdit = true) }, trailing = {
-                    CollectionMenu(name, onReset = { remote.act { Knowledge.reset(config, name) } }, onDelete = { remote.act { Knowledge.delete(config, name) } })
+                    CollectionMenu(name, onReset = { remote.act { Knowledge.reset(http, name) } }, onDelete = { remote.act { Knowledge.delete(http, name) } })
                 })
             }
             if (shared.isNotEmpty()) item { ListHeader("Shared with you") }
@@ -118,7 +117,7 @@ fun KnowledgeScreen(config: ServerConfig, uploads: Uploads, onBack: () -> Unit) 
     if (naming) {
         AskText("New collection", "Name", Icons.Outlined.CreateNewFolder, onDismiss = { naming = false }, onDone = { name ->
             naming = false
-            remote.act { Knowledge.create(config, name) }
+            remote.act { Knowledge.create(http, name) }
         })
     }
 }
@@ -170,10 +169,10 @@ private fun CollectionMenu(name: String, onReset: () -> Unit, onDelete: () -> Un
 
 /** One collection in three tabs: its documents, the web pages it follows, and a search to try it. */
 @Composable
-private fun CollectionScreen(config: ServerConfig, opened: Opened, uploads: Uploads, onBack: () -> Unit) {
+private fun CollectionScreen(http: Http, opened: Opened, uploads: Uploads, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val resolver = LocalContext.current.contentResolver
-    val documents = rememberRemote { Knowledge.entries(config, opened.name) }
+    val documents = rememberRemote { Knowledge.entries(http, opened.name) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uploads.add(opened.name, uris.map(resolver::pending), resolver) { server, file -> Knowledge.upload(server, opened.name, file) }
     }
@@ -192,10 +191,10 @@ private fun CollectionScreen(config: ServerConfig, opened: Opened, uploads: Uplo
         when (tab) {
             0 -> {
                 uploads.adding[opened.name]?.let { AddingFiles(it) { file -> uploads.dismiss(opened.name, file) } }
-                Documents(config, opened, documents)
+                Documents(http, opened, documents)
             }
-            1 -> WebPages(config, opened)
-            else -> TrySearch(config, opened)
+            1 -> WebPages(http, opened)
+            else -> TrySearch(http, opened)
         }
     }
 }
@@ -215,7 +214,7 @@ fun AddingFiles(adding: Adding, onDismiss: (String) -> Unit) = Column {
 
 /** The documents of a collection: filter them, read what the server stored, delete one. */
 @Composable
-private fun Documents(config: ServerConfig, opened: Opened, remote: Remote<List<String>>) {
+private fun Documents(http: Http, opened: Opened, remote: Remote<List<String>>) {
     var filter by rememberSaveable { mutableStateOf("") }
     var reading by remember { mutableStateOf<String?>(null) }
     Status(remote)
@@ -226,17 +225,17 @@ private fun Documents(config: ServerConfig, opened: Opened, remote: Remote<List<
         if (remote.data.orEmpty().size > 5) item { FilterField(filter, { filter = it }, "Find a document") }
         items(remote.data.orEmpty().filter { it.contains(filter, ignoreCase = true) }) { entry ->
             Item(entry, Icons.Outlined.Description, onClick = { reading = entry }, trailing = {
-                if (opened.canEdit) DeleteButton(entry) { remote.act { Knowledge.deleteEntry(config, opened.name, entry) } }
+                if (opened.canEdit) DeleteButton(entry) { remote.act { Knowledge.deleteEntry(http, opened.name, entry) } }
             })
         }
     }
-    reading?.let { entry -> EntryDialog(config, opened.name, entry) { reading = null } }
+    reading?.let { entry -> EntryDialog(http, opened.name, entry) { reading = null } }
 }
 
 /** The text the server keeps for one document, in a scrolling dialog. */
 @Composable
-private fun EntryDialog(config: ServerConfig, collection: String, entry: String, onDismiss: () -> Unit) {
-    val remote = rememberRemote { Knowledge.content(config, collection, entry) }
+private fun EntryDialog(http: Http, collection: String, entry: String, onDismiss: () -> Unit) {
+    val remote = rememberRemote { Knowledge.content(http, collection, entry) }
     val content = remote.data ?: EntryContent("", 0)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -257,8 +256,8 @@ private fun EntryDialog(config: ServerConfig, collection: String, entry: String,
 
 /** Web pages the server reads into the collection and reads again on a schedule. */
 @Composable
-private fun WebPages(config: ServerConfig, opened: Opened) {
-    val remote = rememberRemote { Knowledge.sources(config, opened.name) }
+private fun WebPages(http: Http, opened: Opened) {
+    val remote = rememberRemote { Knowledge.sources(http, opened.name) }
     var url by rememberSaveable { mutableStateOf("") }
     var hours by rememberSaveable { mutableStateOf("1") }
     Status(remote)
@@ -283,7 +282,7 @@ private fun WebPages(config: ServerConfig, opened: Opened) {
                                 modifier = Modifier.weight(1f),
                             )
                             FilledTonalButton(
-                                onClick = { remote.act { Knowledge.addSource(config, opened.name, url.trim(), (hours.toIntOrNull() ?: 1).coerceAtLeast(1) * 60); url = "" } },
+                                onClick = { remote.act { Knowledge.addSource(http, opened.name, url.trim(), (hours.toIntOrNull() ?: 1).coerceAtLeast(1) * 60); url = "" } },
                                 enabled = url.isNotBlank() && !remote.busy,
                             ) { Text("Add") }
                         }
@@ -296,7 +295,7 @@ private fun WebPages(config: ServerConfig, opened: Opened) {
             val every = if (source.minutes % 60 == 0) "every ${source.minutes / 60} h" else "every ${source.minutes} min"
             val last = source.lastUpdate.take(16).replace('T', ' ').ifBlank { "not read yet" }
             Item(source.url, Icons.Outlined.Language, "Read $every · last: $last", trailing = {
-                if (opened.canEdit) DeleteButton(source.url) { remote.act { Knowledge.removeSource(config, opened.name, source.url) } }
+                if (opened.canEdit) DeleteButton(source.url) { remote.act { Knowledge.removeSource(http, opened.name, source.url) } }
             })
         }
     }
@@ -304,12 +303,12 @@ private fun WebPages(config: ServerConfig, opened: Opened) {
 
 /** Try the collection: what a chat would find for a question, with where each passage came from and how well it matched. */
 @Composable
-private fun TrySearch(config: ServerConfig, opened: Opened) {
+private fun TrySearch(http: Http, opened: Opened) {
     var query by rememberSaveable { mutableStateOf("") }
     var count by rememberSaveable { mutableIntStateOf(5) }
     var hits by remember { mutableStateOf<List<Passage>?>(null) }
     val remote = rememberRemote {}
-    val search = { remote.act { hits = Knowledge.search(config, opened.name, query.trim(), count) } }
+    val search = { remote.act { hits = Knowledge.search(http, opened.name, query.trim(), count) } }
     Status(remote)
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {

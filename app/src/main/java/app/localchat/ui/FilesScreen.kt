@@ -66,11 +66,11 @@ import app.localchat.Files
 import app.localchat.Listing
 import app.localchat.Look
 import app.localchat.PendingFile
-import app.localchat.ServerConfig
 import app.localchat.TrashPage
 import app.localchat.Trashed
 import app.localchat.Uploads
 import app.localchat.Weight
+import app.localchat.core.Http
 import app.localchat.core.webPage
 import app.localchat.pending
 import kotlinx.coroutines.delay
@@ -84,20 +84,20 @@ private enum class FileTab(val label: String) { ALL("All"), SHARED("Shared with 
  * was changed. Back goes up one folder. [onAsk] starts a chat about a file. Given another [start], it shows only that folder, called [title].
  */
 @Composable
-fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit, onBack: () -> Unit, start: String = Files.HOME, title: String = "Files") {
+fun FilesScreen(http: Http, uploads: Uploads, onAsk: (String) -> Unit, onBack: () -> Unit, start: String = Files.HOME, title: String = "Files") {
     var tab by rememberSaveable { mutableStateOf(FileTab.ALL) }
     var folder by rememberSaveable { mutableStateOf(start) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var words by rememberSaveable { mutableStateOf("") }
-    val listing = key(folder) { rememberRemote { Files.list(config, folder) } }
+    val listing = key(folder) { rememberRemote { Files.list(http, folder) } }
     val place = key(folder) { rememberLazyListState() }
-    val undoing = remember(listing) { Undoing(config, listing) }
-    val takeout = rememberTakeout(config)
+    val undoing = remember(listing) { Undoing(http, listing) }
+    val takeout = rememberTakeout(http)
     var changed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(config) { Files.changes(config).drop(1).collect { changed++ } } // the first only says it is connected
+    LaunchedEffect(http) { Files.changes(http).drop(1).collect { changed++ } } // the first only says it is connected
     LaunchedEffect(changed, uploads.adding[folder]?.done) { if (listing.data != null) listing.reload() }
     open?.let { path ->
-        FileScreen(config, path, onAsk, onBack = { open = null })
+        FileScreen(http, path, onAsk, onBack = { open = null })
         return
     }
     val home = folder == start
@@ -106,12 +106,12 @@ fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit,
         if (home) title else Files.name(folder),
         onBack = { if (words.isNotEmpty()) words = "" else if (home) onBack() else go(Files.parent(folder)) },
         remote = listing.takeIf { tab == FileTab.ALL },
-        button = { if (tab == FileTab.ALL && listing.data != null) AddButton(config, folder, listing, uploads) },
+        button = { if (tab == FileTab.ALL && listing.data != null) AddButton(http, folder, listing, uploads) },
     ) {
         TakeoutStatus(takeout)
         if (folder == Files.HOME) {
             var trashed by remember { mutableStateOf<Int?>(null) }
-            LaunchedEffect(changed, listing.data) { trashed = runCatching { Files.trashCount(config) }.getOrNull() }
+            LaunchedEffect(changed, listing.data) { trashed = runCatching { Files.trashCount(http) }.getOrNull() }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FileTab.entries.forEach { each ->
                     FilterChip(tab == each, onClick = { tab = each }, label = { Text(each.label + trashed?.takeIf { each == FileTab.TRASH && it > 0 }?.let { " $it" }.orEmpty()) })
@@ -123,18 +123,18 @@ fun FilesScreen(config: ServerConfig, uploads: Uploads, onAsk: (String) -> Unit,
                 uploads.adding[folder]?.let { AddingFiles(it) { file -> uploads.dismiss(folder, file) } }
                 undoing.Bar()
                 FilterField(words, { words = it }, if (folder == Files.HOME) "Search your files" else "Search in ${Files.name(folder)}", Modifier.padding(horizontal = 16.dp))
-                if (words.trim().length > 1) Found(config, words.trim(), folder, onFolder = go, onFile = { open = it })
-                else Folder(config, folder, listing, place, undoing, takeout, onFolder = go, onFile = { open = it })
+                if (words.trim().length > 1) Found(http, words.trim(), folder, onFolder = go, onFile = { open = it })
+                else Folder(http, folder, listing, place, undoing, takeout, onFolder = go, onFile = { open = it })
             }
-            FileTab.SHARED -> SharedFolders(config)
-            FileTab.TRASH -> Trash(config, changed, onRestored = { listing.reload() })
-            FileTab.HISTORY -> History(config, Files.HOME, changed)
+            FileTab.SHARED -> SharedFolders(http)
+            FileTab.TRASH -> Trash(http, changed, onRestored = { listing.reload() })
+            FileTab.HISTORY -> History(http, Files.HOME, changed)
         }
     }
 }
 
 /** Takes changes back: offers it after one was made, and asks when later changes are in the way. */
-class Undoing(private val config: ServerConfig, private val remote: Remote<*>) {
+class Undoing(private val http: Http, private val remote: Remote<*>) {
     private var offer by mutableStateOf<Pair<String, Long>?>(null)
     private var stopped by mutableStateOf<Pair<Long, List<String>>?>(null)
 
@@ -144,7 +144,7 @@ class Undoing(private val config: ServerConfig, private val remote: Remote<*>) {
     }
 
     fun undo(rev: Long, skip: Boolean = false) = remote.act {
-        val clashes = Files.undo(config, rev, skip).clashes
+        val clashes = Files.undo(http, rev, skip).clashes
         if (offer?.second == rev) offer = null
         stopped = if (clashes.isEmpty() || skip) null else rev to clashes
     }
@@ -190,7 +190,7 @@ private fun icon(path: String): ImageVector = when {
 
 /** What [folder] holds: the person's own, then what LocalAI made. */
 @Composable
-private fun Folder(config: ServerConfig, folder: String, listing: Remote<Listing>, place: LazyListState, undoing: Undoing, takeout: Takeout, onFolder: (String) -> Unit, onFile: (String) -> Unit) {
+private fun Folder(http: Http, folder: String, listing: Remote<Listing>, place: LazyListState, undoing: Undoing, takeout: Takeout, onFolder: (String) -> Unit, onFile: (String) -> Unit) {
     val here = listing.data ?: return
     if (here.entries.isEmpty()) return EmptyState(Icons.Outlined.Folder, if (folder == Files.HOME) "Nothing here yet. Files you add, and those your chats make for you, are kept here on your server." else "This folder is empty.")
     val context = LocalContext.current
@@ -201,7 +201,7 @@ private fun Folder(config: ServerConfig, folder: String, listing: Remote<Listing
             ago(entry.modified).takeIf(String::isNotEmpty),
         ).joinToString(" · ")
         Item(entry.name, icon(entry), if (entry.folder && entry.managed.isNotEmpty()) about(entry.managed) else detail, onClick = { if (entry.folder) onFolder(entry.path) else onFile(entry.path) }) {
-            EntryMenu(config, entry, listing, undoing, takeout)
+            EntryMenu(http, entry, listing, undoing, takeout)
         }
     }
     LazyColumn(state = place, contentPadding = ListPadding) {
@@ -223,13 +223,13 @@ private fun about(managed: String) = when (managed) {
 
 /** What can be done with one file or folder. */
 @Composable
-private fun EntryMenu(config: ServerConfig, entry: Entry, listing: Remote<Listing>, undoing: Undoing, takeout: Takeout) {
+private fun EntryMenu(http: Http, entry: Entry, listing: Remote<Listing>, undoing: Undoing, takeout: Takeout) {
     var menu by remember { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf("") }
     val here = listing.data ?: return
     val loss = Files.loss(entry)
-    val delete = { listing.act { undoing.offer("Moved “${entry.name}” to the Trash.", Files.delete(config, entry.path)) } }
-    val move = { to: String, text: String -> listing.act { undoing.offer(text, Files.move(config, entry.path, to)) } }
+    val delete = { listing.act { undoing.offer("Moved “${entry.name}” to the Trash.", Files.delete(http, entry.path)) } }
+    val move = { to: String, text: String -> listing.act { undoing.offer(text, Files.move(http, entry.path, to)) } }
     @Composable fun choice(label: String, icon: ImageVector, onClick: () -> Unit) =
         DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = { menu = false; onClick() })
     Box {
@@ -238,7 +238,7 @@ private fun EntryMenu(config: ServerConfig, entry: Entry, listing: Remote<Listin
             if (!entry.folder) {
                 choice("Save to this phone", Icons.Outlined.SaveAlt) { takeout.save(Files.parcel(entry.path)) }
                 choice("Share to an app", Icons.Outlined.Share) { takeout.share(Files.parcel(entry.path)) }
-                if (Files.isArchive(entry.path)) choice("Unpack here", Icons.Outlined.Unarchive) { listing.act { Files.unpack(config, entry.path) } }
+                if (Files.isArchive(entry.path)) choice("Unpack here", Icons.Outlined.Unarchive) { listing.act { Files.unpack(http, entry.path) } }
             }
             choice("Rename", Icons.Outlined.DriveFileRenameOutline) { asking = "rename" }
             if (loss == null) choice("Move", Icons.AutoMirrored.Outlined.DriveFileMove) { asking = "move" }
@@ -250,7 +250,7 @@ private fun EntryMenu(config: ServerConfig, entry: Entry, listing: Remote<Listin
             asking = ""
             move(Files.inside(Files.parent(entry.path), name), "Renamed to “$name”.")
         }
-        "move" -> MoveTo(config, entry, onDismiss = { asking = "" }) { to ->
+        "move" -> MoveTo(http, entry, onDismiss = { asking = "" }) { to ->
             asking = ""
             move(Files.inside(to, entry.name), "Moved to ${Files.name(to)}.")
         }
@@ -281,19 +281,19 @@ private fun AskName(title: String, before: String, here: Listing, action: String
 
 /** Asks for the folder [entry] should go to, walking from the one it is in. */
 @Composable
-private fun MoveTo(config: ServerConfig, entry: Entry, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun MoveTo(http: Http, entry: Entry, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val from = Files.parent(entry.path)
     PickFolder(
-        config, from, title = { "Move ${entry.name} to ${Files.name(it)}" }, action = "Move here", onDismiss = onDismiss, without = entry.path,
+        http, from, title = { "Move ${entry.name} to ${Files.name(it)}" }, action = "Move here", onDismiss = onDismiss, without = entry.path,
         problem = { at, here -> if (at == from) "" else if (here.has(entry.name)) "“${entry.name}” is already in this folder." else null }, onPick = onPick,
     )
 }
 
 /** Asks for a folder, walking from [start]; [without] isn't offered. One with a [problem] can't be picked, which its words (if any) explain. */
 @Composable
-fun PickFolder(config: ServerConfig, start: String, title: (String) -> String, action: String, onDismiss: () -> Unit, without: String = "", problem: (String, Listing) -> String? = { _, _ -> null }, onPick: (String) -> Unit) {
+fun PickFolder(http: Http, start: String, title: (String) -> String, action: String, onDismiss: () -> Unit, without: String = "", problem: (String, Listing) -> String? = { _, _ -> null }, onPick: (String) -> Unit) {
     var at by rememberSaveable { mutableStateOf(start) }
-    val listing = key(at) { rememberRemote { Files.list(config, at) } }
+    val listing = key(at) { rememberRemote { Files.list(http, at) } }
     val wrong = listing.data?.let { problem(at, it) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -315,7 +315,7 @@ fun PickFolder(config: ServerConfig, start: String, title: (String) -> String, a
 
 /** Adds to [folder]: files of this phone, or a new folder. When a name is taken it asks what to do. */
 @Composable
-private fun AddButton(config: ServerConfig, folder: String, listing: Remote<Listing>, uploads: Uploads) {
+private fun AddButton(http: Http, folder: String, listing: Remote<Listing>, uploads: Uploads) {
     val resolver = LocalContext.current.contentResolver
     var menu by remember { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -338,7 +338,7 @@ private fun AddButton(config: ServerConfig, folder: String, listing: Remote<List
     }
     if (naming) AskName("New folder", "", here, "Create", onDismiss = { naming = false }) { name ->
         naming = false
-        listing.act { Files.makeFolder(config, Files.inside(folder, name)) }
+        listing.act { Files.makeFolder(http, Files.inside(folder, name)) }
     }
     if (taken.isNotEmpty()) {
         val settle = { replace: Boolean? -> replace?.let { add(taken, it) }; taken = emptyList() }
@@ -357,10 +357,10 @@ private fun AddButton(config: ServerConfig, folder: String, listing: Remote<List
 
 /** Files under [folder] whose name or text has [words]. */
 @Composable
-private fun Found(config: ServerConfig, words: String, folder: String, onFolder: (String) -> Unit, onFile: (String) -> Unit) {
+private fun Found(http: Http, words: String, folder: String, onFolder: (String) -> Unit, onFile: (String) -> Unit) {
     var found by remember { mutableStateOf<FileHits?>(null) }
     val remote = key(words) {
-        rememberRemote { delay(TYPING_MS); Files.search(config, words, folder).also { found = it } } // once the person stops typing
+        rememberRemote { delay(TYPING_MS); Files.search(http, words, folder).also { found = it } } // once the person stops typing
     }
     Status(remote)
     val hits = found ?: return
@@ -378,8 +378,8 @@ private const val TYPING_MS = 350L
 
 /** The folders others share with the person, which only their chats can look into. */
 @Composable
-private fun SharedFolders(config: ServerConfig) {
-    val remote = rememberRemote { Files.shared(config) }
+private fun SharedFolders(http: Http) {
+    val remote = rememberRemote { Files.shared(http) }
     val browser = LocalUriHandler.current
     Status(remote)
     val folders = remote.data ?: return
@@ -388,7 +388,7 @@ private fun SharedFolders(config: ServerConfig) {
         items(folders, key = { it.id }) { folder ->
             Item(folder.name, Icons.Outlined.FolderShared, listOfNotNull(folder.owner.takeIf(String::isNotEmpty)?.let { "From $it" }, if (folder.canWrite) "Can edit" else "View only").joinToString(" · "))
         }
-        item { TextButton(onClick = { webPage(config, "/app/files")?.let(browser::openUri) }) { Text("Share a folder on LocalAI's web page") } }
+        item { TextButton(onClick = { http.webPage("/app/files")?.let(browser::openUri) }) { Text("Share a folder on LocalAI's web page") } }
     }
 }
 
@@ -397,14 +397,14 @@ private data class Doomed(val rev: Long?, val name: String, val weight: Weight)
 
 /** What was deleted: bring it back, or delete it for good. */
 @Composable
-private fun Trash(config: ServerConfig, changed: Int, onRestored: () -> Unit) {
+private fun Trash(http: Http, changed: Int, onRestored: () -> Unit) {
     var pages by rememberSaveable { mutableIntStateOf(1) }
     val remote = rememberRemote {
-        var all = Files.trash(config)
-        repeat(pages - 1) { all.next?.let { next -> all = Files.trash(config, next).let { TrashPage(all.items + it.items, it.next) } } }
+        var all = Files.trash(http)
+        repeat(pages - 1) { all.next?.let { next -> all = Files.trash(http, next).let { TrashPage(all.items + it.items, it.next) } } }
         all
     }
-    val undoing = remember { Undoing(config, remote) }
+    val undoing = remember { Undoing(http, remote) }
     var doomed by remember { mutableStateOf<Doomed?>(null) }
     LaunchedEffect(changed, pages) { if (remote.data != null) remote.reload() }
     Status(remote)
@@ -412,12 +412,12 @@ private fun Trash(config: ServerConfig, changed: Int, onRestored: () -> Unit) {
     val trash = remote.data ?: return
     if (trash.items.isEmpty()) return EmptyState(Icons.Outlined.Delete, "The Trash is empty.")
     LazyColumn(contentPadding = ListPadding) {
-        item { TextButton(onClick = { remote.act { doomed = Doomed(null, "", Files.weigh(config, null)) } }) { Text("Empty the Trash") } }
+        item { TextButton(onClick = { remote.act { doomed = Doomed(null, "", Files.weigh(http, null)) } }) { Text("Empty the Trash") } }
         items(trash.items, key = { it.rev }) { item ->
             Item(names(item.paths).ifEmpty { item.title }, item.paths.firstOrNull()?.let(::icon) ?: Icons.Outlined.Delete, origin(item)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { undoing.undo(item.rev).invokeOnCompletion { onRestored() } }) { Text("Restore") }
-                    IconButton(onClick = { remote.act { doomed = Doomed(item.rev, names(item.paths), Files.weigh(config, item.rev)) } }) { Icon(Icons.Outlined.DeleteForever, "Delete ${names(item.paths)} for good") }
+                    IconButton(onClick = { remote.act { doomed = Doomed(item.rev, names(item.paths), Files.weigh(http, item.rev)) } }) { Icon(Icons.Outlined.DeleteForever, "Delete ${names(item.paths)} for good") }
                 }
             }
         }
@@ -428,7 +428,7 @@ private fun Trash(config: ServerConfig, changed: Int, onRestored: () -> Unit) {
         Confirm(
             if (rev == null) "Empty the Trash?" else "Delete $name for good?",
             "This deletes ${count(weight.files, "file")}${if (weight.folders > 0) " and " + count(weight.folders, "folder") else ""} ($size) with their earlier versions. It can't be undone.",
-            if (rev == null) "Empty" else "Delete", onConfirm = { doomed = null; remote.act { Files.purge(config, rev) } }, onDismiss = { doomed = null },
+            if (rev == null) "Empty" else "Delete", onConfirm = { doomed = null; remote.act { Files.purge(http, rev) } }, onDismiss = { doomed = null },
         )
     }
 }
@@ -439,9 +439,9 @@ private fun origin(item: Trashed) = listOfNotNull(item.paths.firstOrNull()?.let 
 
 /** What was changed in the folder or file [path], newest first, each to be undone. */
 @Composable
-fun History(config: ServerConfig, path: String, changed: Int = 0, onUndone: () -> Unit = {}) {
-    val remote = rememberRemote { Files.history(config, path) }
-    val undoing = remember { Undoing(config, remote) }
+fun History(http: Http, path: String, changed: Int = 0, onUndone: () -> Unit = {}) {
+    val remote = rememberRemote { Files.history(http, path) }
+    val undoing = remember { Undoing(http, remote) }
     LaunchedEffect(changed) { if (remote.data != null) remote.reload() }
     Status(remote)
     undoing.Bar()

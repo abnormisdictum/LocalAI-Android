@@ -33,12 +33,12 @@ import app.localchat.Listing
 import app.localchat.Project
 import app.localchat.ProjectAgent
 import app.localchat.Projects
-import app.localchat.ServerConfig
 import app.localchat.Skill
 import app.localchat.Skills
+import app.localchat.core.Http
+import app.localchat.core.optional
 import app.localchat.core.webPage
 import app.localchat.moment
-import app.localchat.optional
 
 /** What a tab holds, in a line, with a button that adds to it. */
 @Composable
@@ -52,8 +52,8 @@ private fun TabHead(hint: String, action: String = "", icon: ImageVector = Icons
 
 /** What is in the project's folder of files, which its chats and agents work with; [onOpen] leads to the files page for it. */
 @Composable
-fun ProjectFiles(config: ServerConfig, project: Project, onOpen: (folder: Boolean, path: String) -> Unit) {
-    val files = rememberRemote { optional(Listing()) { Files.list(config, project.files) } }
+fun ProjectFiles(http: Http, project: Project, onOpen: (folder: Boolean, path: String) -> Unit) {
+    val files = rememberRemote { optional(Listing()) { Files.list(http, project.files) } }
     TabHead("The project's chats and agents work with these files.", if (project.active) "Add or change" else "Open", Icons.Outlined.Folder) { onOpen(true, project.files) }
     Status(files)
     val all = files.data?.let { it.own + it.managed }.orEmpty()
@@ -63,8 +63,8 @@ fun ProjectFiles(config: ServerConfig, project: Project, onOpen: (folder: Boolea
 
 /** The skills that only this project's chats and agents have. */
 @Composable
-fun ProjectSkills(config: ServerConfig, project: Project, onNew: () -> Unit, onOpen: (Skill) -> Unit) {
-    val skills = rememberRemote { Skills.list(config, project.id) }
+fun ProjectSkills(http: Http, project: Project, onNew: () -> Unit, onOpen: (Skill) -> Unit) {
+    val skills = rememberRemote { Skills.list(http, project.id) }
     TabHead("Only this project's chats and agents have these skills.", "New skill", enabled = project.active && !project.skillsBlocked, onAction = onNew)
     if (project.skillsBlocked) NoticeBanner("These skills are off while someone else may change the project's folder.")
     Status(skills)
@@ -74,9 +74,9 @@ fun ProjectSkills(config: ServerConfig, project: Project, onNew: () -> Unit, onO
 
 /** What runs by itself with this project's agents, and what its chats repeat; [onNew] gets the agent a new automation starts with. */
 @Composable
-fun ProjectAutomations(config: ServerConfig, project: Project, onNew: (ProjectAgent) -> Unit, onOpen: (String) -> Unit, onChat: (String) -> Unit) {
+fun ProjectAutomations(http: Http, project: Project, onNew: (ProjectAgent) -> Unit, onOpen: (String) -> Unit, onChat: (String) -> Unit) {
     val may = LocalAccess.current.can("triggers")
-    val work = rememberRemote { Projects.work(config, project.id) to Projects.agents(config, project.id).filterNot(ProjectAgent::unavailable) }
+    val work = rememberRemote { Projects.work(http, project.id) to Projects.agents(http, project.id).filterNot(ProjectAgent::unavailable) }
     val (all, agents) = work.data ?: (null to emptyList())
     TabHead("What runs by itself with this project's agents.", if (may) "New automation" else "", enabled = project.active && agents.isNotEmpty()) { onNew(agents.first()) }
     Status(work)
@@ -94,21 +94,21 @@ fun ProjectAutomations(config: ServerConfig, project: Project, onNew: (ProjectAg
 
 /** The chat apps where an agent of this project answers. They are connected on LocalAI's web page. */
 @Composable
-fun ProjectConnections(config: ServerConfig, project: Project) {
+fun ProjectConnections(http: Http, project: Project) {
     val browser = LocalUriHandler.current
-    val apps = rememberRemote { Projects.connections(config, project.id) }
+    val apps = rememberRemote { Projects.connections(http, project.id) }
     TabHead("Chat apps where an agent of this project answers.")
     Status(apps)
     if (apps.data?.isEmpty() == true) Hint("No chat app is connected to this project's agents.")
     apps.data.orEmpty().forEach { Item(it.name.ifBlank { it.kind }, if (it.on) Icons.Outlined.Sms else Icons.Outlined.SmsFailed, listOf(if (it.on) "On" else "Off", it.kind, it.agent).filter(String::isNotBlank).distinct().joinToString(" · ")) }
-    webPage(config, app.localchat.Api.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text("Connect one on the web page") } }
+    http.webPage(Http.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text("Connect one on the web page") } }
 }
 
 /** A project someone else shares with the person: what it is for and its memory, to read only, and a chat that reads from it. */
 @Composable
 fun SharedProjectScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val project = vm.projects.shared.find { it.id == id }
-    val memory = rememberRemote { Projects.sharedMemory(vm.session.config, id) }
+    val memory = rememberRemote { Projects.sharedMemory(vm.session.http, id) }
     Section(project?.name ?: "Project", onBack, memory, button = {
         if (project != null) ActionButton("Chat with it", Icons.AutoMirrored.Outlined.Chat) { vm.chatReading(project) }
     }) {

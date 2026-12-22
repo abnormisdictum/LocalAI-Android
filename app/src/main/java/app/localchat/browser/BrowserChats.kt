@@ -4,16 +4,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.Agents
-import app.localchat.BrowserError
 import app.localchat.Chat
 import app.localchat.Chats
 import app.localchat.Completions
 import app.localchat.Feedback
-import app.localchat.Json
 import app.localchat.Line
 import app.localchat.Models
-import app.localchat.ServerConfig
 import app.localchat.Session
+import app.localchat.core.BrowserError
+import app.localchat.core.Http
+import app.localchat.core.text
+import app.localchat.core.texts
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +25,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Instant
 
 /**
  * One chat's browser: its [tab] in the browser process (named once, when it opens, so it stays the
@@ -109,13 +110,13 @@ class BrowserChats(
      */
     suspend fun start(chat: Chat, lines: List<Line>): List<String> {
         val model = chat.model.ifBlank { session.config.model }
-        val vision = runCatching { Models.detailed(session.config).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }
+        val vision = runCatching { Models.detailed(session.http).find { it.id == model }?.capabilities.orEmpty().any { "vision" in it.lowercase() || "multimodal" in it.lowercase() } }
             .getOrDefault(false)
         sessions[chat.id] = Browsing(chat.id, chat, BrowserAgent.start(lines), vision)
         tabs = tabs + (chat.id to chat.id)
         val opened = link.open(chat.id)
-        opened.optString("error").takeIf(String::isNotEmpty)?.let { close(chat.id); throw BrowserError(it) }
-        return Json.strings(opened.optJSONArray("problems"))
+        opened.text("error").takeIf(String::isNotEmpty)?.let { close(chat.id); throw BrowserError(it) }
+        return opened.texts("problems")
     }
 
     /** One browser turn: asks the model, carries out its browser steps, and repeats until it answers. A chat runs one turn at a time. */
@@ -128,11 +129,11 @@ class BrowserChats(
         running = running + state.tab
         turns[state.tab] = scope.launch {
             try {
-                val settings = Chats.settings(session.config, state.chat.id)
-                val agent = state.chat.agentId.takeIf(String::isNotEmpty)?.let { Agents.get(session.config, it).instructions }.orEmpty()
+                val settings = Chats.settings(session.http, state.chat.id)
+                val agent = state.chat.agentId.takeIf(String::isNotEmpty)?.let { Agents.get(session.http, it).instructions }.orEmpty()
                 state.messages.put(0, BrowserAgent.system(listOf(settings.systemPrompt, agent)))
                 val answer = BrowserAgent.turn(
-                    session.config, state.chat.model.ifBlank { session.config.model }, state.messages, settings, state.vision,
+                    session.http, state.chat.model.ifBlank { session.config.model }, state.messages, settings, state.vision,
                     act = { tool, args -> act(state, tool, args) },
                     onStep = { steps = steps + (state.tab to it) },
                     onLine = { add(state, it) },
@@ -161,8 +162,8 @@ class BrowserChats(
         var result = link.act(state.tab, tool, args.put(Tab.GRANTED, granted))
         while (true) {
             val ask = result.optJSONObject(Tab.ASK) ?: return result
-            val url = ask.optString("url")
-            if (!allowed(state, BrowserAsk(ask.getString("host"), ask.optString("form").takeIf { url.isEmpty() }))) return JSONObject().put("error", "the person said no")
+            val url = ask.text("url")
+            if (!allowed(state, BrowserAsk(ask.getString("host"), ask.text("form").takeIf { url.isEmpty() }))) return JSONObject().put("error", "the person said no")
             result = if (url.isEmpty()) link.act(state.tab, tool, args.put(Tab.GRANTED, granted.put(Tab.FORM, ask.getString("key"))))
             else link.act(state.tab, "browser_open", JSONObject().put("url", url).put(Tab.GRANTED, JSONObject().put(Tab.HOST, ask.getString("host"))))
         }
@@ -194,7 +195,7 @@ class BrowserChats(
         val state = of(chat) ?: return null
         return state.saving.withLock {
             val lines = state.unsaved.takeIf { it.isNotEmpty() } ?: return@withLock null
-            val saved = Chats.saveLines(session.config, state.chat, lines, Instant.now().toString())
+            val saved = Chats.saveLines(session.http, state.chat, lines, Instant.now().toString())
             state.unsaved = state.unsaved.drop(lines.size)
             tabs = tabs - state.chat.id + (saved.id to state.tab)
             state.chat = saved
@@ -225,5 +226,5 @@ class BrowserChats(
 }
 
 /** Saves [closed] browsers' lines to [config]'s server (the one they belong to); returns the chats they are now. */
-suspend fun saveClosed(config: ServerConfig, closed: List<Closed>): List<Chat> =
-    closed.filter { it.unsaved.isNotEmpty() }.map { Chats.saveLines(config, it.chat, it.unsaved, Instant.now().toString()) }
+suspend fun saveClosed(http: Http, closed: List<Closed>): List<Chat> =
+    closed.filter { it.unsaved.isNotEmpty() }.map { Chats.saveLines(http, it.chat, it.unsaved, Instant.now().toString()) }

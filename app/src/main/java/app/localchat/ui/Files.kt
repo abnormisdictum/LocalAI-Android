@@ -58,7 +58,7 @@ import app.localchat.Attached
 import app.localchat.Chats
 import app.localchat.Files
 import app.localchat.PendingFile
-import app.localchat.ServerConfig
+import app.localchat.core.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -187,7 +187,7 @@ private fun PasteCard(text: String, modifier: Modifier) {
 /** The files a sent message carried, above its words, each opened with a tap; photos load from the server, the only place they are. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SentFiles(files: List<Attached>, config: ServerConfig, onFile: (String) -> Unit) =
+fun SentFiles(files: List<Attached>, http: Http, onFile: (String) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val context = LocalContext.current
         files.forEach { file ->
@@ -198,7 +198,7 @@ fun SentFiles(files: List<Attached>, config: ServerConfig, onFile: (String) -> U
                 else -> ""
             }
             if (file.mime.startsWith("image/") && file.path.isNotEmpty() && !file.missing) {
-                Picture(rememberThumbnail(file.path) { thumbnail(Chats.file(config, file.path)) }, file.mime, 140.dp, tap.semantics { contentDescription = file.name })
+                Picture(rememberThumbnail(file.path) { thumbnail(Chats.file(http, file.path)) }, file.mime, 140.dp, tap.semantics { contentDescription = file.name })
             } else {
                 FileChip(fileIcon(file.mime), file.name, detail, tap)
             }

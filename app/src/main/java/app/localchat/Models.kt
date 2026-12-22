@@ -1,6 +1,10 @@
 package app.localchat
 
-import org.json.JSONArray
+import app.localchat.core.Http
+import app.localchat.core.models
+import app.localchat.core.objects
+import app.localchat.core.text
+import app.localchat.core.texts
 import org.json.JSONObject
 
 /** A model the server's galleries offer. id is "gallery@name", the form install expects. */
@@ -36,67 +40,64 @@ data class ModelJob(
 /** Model management: what is installed, what the galleries offer, install and remove, load and unload. */
 object Models {
 
-    suspend fun installed(config: ServerConfig): List<String> =
-        Json.objects(JSONObject(Api.get(config, "/v1/models")).getJSONArray("data")).map { it.getString("id") }
-
     /** Installed models with their state; servers without the detailed list give names only. */
-    suspend fun detailed(config: ServerConfig): List<InstalledModel> {
-        val loaded = runCatching { Json.objects(JSONObject(Api.get(config, "/system")).optJSONArray("loaded_models")).map { it.optString("id") }.toSet() }.getOrDefault(emptySet())
-        val list = runCatching { JSONObject(Api.get(config, "/api/models/capabilities")) }.getOrNull()
-            ?: return installed(config).map { InstalledModel(it, loaded = it in loaded) }
-        return Json.objects(list.optJSONArray("data")).map {
+    suspend fun detailed(http: Http): List<InstalledModel> {
+        val loaded = runCatching { http.get("/system").objects("loaded_models").map { it.text("id") }.toSet() }.getOrDefault(emptySet())
+        val list = runCatching { http.get("/api/models/capabilities") }.getOrNull()
+            ?: return http.models().map { InstalledModel(it, loaded = it in loaded) }
+        return list.objects("data").map {
             val id = it.getString("id")
-            InstalledModel(id, it.optString("backend"), Json.strings(it.optJSONArray("capabilities")), it.optBoolean("disabled"), it.optBoolean("pinned"), id in loaded)
+            InstalledModel(id, it.text("backend"), it.texts("capabilities"), it.optBoolean("disabled"), it.optBoolean("pinned"), id in loaded)
         }
     }
 
     /** The engine that runs [model]; "" when the server doesn't say. */
-    suspend fun backend(config: ServerConfig, model: String): String = detailed(config).find { it.id == model }?.backend.orEmpty()
+    suspend fun backend(http: Http, model: String): String = detailed(http).find { it.id == model }?.backend.orEmpty()
 
     /** Loads a model into memory now, so the first reply comes quicker. */
-    suspend fun load(config: ServerConfig, name: String) = Api.post(config, "/backend/load", JSONObject().put("model", name).toString())
+    suspend fun load(http: Http, name: String) = http.post("/backend/load", JSONObject().put("model", name))
 
     /** Frees the memory a model holds; it loads again when next used. */
-    suspend fun unload(config: ServerConfig, name: String) = Api.post(config, "/backend/shutdown", JSONObject().put("model", name).toString())
+    suspend fun unload(http: Http, name: String) = http.post("/backend/shutdown", JSONObject().put("model", name))
 
     /** A disabled model stays installed but can't be used. */
-    suspend fun setEnabled(config: ServerConfig, name: String, on: Boolean) =
-        Api.put(config, Api.path("/models/toggle-state", name) + if (on) "/enable" else "/disable")
+    suspend fun setEnabled(http: Http, name: String, on: Boolean) =
+        http.put(Http.path("/models/toggle-state", name) + if (on) "/enable" else "/disable", JSONObject())
 
     /** A pinned model is never unloaded to make room for another. */
-    suspend fun setPinned(config: ServerConfig, name: String, on: Boolean) =
-        Api.put(config, Api.path("/models/toggle-pinned", name) + if (on) "/pin" else "/unpin")
+    suspend fun setPinned(http: Http, name: String, on: Boolean) =
+        http.put(Http.path("/models/toggle-pinned", name) + if (on) "/pin" else "/unpin", JSONObject())
 
     /** Reads the model files on the server again, after changes made outside LocalAI. */
-    suspend fun reloadAll(config: ServerConfig) = Api.post(config, "/models/reload")
+    suspend fun reloadAll(http: Http) = http.post("/models/reload")
 
-    suspend fun gallery(config: ServerConfig): List<GalleryModel> =
-        Json.objects(JSONArray(Api.get(config, "/models/available"))).map { json ->
+    suspend fun gallery(http: Http): List<GalleryModel> =
+        http.list("/models/available").map { json ->
             GalleryModel(
-                id = json.optJSONObject("gallery")?.optString("name").orEmpty() + "@" + json.getString("name"),
+                id = json.optJSONObject("gallery")?.text("name").orEmpty() + "@" + json.getString("name"),
                 name = json.getString("name"),
-                description = json.optString("description").trim(),
-                size = json.optString("size"),
+                description = json.text("description").trim(),
+                size = json.text("size"),
                 installed = json.optBoolean("installed"),
             )
         }
 
     /** Asks the server to install a gallery model; it is then one of the [jobs]. */
-    suspend fun install(config: ServerConfig, id: String) = Api.post(config, Api.path("/api/models/install", id))
+    suspend fun install(http: Http, id: String) = http.post(Http.path("/api/models/install", id))
 
     /** Asks the server to remove a model and its files; it is then one of the [jobs]. */
-    suspend fun remove(config: ServerConfig, name: String) = Api.post(config, Api.path("/api/models/delete", name))
+    suspend fun remove(http: Http, name: String) = http.post(Http.path("/api/models/delete", name))
 
     /** What the server installs or removes now (models and the engines they need), and what failed. Finished ones are gone from it. */
-    suspend fun jobs(config: ServerConfig): List<ModelJob> =
-        Json.objects(JSONObject(Api.get(config, "/api/operations")).optJSONArray("operations")).filterNot { it.optBoolean("isAddon") || it.optBoolean("isPlugin") }.map {
+    suspend fun jobs(http: Http): List<ModelJob> =
+        http.get("/api/operations").objects("operations").filterNot { it.optBoolean("isAddon") || it.optBoolean("isPlugin") }.map {
             ModelJob(
-                it.getString("jobID"), it.optString("id"), it.optString("name"), it.optBoolean("isDeletion"), it.optBoolean("isQueued"),
-                it.optInt("progress"), it.optLong("currentBytes"), it.optLong("totalBytes"), it.optString("error"), it.optBoolean("cancellable"),
+                it.getString("jobID"), it.text("id"), it.text("name"), it.optBoolean("isDeletion"), it.optBoolean("isQueued"),
+                it.optInt("progress"), it.optLong("currentBytes"), it.optLong("totalBytes"), it.text("error"), it.optBoolean("cancellable"),
             )
         }
 
     /** Stops a running [job], or takes a failed one off the list. */
-    suspend fun end(config: ServerConfig, job: ModelJob) =
-        Api.post(config, Api.path("/api/operations", job.id) + if (job.error.isEmpty()) "/cancel" else "/dismiss")
+    suspend fun end(http: Http, job: ModelJob) =
+        http.post(Http.path("/api/operations", job.id) + if (job.error.isEmpty()) "/cancel" else "/dismiss")
 }

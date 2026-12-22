@@ -1,11 +1,10 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -13,6 +12,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.Lock
@@ -22,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -29,25 +30,23 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.saveable.rememberSaveable
 import app.localchat.Account
-import app.localchat.ApiKey
 import app.localchat.Profile
-import app.localchat.ServerConfig
+import app.localchat.core.Http
+import app.localchat.ApiKey
 
 /** The Account panel of Settings: who you are, your name and password, and a way to your API keys. */
 @Composable
-fun AccountPanel(config: ServerConfig, onKeys: () -> Unit) {
-    val remote = rememberRemote { runCatching { Account.profile(config) }.getOrNull() }
+fun AccountPanel(http: Http, onKeys: () -> Unit) {
+    val remote = rememberRemote { runCatching { Account.profile(http) }.getOrNull() }
     val profile = remote.data ?: return
     var dialog by remember { mutableStateOf("") }
     Panel("Your account", Icons.Outlined.Person, listOf(profile.name, profile.email).filter(String::isNotBlank).joinToString(" · "), startOpen = false) {
@@ -59,11 +58,11 @@ fun AccountPanel(config: ServerConfig, onKeys: () -> Unit) {
     when (dialog) {
         "name" -> AskText("Your name", "Name", Icons.Outlined.Badge, initial = profile.name, action = "Save", onDismiss = { dialog = "" }, onDone = { name ->
             dialog = ""
-            remote.act { Account.rename(config, name) }
+            remote.act { Account.rename(http, name) }
         })
         "password" -> PasswordDialog(onDismiss = { dialog = "" }) { current, new ->
             dialog = ""
-            remote.act { Account.changePassword(config, current, new) }
+            remote.act { Account.changePassword(http, current, new) }
         }
     }
 }
@@ -91,8 +90,8 @@ private fun PasswordDialog(onDismiss: () -> Unit, onDone: (current: String, new:
 
 /** Your API keys: make one (shown once), see when each was used, revoke one. */
 @Composable
-fun ApiKeysScreen(config: ServerConfig, onBack: () -> Unit) {
-    val remote = rememberRemote { Account.keys(config) }
+fun ApiKeysScreen(http: Http, onBack: () -> Unit) {
+    val remote = rememberRemote { Account.keys(http) }
     var making by remember { mutableStateOf(false) }
     var made by rememberSaveable { mutableStateOf("") }
     Section("API keys", onBack, remote, button = {
@@ -100,12 +99,12 @@ fun ApiKeysScreen(config: ServerConfig, onBack: () -> Unit) {
     }) {
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Key, "No API keys yet. A key lets another app or script use LocalAI as you.")
         LazyColumn(contentPadding = ListPadding) {
-            items(remote.data.orEmpty(), key = { it.id }) { key -> KeyItem(key) { remote.act { Account.revokeKey(config, key) } } }
+            items(remote.data.orEmpty(), key = { it.id }) { key -> KeyItem(key) { remote.act { Account.revokeKey(http, key) } } }
         }
     }
     if (making) NewKeyDialog(onDismiss = { making = false }) { name, expiry ->
         making = false
-        remote.act { made = Account.createKey(config, name, expiry) }
+        remote.act { made = Account.createKey(http, name, expiry) }
     }
     if (made.isNotEmpty()) {
         val copy = rememberCopy()

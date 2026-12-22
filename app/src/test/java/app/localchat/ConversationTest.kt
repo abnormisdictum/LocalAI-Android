@@ -1,7 +1,14 @@
 package app.localchat
 
 import android.content.SharedPreferences
+import app.localchat.core.ServerConfig
+import app.localchat.core.texts
 import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -10,15 +17,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 
 /** The open chat against a fake LocalAI: what it shows when chats are switched and turns run. */
 class ConversationTest {
@@ -153,7 +157,7 @@ class ConversationTest {
             val after = Regex("after=(\\d+)").find(exchange.requestURI.query)!!.groupValues[1].toInt()
             reply(exchange, (after + 1..minOf(after + 1_000, total)).joinToString(",", """{"messages":[""", "]}") { """{"seq":$it,"role":"user","text":"$it"}""" })
         }
-        assertEquals((1..total).map(Int::toString), Chats.lines(session.config, "long").map { it.text })
+        assertEquals((1..total).map(Int::toString), Chats.lines(session.http, "long").map { it.text })
     }
 
     @Test fun aNewChatStartsFromTheUsualSetupWithTheToolsThatStillExist() = runBlocking {
@@ -164,7 +168,7 @@ class ConversationTest {
         val conversation = conversation(usual = Setup("s", "Mine", switches = Switches(builtinsOff = listOf("web", "gone"))))
         onMain { conversation.useUsual(); conversation.send("hello") }
         val switches = org.json.JSONObject(withTimeout(5_000) { created.await() }).getJSONObject("switches")
-        assertEquals(listOf("web"), Json.strings(switches.getJSONArray("builtins_off")))
+        assertEquals(listOf("web"), switches.texts("builtins_off"))
     }
 
     private fun conversation(usual: Setup? = null) = Conversation(session, list, feedback, scope, local = { emptyList() }, localWork = { false }, usual = { usual })

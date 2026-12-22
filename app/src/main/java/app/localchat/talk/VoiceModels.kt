@@ -2,13 +2,13 @@ package app.localchat.talk
 
 import android.content.Context
 import android.content.res.AssetManager
-import app.localchat.Api
-import app.localchat.ServerConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import app.localchat.core.Http
+import app.localchat.core.saveTo
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * One model's folder: built into the app ([assets] set, [root] under assets/) or fetched from the
@@ -44,13 +44,13 @@ object VoiceModels {
      * of files as the built-in one). With a [sha256], the file must match it. Replaces the folder only
      * once all of it is in, and returns the size fetched.
      */
-    suspend fun fetch(context: Context, config: ServerConfig, stage: Stage, path: String, sha256: String): Long = withContext(Dispatchers.IO) {
+    suspend fun fetch(context: Context, http: Http, stage: Stage, path: String, sha256: String): Long = withContext(Dispatchers.IO) {
         require(path.startsWith("/")) { "Give an address on your server, starting with /" }
         val work = File(context.cacheDir, "voice-${stage.folder}").apply { deleteRecursively(); mkdirs() }
         val name = path.substringAfterLast('/').substringBefore('?').ifEmpty { "model" }
         val file = File(work, name)
         try {
-            Api.download(config, path, LIMIT, file::outputStream)
+            http.call("GET", path, patience = Http.LONG) { from -> (file::outputStream)().use { from.saveTo(it, LIMIT) } }
             val size = file.length()
             if (sha256.isNotBlank()) check(digest(file).equals(sha256.trim(), ignoreCase = true)) { "The file does not match its SHA-256" }
             val ready = File(work, "ready").apply { mkdirs() }

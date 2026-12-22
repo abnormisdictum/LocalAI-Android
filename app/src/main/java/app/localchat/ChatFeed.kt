@@ -1,13 +1,19 @@
 package app.localchat
 
+import app.localchat.core.Http
+import app.localchat.core.Pause
+import app.localchat.core.Signal
+import app.localchat.core.live
+import app.localchat.core.text
+import app.localchat.core.texts
+import java.io.EOFException
+import java.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.json.JSONObject
-import java.io.EOFException
-import java.io.IOException
 
 /** One live event of a chat, as the app uses it. */
 sealed interface ChatEvent {
@@ -60,50 +66,41 @@ sealed interface ChatEvent {
 /**
  * A chat's live events (/api/chats/{id}/events), for as long as they are collected. LocalAI keeps
  * the stream open between turns, so the phone sleeping or a network switch drops it now and then:
- * it is connected again at once, then less often (up to every [MAX_WAIT_MS]), resuming after the last
+ * it is connected again at once, then less often (up to every 30 seconds), resuming after the last
  * event received. Only a refusal (the chat is gone, the key no longer works) ends it, as a [ServerError].
  */
 object ChatFeed {
-    private const val MAX_WAIT_MS = 30_000L
+    /** A person waits for these events, so a lost connection is made again sooner than others. */
+    private val PAUSE = Pause(first = 1_000, longest = 30_000)
 
-    fun of(config: ServerConfig, id: String): Flow<ChatEvent> = flow {
-        var last = ""
+    fun of(http: Http, id: String): Flow<ChatEvent> = flow {
+        var resumes = false
         var drops = 0
-        while (true) {
-            val failure = try {
-                Api.events(config, Chats.path(id, "/events") + last.takeIf(String::isNotEmpty)?.let { "?after=" + Api.encode(it) }.orEmpty()).collect { sse ->
-                    when (sse) {
-                        Sse.Open -> {
-                            drops = 0
-                            emit(ChatEvent.Connected(caughtUp = last.isNotEmpty())) // with an id, the server replays what was missed (or says resync)
-                        }
-                        is Sse.Event -> {
-                            if (sse.id.isNotEmpty()) last = sse.id
-                            parse(sse.data)?.let { emit(it) }
-                        }
-                    }
+        http.live(pause = PAUSE) { after -> Http.query(Chats.path(id, "/events"), "after" to after.ifEmpty { null }) }.collect { signal ->
+            when (signal) {
+                Signal.Open -> {
+                    drops = 0
+                    emit(ChatEvent.Connected(caughtUp = resumes)) // with an id, the server replays what was missed (or says resync)
                 }
-                EOFException("The server ended the stream")
-            } catch (failure: IOException) {
-                if (failure is ServerError && failure.code < 500 && failure.code != 429) throw failure
-                failure
+                is Signal.Event -> {
+                    if (signal.id.isNotEmpty()) resumes = true
+                    parse(signal.data)?.let { emit(it) }
+                }
+                is Signal.Down -> emit(ChatEvent.Dropped(++drops, signal.why))
             }
-            currentCoroutineContext().ensureActive() // leaving the chat closes the stream too, and then nobody listens any more
-            emit(ChatEvent.Dropped(++drops, failure))
-            delay(minOf(MAX_WAIT_MS, 1_000L shl minOf(drops - 1, 5)))
         }
     }
 
     /** One event's JSON as the app uses it; null for kinds the app doesn't show. */
     fun parse(data: String): ChatEvent? = runCatching { JSONObject(data) }.getOrNull()?.let { json ->
         val turn = json.optInt("turn")
-        when (val kind = json.optString("kind")) {
+        when (val kind = json.text("kind")) {
             "turn_start" -> ChatEvent.TurnStart(turn)
-            "text" -> ChatEvent.Text(json.optString("text"), turn)
-            "reasoning" -> ChatEvent.Reasoning(json.optString("text"), turn)
+            "text" -> ChatEvent.Text(json.text("text"), turn)
+            "reasoning" -> ChatEvent.Reasoning(json.text("text"), turn)
             "tool_start", "tool_end" -> json.optJSONObject("tool")?.let { ChatEvent.Tool(toolLine(it, turn), done = kind == "tool_end") }
-            "pending_delivered" -> ChatEvent.Delivered(Json.strings(json.optJSONArray("ids")))
-            "error" -> ChatEvent.Failed(json.optString("text").ifEmpty { json.optString("detail") }.ifEmpty { "The reply failed." })
+            "pending_delivered" -> ChatEvent.Delivered(json.texts("ids"))
+            "error" -> ChatEvent.Failed(json.text("text").ifEmpty { json.text("detail") }.ifEmpty { "The reply failed." })
             "turn_end" -> ChatEvent.TurnEnd
             "usage" -> json.optJSONObject("usage")?.let { ChatEvent.Request(usage(it)) }
             "compacted" -> ChatEvent.Compacted(json.optInt("before"), json.optInt("after"))
@@ -121,16 +118,16 @@ object ChatFeed {
         limit = json.optInt("limit"),
         completion = json.optInt("completion"),
         speed = json.optDouble("tokens_per_second", 0.0),
-        model = json.optString("model"),
+        model = json.text("model"),
         promptMs = json.optDouble("prompt_ms", 0.0),
     )
 
     /** A tool event as the transcript keeps the call: "name: what it was asked", then the result (and what it points at) once it ended. */
     private fun toolLine(tool: JSONObject, turn: Int) = Line(
         role = "tool",
-        text = tool.optString("name") + ": " + tool.optString("summary") + tool.optString("output").takeIf(String::isNotEmpty)?.let { "\n" + it }.orEmpty(),
+        text = tool.text("name") + ": " + tool.text("summary") + tool.text("output").takeIf(String::isNotEmpty)?.let { "\n" + it }.orEmpty(),
         seq = tool.optLong("seq"),
-        call = tool.optString("call_id"),
+        call = tool.text("call_id"),
         turn = turn,
         card = Card.of(tool.optJSONObject("card")),
         made = Made.of(tool.optJSONObject("card")),

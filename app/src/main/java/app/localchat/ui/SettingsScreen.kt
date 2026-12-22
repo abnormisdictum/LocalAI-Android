@@ -48,9 +48,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
-import app.localchat.Branding
 import app.localchat.Notices
 import app.localchat.Thinking
+import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.talk.TalkSettingsActivity
@@ -100,7 +100,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (Page) -> Un
                     Hint("Sent with every request, for a reverse proxy that checks a header (for example CF-Access-Client-Id, or Authorization: Basic …). A header here replaces one of the same name, the API key's included.")
                 }
             }
-            if (onBack != null && vm.session.access.signedIn) AccountPanel(vm.session.config, onKeys = { onOpen(Page(Place.API_KEYS)) })
+            if (onBack != null && vm.session.access.signedIn) AccountPanel(vm.session.http, onKeys = { onOpen(Page(Place.API_KEYS)) })
             if (onBack != null) AlertsPanel(vm.alerts)
             if (onBack != null) TalkAssistantPanel()
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {

@@ -4,6 +4,9 @@ import android.content.ContentResolver
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.Errors
+import app.localchat.core.Http
+import app.localchat.core.Upload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -24,9 +27,9 @@ class Uploads(private val session: Session, private val scope: CoroutineScope) {
     private val running = mutableMapOf<String, Job>()
 
     /** Adds [files] to [place], after those already on their way there; [send] delivers one of them. */
-    fun add(place: String, files: List<PendingFile>, resolver: ContentResolver, send: suspend (ServerConfig, Upload) -> Unit) {
+    fun add(place: String, files: List<PendingFile>, resolver: ContentResolver, send: suspend (Http, Upload) -> Unit) {
         if (files.isEmpty()) return
-        val config = session.config
+        val http = session.http
         val before = running[place]
         set(place, (adding[place] ?: Adding(0)).let { it.copy(total = it.total + files.size, now = it.now ?: files.first().name) })
         running[place] = scope.launch {
@@ -34,7 +37,7 @@ class Uploads(private val session: Session, private val scope: CoroutineScope) {
             files.forEach { file ->
                 change(place) { it.copy(now = file.name) }
                 try {
-                    send(config, file.upload(resolver))
+                    send(http, file.upload(resolver))
                 } catch (stopped: CancellationException) {
                     throw stopped
                 } catch (failure: Exception) {

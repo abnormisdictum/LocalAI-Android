@@ -1,8 +1,5 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -44,23 +41,26 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.localchat.Agent
 import app.localchat.AgentTemplate
-import app.localchat.AppViewModel
 import app.localchat.Agents
+import app.localchat.AppViewModel
 import app.localchat.Connectors
 import app.localchat.Grant
 import app.localchat.Knowledge
 import app.localchat.Models
-import app.localchat.ServerConfig
-import app.localchat.optional
+import app.localchat.core.Http
+import app.localchat.core.models
+import app.localchat.core.optional
 
 /** What the Agents place shows. */
 private enum class AgentTab(val label: String) { AGENTS("Agents"), AUTOMATIONS("Automations"), RUNS("Runs") }
@@ -71,13 +71,13 @@ private enum class AgentTab(val label: String) { AGENTS("Agents"), AUTOMATIONS("
  */
 @Composable
 fun AgentsScreen(vm: AppViewModel, dock: @Composable () -> Unit, onChat: (Agent) -> Unit) {
-    val config = vm.session.config
-    val remote = rememberRemote { Agents.list(config) }
+    val http = vm.session.http
+    val remote = rememberRemote { Agents.list(http) }
     var tab by rememberSaveable { mutableStateOf(AgentTab.AGENTS) }
     var editing by rememberSaveable { mutableStateOf<Agent?>(null) }
     var starting by remember { mutableStateOf(false) }
     editing?.let { agent ->
-        AgentEditor(config, agent, onDone = { editing = null; remote.reload() })
+        AgentEditor(http, agent, onDone = { editing = null; remote.reload() })
         return
     }
     val tabs: @Composable () -> Unit = {
@@ -100,9 +100,9 @@ fun AgentsScreen(vm: AppViewModel, dock: @Composable () -> Unit, onChat: (Agent)
         }
     }
     if (starting) {
-        StartSheet(config, onBlank = { starting = false; editing = Agent(model = config.model) }, onTemplate = { template ->
+        StartSheet(http, onBlank = { starting = false; editing = Agent(model = http.config.model) }, onTemplate = { template ->
             starting = false
-            remote.act { Agents.fromTemplate(config, template) }
+            remote.act { Agents.fromTemplate(http, template) }
         }, onDismiss = { starting = false })
     }
 }
@@ -113,8 +113,8 @@ private fun from(agent: Agent) = if (!agent.shared) null else if (agent.sharedBy
 /** How to begin a new agent: blank, or one of the server's starters. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StartSheet(config: ServerConfig, onBlank: () -> Unit, onTemplate: (AgentTemplate) -> Unit, onDismiss: () -> Unit) {
-    val templates = rememberRemote { runCatching { Agents.templates(config) }.getOrDefault(emptyList()) }
+private fun StartSheet(http: Http, onBlank: () -> Unit, onTemplate: (AgentTemplate) -> Unit, onDismiss: () -> Unit) {
+    val templates = rememberRemote { runCatching { Agents.templates(http) }.getOrDefault(emptyList()) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 12.dp), contentPadding = ListPadding) {
             item { Text("New agent", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
@@ -148,23 +148,23 @@ private val saveChoices = listOf(
  * to pick from. A new agent given a project (from that project's page) is made in it.
  */
 @Composable
-fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
+fun AgentEditor(http: Http, original: Agent, onDone: () -> Unit) {
     var agent by rememberSaveable { mutableStateOf(original) }
     var deleting by remember { mutableStateOf(false) }
     val access = LocalAccess.current
     val choices = rememberRemote {
         AgentChoices(
-            Models.installed(config),
-            if (access.can("connectors")) optional(emptyMap()) { Connectors.list(config).associate { Connectors.ref(it) to it.name } } else emptyMap(),
-            if (access.can("collections")) optional(emptyMap()) { Knowledge.collections(config).associateWith { it } } else emptyMap(),
-            optional(emptyList()) { Agents.grants(config) },
+            http.models(),
+            if (access.can("connectors")) optional(emptyMap()) { Connectors.list(http).associate { Connectors.ref(it) to it.name } } else emptyMap(),
+            if (access.can("collections")) optional(emptyMap()) { Knowledge.collections(http).associateWith { it } } else emptyMap(),
+            optional(emptyList()) { Agents.grants(http) },
         )
     }
     val data = choices.data ?: AgentChoices()
     Section(original.name.ifBlank { "New agent" }, onDone, choices, edited = agent != original, actions = {
         if (original.id.isNotEmpty()) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Delete ${original.name}") }
     }, button = {
-        ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(config, agent); onDone() } }
+        ActionButton("Save", Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(http, agent); onDone() } }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (agent.projectId.isNotEmpty()) Hint("A project agent: it works only in its project's files and memory. Its project can't change later.")
@@ -201,7 +201,7 @@ fun AgentEditor(config: ServerConfig, original: Agent, onDone: () -> Unit) {
     }
     if (deleting) DeleteAgent(original.name, onDismiss = { deleting = false }) { keepNotes ->
         deleting = false
-        choices.act { Agents.delete(config, original, keepNotes); onDone() }
+        choices.act { Agents.delete(http, original, keepNotes); onDone() }
     }
 }
 

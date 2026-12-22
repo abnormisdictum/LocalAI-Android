@@ -213,7 +213,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     val lines = vm.conversation.lines
     val shown = rows.map(ChatRow::turn)
     val busy = vm.conversation.busy
-    val page = vm.conversation.current?.let { webPage(vm.session.config, Page(Place.CHAT, it.id).web.orEmpty()).orEmpty() }.orEmpty()
+    val page = vm.conversation.current?.let { vm.session.http.webPage(Page(Place.CHAT, it.id).web.orEmpty()).orEmpty() }.orEmpty()
     // The newest words stay in view unless the person scrolled up to read; writing a message goes back to them.
     val chat = vm.conversation.current?.id
     var following by remember(chat) { mutableStateOf(vm.conversation.found == 0L) }
@@ -249,7 +249,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         itemsIndexed(rows) { index, row ->
             val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex, onFile = { vm.goTo = Page(Place.FILE, it) })
+                MessageItem(row.turn, vm.session.http, actions, live = busy && index == shown.lastIndex, onFile = { vm.goTo = Page(Place.FILE, it) })
                 row.asks.forEach { ask ->
                     AskCard(
                         ask, page,

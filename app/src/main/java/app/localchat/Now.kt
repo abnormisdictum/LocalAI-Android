@@ -1,10 +1,14 @@
 package app.localchat
 
-import org.json.JSONObject
+import app.localchat.core.Http
+import app.localchat.core.objects
+import app.localchat.core.text
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** A message that waits for the model: it reaches it at the running reply's next step, or once sent now. [id] is "" until the server has it. */
 data class Pending(val id: String, val text: String, val files: List<Attached> = emptyList())
@@ -88,26 +92,26 @@ data class Now(val chat: Chat, val pending: List<Pending> = emptyList(), val que
         /** [json] is the server's record of one chat (GET /api/chats/{id}). */
         fun of(json: JSONObject) = Now(
             chat = Chats.chat(json),
-            pending = Json.objects(json.optJSONArray("pending")).map { Pending(it.getString("id"), it.optString("text"), Chats.attached(it.optJSONArray("attachments"))) },
-            queue = json.optJSONObject("waiting")?.let { AgentQueue(it.optString("agent_name").ifBlank { "the agent" }, it.optInt("place"), it.optBoolean("timed_out")) },
+            pending = json.objects("pending").map { Pending(it.getString("id"), it.text("text"), Chats.attached(it.optJSONArray("attachments"))) },
+            queue = json.optJSONObject("waiting")?.let { AgentQueue(it.text("agent_name").ifBlank { "the agent" }, it.optInt("place"), it.optBoolean("timed_out")) },
             goal = goal(json.optJSONObject("goal")),
-            loops = Json.objects(json.optJSONArray("loops")).map(::loop).filter { it.state != "ended" },
+            loops = json.objects("loops").map(::loop).filter { it.state != "ended" },
         )
 
         private fun goal(json: JSONObject?) = json?.let {
-            Goal(it.optString("text"), it.optString("state"), it.optString("paused_by"), it.optString("note"), it.optInt("turns"), it.optInt("max_turns"))
+            Goal(it.text("text"), it.text("state"), it.text("paused_by"), it.text("note"), it.optInt("turns"), it.optInt("max_turns"))
         }
 
         private fun loop(json: JSONObject) = json.optJSONObject("watch").let { watch ->
             Loop(
                 id = json.getString("id"),
-                prompt = watch?.optString("reason")?.ifBlank { null } ?: json.optString("prompt"),
+                prompt = watch?.text("reason")?.ifBlank { null } ?: json.text("prompt"),
                 seconds = json.optLong("interval_seconds"),
-                state = json.optString("state"),
+                state = json.text("state"),
                 running = json.optBoolean("running"),
-                next = (watch?.optString("next_check") ?: json.optString("next")),
+                next = (watch?.text("next_check") ?: json.text("next")),
                 watch = watch != null,
-                reason = json.optString("reason"),
+                reason = json.text("reason"),
             )
         }
     }
@@ -115,39 +119,39 @@ data class Now(val chat: Chat, val pending: List<Pending> = emptyList(), val que
 
 /** What a chat does by itself, and the messages that wait in it: every call that reads or changes them. */
 object Standing {
-    suspend fun now(config: ServerConfig, chat: String) = Now.of(JSONObject(Api.get(config, Chats.path(chat))))
+    suspend fun now(http: Http, chat: String) = Now.of(http.get(Chats.path(chat)))
 
     /** The sub-agents working for [chat]. */
-    suspend fun helpers(config: ServerConfig, chat: String) = Json.objects(JSONObject(Api.get(config, Chats.path(chat, "/agents"))).optJSONArray("sub_agents"))
+    suspend fun helpers(http: Http, chat: String) = http.get(Chats.path(chat, "/agents")).objects("sub_agents")
         .filter { it.optBoolean("running") }
-        .map { Helper(it.getString("id"), it.optString("title").ifBlank { "Helper" }) }
+        .map { Helper(it.getString("id"), it.text("title").ifBlank { "Helper" }) }
 
-    suspend fun stopHelper(config: ServerConfig, chat: String, id: String) = Api.post(config, Chats.path(chat, "/agents/" + Api.encode(id) + "/stop"))
+    suspend fun stopHelper(http: Http, chat: String, id: String) = http.post(Chats.path(chat, "/agents/" + Http.encode(id) + "/stop"))
 
-    suspend fun setGoal(config: ServerConfig, chat: String, text: String) = Api.put(config, Chats.path(chat, "/goal"), JSONObject().put("text", text).toString())
+    suspend fun setGoal(http: Http, chat: String, text: String) = http.put(Chats.path(chat, "/goal"), JSONObject().put("text", text))
 
-    suspend fun resumeGoal(config: ServerConfig, chat: String) = Api.post(config, Chats.path(chat, "/goal/resume"))
+    suspend fun resumeGoal(http: Http, chat: String) = http.post(Chats.path(chat, "/goal/resume"))
 
-    suspend fun clearGoal(config: ServerConfig, chat: String) = Api.delete(config, Chats.path(chat, "/goal"))
+    suspend fun clearGoal(http: Http, chat: String) = http.delete(Chats.path(chat, "/goal"))
 
     /** Repeats [prompt] in [chat] every [interval] (such as 30s, 5m or 2h; "" when the model asks for it). */
-    suspend fun startLoop(config: ServerConfig, chat: String, interval: String, prompt: String) =
-        Api.post(config, Chats.path(chat, "/loops"), JSONObject().put("interval", interval).put("prompt", prompt).toString())
+    suspend fun startLoop(http: Http, chat: String, interval: String, prompt: String) =
+        http.post(Chats.path(chat, "/loops"), JSONObject().put("interval", interval).put("prompt", prompt))
 
     /** Pauses a loop, or lets it run (which also says yes to one that waits for it). */
-    suspend fun runLoop(config: ServerConfig, chat: String, id: String, on: Boolean) =
-        Api.put(config, Chats.path(chat, "/loops/" + Api.encode(id)), JSONObject().put("state", if (on) "active" else "paused").toString())
+    suspend fun runLoop(http: Http, chat: String, id: String, on: Boolean) =
+        http.put(Chats.path(chat, "/loops/" + Http.encode(id)), JSONObject().put("state", if (on) "active" else "paused"))
 
-    suspend fun endLoop(config: ServerConfig, chat: String, id: String) = Api.delete(config, Chats.path(chat, "/loops/" + Api.encode(id)))
+    suspend fun endLoop(http: Http, chat: String, id: String) = http.delete(Chats.path(chat, "/loops/" + Http.encode(id)))
 
-    suspend fun editPending(config: ServerConfig, chat: String, id: String, text: String) =
-        Api.patch(config, Chats.path(chat, "/pending/" + Api.encode(id)), JSONObject().put("text", text).toString())
+    suspend fun editPending(http: Http, chat: String, id: String, text: String) =
+        http.patch(Chats.path(chat, "/pending/" + Http.encode(id)), JSONObject().put("text", text))
 
-    suspend fun cancelPending(config: ServerConfig, chat: String, id: String) = Api.delete(config, Chats.path(chat, "/pending/" + Api.encode(id)))
+    suspend fun cancelPending(http: Http, chat: String, id: String) = http.delete(Chats.path(chat, "/pending/" + Http.encode(id)))
 
     /** Starts a turn from the messages that wait, after a reply that was stopped or failed. */
-    suspend fun sendNow(config: ServerConfig, chat: String) = Api.post(config, Chats.path(chat, "/send-now"))
+    suspend fun sendNow(http: Http, chat: String) = http.post(Chats.path(chat, "/send-now"))
 
     /** Takes the chat out of the line for its agent; its messages stay. */
-    suspend fun leaveQueue(config: ServerConfig, chat: String) = Api.post(config, Chats.path(chat, "/stop-waiting"))
+    suspend fun leaveQueue(http: Http, chat: String) = http.post(Chats.path(chat, "/stop-waiting"))
 }

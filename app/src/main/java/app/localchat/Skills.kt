@@ -1,7 +1,11 @@
 package app.localchat
 
-import org.json.JSONObject
+import app.localchat.core.Http
+import app.localchat.core.Upload
+import app.localchat.core.objects
+import app.localchat.core.text
 import java.io.Serializable
+import org.json.JSONObject
 
 /** Where a skill comes from, by the server's [key], nearest first; [title] heads its group. */
 enum class SkillSource(val key: String, val title: String) {
@@ -72,58 +76,58 @@ object Skills {
     private const val BASE = "/api/chats/skills"
 
     /** Every skill the person has, those of their agents too; or only those of [project]. */
-    suspend fun list(config: ServerConfig, project: String = "") =
-        read(JSONObject(Api.get(config, if (project.isEmpty()) "$BASE?agents=true" else "$BASE?layer=project&project=${Api.encode(project)}")), project)
+    suspend fun list(http: Http, project: String = "") =
+        read(http.get(if (project.isEmpty()) "$BASE?agents=true" else "$BASE?layer=project&project=${Http.encode(project)}"), project)
 
-    fun read(json: JSONObject, project: String = "") = Json.objects(json.optJSONArray("skills")).map { skill(it, project) }
+    fun read(json: JSONObject, project: String = "") = json.objects("skills").map { skill(it, project) }
         .sortedWith(compareBy<Skill> { it.source }.thenBy(Skill::name))
 
     /** The skills in an answer that run when called by name: not those that can't be read, or that another of the same name replaces. */
-    fun working(json: JSONObject) = Json.objects(json.optJSONArray("skills")).filter { !broken(it) && !replaced(it) }
+    fun working(json: JSONObject) = json.objects("skills").filter { !broken(it) && !replaced(it) }
 
     /** The server says why it can't read a skill, in words. */
-    private fun broken(json: JSONObject) = json.optString("invalid").isNotEmpty()
+    private fun broken(json: JSONObject) = json.text("invalid").isNotEmpty()
 
-    private fun replaced(json: JSONObject) = json.optString("shadowed").isNotEmpty() || json.optString("shadowed_by").isNotEmpty()
+    private fun replaced(json: JSONObject) = json.text("shadowed").isNotEmpty() || json.text("shadowed_by").isNotEmpty()
 
     /** [skill] with its text, to read or change. */
-    suspend fun open(config: ServerConfig, skill: Skill) = JSONObject(Api.get(config, path(skill))).let {
-        SkillDraft(skill.name, it.optString("description"), it.optString("body"), skill.source, skill.owner.substringAfter("project=", ""), isNew = false)
+    suspend fun open(http: Http, skill: Skill) = http.get(path(skill)).let {
+        SkillDraft(skill.name, it.text("description"), it.text("body"), skill.source, skill.owner.substringAfter("project=", ""), isNew = false)
     }
 
-    suspend fun save(config: ServerConfig, draft: SkillDraft) {
+    suspend fun save(http: Http, draft: SkillDraft) {
         val json = JSONObject().put("description", draft.description.trim()).put("body", draft.body)
-        if (draft.isNew) Api.post(config, BASE, json.put("name", draft.name).put("layer", draft.source.key).putOpt("project", draft.project.takeIf(String::isNotEmpty)).toString())
-        else Api.put(config, path(Skill(draft.name, source = draft.source, owner = owner("project", draft.project))), json.toString())
+        if (draft.isNew) http.post(BASE, json.put("name", draft.name).put("layer", draft.source.key).putOpt("project", draft.project.takeIf(String::isNotEmpty)))
+        else http.put(path(Skill(draft.name, source = draft.source, owner = owner("project", draft.project))), json)
     }
 
     /** Its folder goes to the Trash of the person's files. */
-    suspend fun delete(config: ServerConfig, skill: Skill) = Api.delete(config, path(skill))
+    suspend fun delete(http: Http, skill: Skill) = http.delete(path(skill))
 
     /** Stores the skills of a .zip [file]; gives their names. The server checks all of it first, and runs nothing. */
-    suspend fun import(config: ServerConfig, file: Upload) =
-        Json.objects(JSONObject(Api.form(config, "$BASE/import", "file", listOf(file))).optJSONArray("skills")).map { it.getString("name") }
+    suspend fun import(http: Http, file: Upload) =
+        http.form("$BASE/import", "file", listOf(file)).objects("skills").map { it.getString("name") }
 
     /** One of the person's own skills as a .zip file. */
-    fun parcel(skill: Skill) = Parcel("${skill.name}.zip", Api.path("$BASE/personal", skill.name) + "/export")
+    fun parcel(skill: Skill) = Parcel("${skill.name}.zip", Http.path("$BASE/personal", skill.name) + "/export")
 
-    private fun path(skill: Skill) = Api.path(BASE, skill.source.key, skill.name) + if (skill.owner.isEmpty()) "" else "?" + skill.owner
+    private fun path(skill: Skill) = Http.path(BASE, skill.source.key, skill.name) + if (skill.owner.isEmpty()) "" else "?" + skill.owner
 
-    private fun owner(kind: String, id: String) = if (id.isEmpty()) "" else "$kind=${Api.encode(id)}"
+    private fun owner(kind: String, id: String) = if (id.isEmpty()) "" else "$kind=${Http.encode(id)}"
 
     private fun skill(json: JSONObject, project: String): Skill {
-        val source = SkillSource.entries.find { it.key == json.optString("layer") } ?: SkillSource.BUILTIN
-        val name = { key: String -> json.optString("${key}_name").ifEmpty { json.optString("${key}_title") }.ifEmpty { json.optString(key) } }
+        val source = SkillSource.entries.find { it.key == json.text("layer") } ?: SkillSource.BUILTIN
+        val name = { key: String -> json.optString("${key}_name").ifEmpty { json.optString("${key}_title") }.ifEmpty { json.text(key) } }
         return Skill(
             name = json.getString("name"),
-            description = json.optString("description"),
+            description = json.text("description"),
             source = source,
             from = when (source) { SkillSource.ADDON -> name("addon"); SkillSource.AGENT -> name("agent"); SkillSource.PLUGIN -> name("plugin"); else -> "" },
-            owner = when (source) { SkillSource.ADDON -> owner("addon", json.optString("addon")); SkillSource.AGENT -> owner("agent", json.optString("agent")); SkillSource.PROJECT -> owner("project", project); else -> "" },
+            owner = when (source) { SkillSource.ADDON -> owner("addon", json.text("addon")); SkillSource.AGENT -> owner("agent", json.text("agent")); SkillSource.PROJECT -> owner("project", project); else -> "" },
             editable = json.optBoolean("editable"),
             removable = json.optBoolean("editable") || json.optBoolean("removable"),
             state = when {
-                broken(json) -> "Can't be read: " + json.optString("invalid")
+                broken(json) -> "Can't be read: " + json.text("invalid")
                 replaced(json) -> "Not used: another skill of this name comes first"
                 json.optBoolean("new") -> "New"
                 else -> ""

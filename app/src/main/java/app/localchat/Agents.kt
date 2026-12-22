@@ -1,7 +1,12 @@
 package app.localchat
 
-import org.json.JSONObject
+import app.localchat.core.Http
+import app.localchat.core.objects
+import app.localchat.core.text
+import app.localchat.core.texts
 import java.io.Serializable
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * A saved agent: a model with instructions and the tools and knowledge it may use. [projectId] is the
@@ -37,45 +42,45 @@ data class Grant(val name: String, val title: String, val description: String, v
 object Agents {
     private const val BASE = "/api/chats/agents"
 
-    suspend fun list(config: ServerConfig) =
-        Json.objects(JSONObject(Api.get(config, BASE)).getJSONArray("agents")).map(::agent)
+    suspend fun list(http: Http) =
+        http.get(BASE).objects("agents").map(::agent)
 
-    suspend fun get(config: ServerConfig, id: String) = agent(JSONObject(Api.get(config, Api.path(BASE, id))))
+    suspend fun get(http: Http, id: String) = agent(http.get(Http.path(BASE, id)))
 
     /**
      * Creates the agent when it has no id yet, otherwise updates it. The server replaces the whole agent, so
      * the update starts from what it has now: everything this app doesn't show stays as it was set there.
      */
-    suspend fun save(config: ServerConfig, agent: Agent) =
-        if (agent.id.isEmpty()) Api.post(config, BASE, body(JSONObject(), agent))
-        else Api.path(BASE, agent.id).let { path -> Api.put(config, path, body(JSONObject(Api.get(config, path)), agent)) }
+    suspend fun save(http: Http, agent: Agent) =
+        if (agent.id.isEmpty()) http.post(BASE, body(JSONObject(), agent))
+        else Http.path(BASE, agent.id).let { path -> http.put(path, body(http.get(path), agent)) }
 
     /** Deletes an agent; [keepNotes] keeps the notes it saved. */
-    suspend fun delete(config: ServerConfig, agent: Agent, keepNotes: Boolean = true) =
-        Api.delete(config, Api.path(BASE, agent.id) + "?memory=" + if (keepNotes) "keep" else "delete")
+    suspend fun delete(http: Http, agent: Agent, keepNotes: Boolean = true) =
+        http.delete(Http.path(BASE, agent.id) + "?memory=" + if (keepNotes) "keep" else "delete")
 
-    suspend fun templates(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE/templates")).optJSONArray("templates"))
-        .map { AgentTemplate(it.getString("id"), it.optString("name"), it.optString("description")) }
+    suspend fun templates(http: Http) = http.get("$BASE/templates").objects("templates")
+        .map { AgentTemplate(it.getString("id"), it.text("name"), it.text("description")) }
 
-    suspend fun fromTemplate(config: ServerConfig, template: AgentTemplate) = Api.post(config, Api.path("$BASE/templates", template.id) + "/create")
+    suspend fun fromTemplate(http: Http, template: AgentTemplate) = http.post(Http.path("$BASE/templates", template.id) + "/create")
 
-    suspend fun grants(config: ServerConfig) = Json.objects(JSONObject(Api.get(config, "$BASE/builtin-grants")).optJSONArray("grants"))
-        .map { Grant(it.getString("name"), it.optString("title"), it.optString("description"), it.optBoolean("sensitive")) }
+    suspend fun grants(http: Http) = http.get("$BASE/builtin-grants").objects("grants")
+        .map { Grant(it.getString("name"), it.text("title"), it.text("description"), it.optBoolean("sensitive")) }
 
     private fun agent(json: JSONObject) = Agent(
         id = json.getString("id"),
-        name = json.optString("name"),
-        description = json.optString("description"),
-        instructions = json.optString("instructions"),
-        model = json.optString("model"),
-        mcpServers = Json.strings(json.optJSONArray("mcp_servers")),
-        collections = Json.strings(json.optJSONArray("collections")),
-        memory = json.optString("memory"),
-        memorySave = json.optString("memory_save"),
-        builtins = Json.strings(json.optJSONArray("builtins")),
-        projectId = json.optString("project_id"),
-        shared = json.optJSONObject("access")?.optString("role").orEmpty() !in setOf("", "owner"),
-        sharedBy = json.optJSONObject("access")?.optString("owner").orEmpty(),
+        name = json.text("name"),
+        description = json.text("description"),
+        instructions = json.text("instructions"),
+        model = json.text("model"),
+        mcpServers = json.texts("mcp_servers"),
+        collections = json.texts("collections"),
+        memory = json.text("memory"),
+        memorySave = json.text("memory_save"),
+        builtins = json.texts("builtins"),
+        projectId = json.text("project_id"),
+        shared = json.optJSONObject("access")?.text("role").orEmpty() !in setOf("", "owner"),
+        sharedBy = json.optJSONObject("access")?.text("owner").orEmpty(),
         extras = extras(json),
         fenced = (json.optJSONArray("folders")?.length() ?: 0) > 0 || json.optJSONObject("folder") != null,
     )
@@ -92,11 +97,10 @@ object Agents {
         .put("description", agent.description)
         .put("instructions", agent.instructions)
         .put("model", agent.model)
-        .put("mcp_servers", Json.array(agent.mcpServers))
-        .put("collections", Json.array(agent.collections))
+        .put("mcp_servers", JSONArray(agent.mcpServers))
+        .put("collections", JSONArray(agent.collections))
         .put("memory", agent.memory.takeIf(String::isNotBlank))
         .put("memory_save", agent.memorySave.takeIf(String::isNotBlank))
-        .put("builtins", Json.array(agent.builtins))
+        .put("builtins", JSONArray(agent.builtins))
         .put("project_id", agent.projectId.takeIf(String::isNotBlank))
-        .toString()
 }

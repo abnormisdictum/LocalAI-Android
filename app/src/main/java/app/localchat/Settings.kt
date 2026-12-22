@@ -3,6 +3,7 @@ package app.localchat
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.localchat.core.ServerConfig
 
 /** Persists the server address, optional API key, proxy headers, chosen model and last open chat in app-private storage. */
 class Settings(private val prefs: SharedPreferences) {

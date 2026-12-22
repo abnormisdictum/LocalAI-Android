@@ -1,5 +1,6 @@
 package app.localchat
 
+import app.localchat.core.Http
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,8 +11,8 @@ import org.json.JSONObject
 object Completions {
 
     /** Sends [request] and returns the model's reply message (content and any tool_calls). */
-    suspend fun reply(config: ServerConfig, request: JSONObject): JSONObject =
-        JSONObject(Api.post(config, "/v1/chat/completions", request.toString())).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+    suspend fun reply(http: Http, request: JSONObject): JSONObject =
+        http.post("/v1/chat/completions", request).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
 
     /** A request for [model] with [messages], answered as [settings] say (its instructions are the caller's to add). */
     fun request(model: String, messages: JSONArray, settings: ChatSettings = ChatSettings()): JSONObject = JSONObject().put("model", model).put("messages", messages)

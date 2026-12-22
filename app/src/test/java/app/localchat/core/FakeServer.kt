@@ -1,11 +1,10 @@
 package app.localchat.core
 
-import app.localchat.ServerConfig
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import org.junit.rules.ExternalResource
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
+import org.junit.rules.ExternalResource
 
 /** A tiny server on localhost for one test. A path without an answer is "404". */
 class FakeServer : ExternalResource() {

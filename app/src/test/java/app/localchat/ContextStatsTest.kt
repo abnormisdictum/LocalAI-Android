@@ -2,14 +2,14 @@ package app.localchat
 
 import app.localchat.ui.rate
 import app.localchat.ui.took
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TestTimeSource
 
 /** The figures behind the context ring, and the timing of a reply as it streams. */
 class ContextStatsTest {

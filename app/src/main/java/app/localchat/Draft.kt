@@ -1,11 +1,12 @@
 package app.localchat
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.localchat.core.Upload
 import java.io.File
 
 /** A paste longer than this many characters becomes its own chip instead of filling the message box. */

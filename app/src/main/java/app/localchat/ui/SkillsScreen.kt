@@ -41,12 +41,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
-import app.localchat.ServerConfig
 import app.localchat.Skill
 import app.localchat.SkillDraft
 import app.localchat.SkillSource
 import app.localchat.Skills
-import app.localchat.optional
+import app.localchat.core.Http
+import app.localchat.core.optional
 import app.localchat.pending
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,8 +54,8 @@ import kotlinx.coroutines.withContext
 /** The skills of the person's chats and agents (mockup B5), by where they come from: read one, use it, write or import one. */
 @Composable
 fun SkillsScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val config = vm.session.config
-    val remote = rememberRemote { Skills.list(config) }
+    val http = vm.session.http
+    val remote = rememberRemote { Skills.list(http) }
     val place = rememberLazyListState()
     var words by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf<Skill?>(null) }
@@ -65,11 +65,11 @@ fun SkillsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) remote.act {
             val file = resolver.pending(uri)
-            if (file.name.endsWith(".zip", ignoreCase = true)) imported = Skills.import(config, file.upload(resolver)).joinToString()
+            if (file.name.endsWith(".zip", ignoreCase = true)) imported = Skills.import(http, file.upload(resolver)).joinToString()
             else writing = SkillDraft.of(resolver.text(uri), file.name)
         }
     }
-    writing?.let { return SkillEditor(config, it, onDone = { writing = null; remote.reload() }, onBack = { writing = null }) }
+    writing?.let { return SkillEditor(http, it, onDone = { writing = null; remote.reload() }, onBack = { writing = null }) }
     open?.let { return SkillPage(vm, it, onBack = { open = null; remote.reload() }) }
     Section("Skills", onBack, remote, button = {
         AddSkill(onWrite = { writing = SkillDraft() }, onImport = { picker.launch(arrayOf("*/*")) })
@@ -126,17 +126,17 @@ private const val LONGEST = 256 * 1024
 /** One skill with its instructions: use it in a new chat, change it, save it to the phone or delete it, as far as the person may. */
 @Composable
 fun SkillPage(vm: AppViewModel, skill: Skill, onBack: () -> Unit) {
-    val config = vm.session.config
+    val http = vm.session.http
     // The server gives no text for some sources, such as the .skills folders of the person's files.
-    val remote = rememberRemote { optional(SkillDraft(skill.name, skill.description, isNew = false)) { Skills.open(config, skill) } }
-    val takeout = rememberTakeout(config)
+    val remote = rememberRemote { optional(SkillDraft(skill.name, skill.description, isNew = false)) { Skills.open(http, skill) } }
+    val takeout = rememberTakeout(http)
     var editing by rememberSaveable { mutableStateOf<SkillDraft?>(null) }
-    editing?.let { return SkillEditor(config, it, onDone = { editing = null; remote.reload() }, onBack = { editing = null }) }
+    editing?.let { return SkillEditor(http, it, onDone = { editing = null; remote.reload() }, onBack = { editing = null }) }
     val text = remote.data
     Section(skill.name, onBack, remote, actions = {
         if (text != null && skill.editable) IconButton(onClick = { editing = text }) { Icon(Icons.Outlined.Edit, "Edit ${skill.name}") }
         if (skill.source == SkillSource.PERSONAL && !skill.broken) IconButton(onClick = { takeout.save(Skills.parcel(skill)) }) { Icon(Icons.Outlined.SaveAlt, "Save to this phone") }
-        if (skill.removable) DeleteButton(skill.name) { remote.finish { Skills.delete(config, skill); onBack() } }
+        if (skill.removable) DeleteButton(skill.name) { remote.finish { Skills.delete(http, skill); onBack() } }
     }, button = {
         // A skill of a project works in the project's own chats only.
         if (skill.state.isEmpty() || skill.state == "New") if (skill.source != SkillSource.PROJECT && skill.source != SkillSource.AGENT) ActionButton("Use in a chat", Icons.AutoMirrored.Outlined.Chat) { vm.useSkill(skill.name) }
@@ -153,13 +153,13 @@ fun SkillPage(vm: AppViewModel, skill: Skill, onBack: () -> Unit) {
 
 /** Writes a new skill or changes one; a skill keeps its name. */
 @Composable
-fun SkillEditor(config: ServerConfig, original: SkillDraft, onDone: () -> Unit, onBack: () -> Unit) {
+fun SkillEditor(http: Http, original: SkillDraft, onDone: () -> Unit, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf(original) }
     var problem by remember { mutableStateOf<String?>(null) }
     val saving = rememberRemote { }
     val change = { new: SkillDraft -> draft = new; problem = null }
     Section(if (original.isNew) "New skill" else original.name, onBack, saving, edited = draft != original, button = {
-        ActionButton("Save", Icons.Outlined.Save) { problem = draft.problem; if (problem == null) saving.finish { Skills.save(config, draft); onDone() } }
+        ActionButton("Save", Icons.Outlined.Save) { problem = draft.problem; if (problem == null) saving.finish { Skills.save(http, draft); onDone() } }
     }) {
         problem?.let { ErrorBanner(it) }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -2,12 +2,13 @@ package app.localchat.inbox
 
 import app.localchat.core.Http
 import app.localchat.core.Page
-import app.localchat.core.Place
 import app.localchat.core.Pause
+import app.localchat.core.Place
 import app.localchat.core.Signal
 import app.localchat.core.live
 import app.localchat.core.objects
 import app.localchat.core.text
+import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -19,7 +20,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
 
 /**
  * One item of the server's inbox: something that happened while the person was elsewhere. [link] is

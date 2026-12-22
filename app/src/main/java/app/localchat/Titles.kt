@@ -1,5 +1,6 @@
 package app.localchat
 
+import app.localchat.core.Http
 import org.json.JSONArray
 
 /**
@@ -22,18 +23,18 @@ object Titles {
      * Names chat [id] after what it is about, once its first reply is in, unless its [title] is one the
      * person chose. Returns the new title, or null when it was left as it is.
      */
-    suspend fun name(config: ServerConfig, id: String, title: String, model: String, lines: List<Line>): String? {
+    suspend fun name(http: Http, id: String, title: String, model: String, lines: List<Line>): String? {
         val first = lines.firstOrNull { it.role == "user" }?.text ?: return null
         if (lines.none { it.role == "assistant" } || !isPlaceholder(title, first)) return null
-        return suggest(config, model, lines).takeIf(String::isNotEmpty)?.also { Chats.rename(config, id, it) }
+        return suggest(http, model, lines).takeIf(String::isNotEmpty)?.also { Chats.rename(http, id, it) }
     }
 
     /** Asks [model] for a title for the start of [lines]; empty when it gives nothing usable. */
-    suspend fun suggest(config: ServerConfig, model: String, lines: List<Line>): String {
+    suspend fun suggest(http: Http, model: String, lines: List<Line>): String {
         val excerpt = lines.filter { it.role == "user" || it.role == "assistant" }.take(4).joinToString("\n\n") { "${it.role}: ${it.text.take(1500)}" }
         val messages = JSONArray().put(Completions.message("system", PROMPT)).put(Completions.message("user", excerpt))
         val request = Completions.request(model, messages).put("max_tokens", 400).put("temperature", 0.3)
-        return clean(Completions.text(Completions.reply(config, request)))
+        return clean(Completions.text(Completions.reply(http, request)))
     }
 
     /** The title in a model's [reply]: thinking dropped, first line only, without quotes, labels or a full stop. */

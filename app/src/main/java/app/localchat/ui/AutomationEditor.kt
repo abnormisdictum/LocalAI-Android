@@ -69,11 +69,12 @@ import app.localchat.Repeat
 import app.localchat.Report
 import app.localchat.Saved
 import app.localchat.Schedule
-import app.localchat.ServerConfig
 import app.localchat.Start
+import app.localchat.core.Http
+import app.localchat.core.models
+import app.localchat.core.optional
 import app.localchat.core.webPage
 import app.localchat.moment
-import app.localchat.optional
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -101,28 +102,28 @@ private enum class Question(val title: String) {
 
 /** An automation's form: a new one is asked one question at a time, a saved one ([original] has its id) shows every part at once. */
 @Composable
-fun AutomationEditor(config: ServerConfig, original: AutomationDraft, onSaved: (Saved) -> Unit, onBack: () -> Unit) {
+fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> Unit, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf(original) }
     var step by rememberSaveable { mutableIntStateOf(0) }
     var problem by remember { mutableStateOf<String?>(null) }
     val choices = rememberRemote {
-        AutomationChoices(true, Agents.list(config), Models.installed(config), optional(emptyList()) { Agents.grants(config) })
+        AutomationChoices(true, Agents.list(http), http.models(), optional(emptyList()) { Agents.grants(http) })
     }
     val data = choices.data ?: AutomationChoices()
     val change = { new: AutomationDraft -> draft = new; problem = null }
     val save = { ready: AutomationDraft ->
         problem = ready.whenProblem ?: ready.whatProblem
-        if (problem == null) choices.finish { onSaved(Automations.save(config, ready)) }
+        if (problem == null) choices.finish { onSaved(Automations.save(http, ready)) }
     }
     val form = Modifier.verticalScroll(key(step) { rememberScrollState() }).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp)
     if (original.id.isNotEmpty()) return Section(original.name, onBack, choices, edited = draft != original, button = { ActionButton("Save", Icons.Outlined.Save) { save(draft) } }) {
         problem?.let { ErrorBanner(it) }
         Column(form, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Field(draft.name, { change(draft.copy(name = it)) }, "Name", Icons.Outlined.Badge)
-            if (draft.start in setOf(Start.TIME, Start.FILE)) Panel("When", Icons.Outlined.Schedule) { WhenPart(config, draft, change) }
+            if (draft.start in setOf(Start.TIME, Start.FILE)) Panel("When", Icons.Outlined.Schedule) { WhenPart(http, draft, change) }
             if (!draft.steps) {
                 Panel("What", Icons.Outlined.SmartToy) { WhatPart(draft, data, change) }
-                Panel("Answers", Icons.Outlined.Inbox) { WherePart(config, draft, change) }
+                Panel("Answers", Icons.Outlined.Inbox) { WherePart(http, draft, change) }
                 Panel("On its own", Icons.Outlined.Shield) { MayPart(draft, data, change) }
             }
             if (LocalDevMode.current) Limits(draft, change)
@@ -135,11 +136,11 @@ fun AutomationEditor(config: ServerConfig, original: AutomationDraft, onSaved: (
             Text(question.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
             when (question) {
                 Question.WHEN -> {
-                    StartChoice(config, draft, change)
-                    WhenPart(config, draft, change)
+                    StartChoice(http, draft, change)
+                    WhenPart(http, draft, change)
                 }
                 Question.WHAT -> WhatPart(draft, data, change)
-                Question.WHERE -> WherePart(config, draft, change)
+                Question.WHERE -> WherePart(http, draft, change)
                 Question.MAY -> {
                     MayPart(draft, data, change)
                     Field(draft.name, { change(draft.copy(name = it)) }, "Name (optional)", Icons.Outlined.Badge)
@@ -161,7 +162,7 @@ fun AutomationEditor(config: ServerConfig, original: AutomationDraft, onSaved: (
 /** What a new automation starts at; the kinds only LocalAI's web page can set up lead there. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StartChoice(config: ServerConfig, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
+private fun StartChoice(http: Http, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
     val browser = LocalUriHandler.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(Start.TIME to "At a time", Start.FILE to "A file arrives", Start.CALL to "A web call arrives").forEach { (start, label) ->
@@ -169,18 +170,18 @@ private fun StartChoice(config: ServerConfig, draft: AutomationDraft, onChange: 
         }
     }
     if (draft.start == Start.CALL) Hint("You get a web address and a secret when it is saved. A service that calls the address with the secret starts it, if it can reach your server.")
-    webPage(config, "/app/automations/new")?.let { page ->
+    http.webPage("/app/automations/new")?.let { page ->
         TextButton(onClick = { browser.openUri(page) }) { Text("Changes in an add-on, or several steps: use the web page") }
     }
 }
 
 /** The time it runs at with what the server makes of it, or the folder it watches. */
 @Composable
-private fun WhenPart(config: ServerConfig, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
-    if (draft.start == Start.FILE) FolderField(config, draft.folder) { onChange(draft.copy(folder = it)) }
+private fun WhenPart(http: Http, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
+    if (draft.start == Start.FILE) FolderField(http, draft.folder) { onChange(draft.copy(folder = it)) }
     if (draft.start != Start.TIME) return
     ScheduleFields(draft.schedule) { onChange(draft.copy(schedule = it)) }
-    NextTimes(config, draft)
+    NextTimes(http, draft)
     if (draft.zone.isNotEmpty() && draft.zone != ZoneId.systemDefault().id) Hint("Its time is on the clock of ${draft.zone}.")
 }
 
@@ -209,13 +210,13 @@ private fun ScheduleFields(schedule: Schedule, onChange: (Schedule) -> Unit) {
 
 /** When the server would run it next, or why it can't take the schedule; asked once the person stops changing it. */
 @Composable
-private fun NextTimes(config: ServerConfig, draft: AutomationDraft) {
+private fun NextTimes(http: Http, draft: AutomationDraft) {
     var forecast by remember { mutableStateOf<Forecast?>(null) }
     LaunchedEffect(draft.schedule, draft.zone) {
         forecast = null
         if (draft.schedule.problem != null) return@LaunchedEffect
         delay(400)
-        forecast = runCatching { Automations.forecast(config, draft.schedule.text, draft.zone) }.getOrNull()
+        forecast = runCatching { Automations.forecast(http, draft.schedule.text, draft.zone) }.getOrNull()
     }
     forecast?.let {
         if (it.problem.isNotEmpty()) Text(it.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -257,10 +258,10 @@ private fun DateButton(date: String, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun FolderField(config: ServerConfig, folder: String, onPick: (String) -> Unit) {
+private fun FolderField(http: Http, folder: String, onPick: (String) -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
     Item(if (folder.isEmpty()) "Choose a folder" else Files.name(folder), Icons.Outlined.Folder, "It runs for each new file in this folder of your files on the server.", onClick = { asking = true })
-    if (asking) PickFolder(config, folder.ifEmpty { Files.HOME }, title = { "Watch ${Files.name(it)}" }, action = "Use this folder", onDismiss = { asking = false }) { asking = false; onPick(it) }
+    if (asking) PickFolder(http, folder.ifEmpty { Files.HOME }, title = { "Watch ${Files.name(it)}" }, action = "Use this folder", onDismiss = { asking = false }) { asking = false; onPick(it) }
 }
 
 /** Who does the work, and what they are told. */
@@ -282,8 +283,8 @@ private fun WhatPart(draft: AutomationDraft, data: AutomationChoices, onChange: 
 
 /** The inbox, or a channel of a chat app that the person allowed on the server, and which runs are told about. */
 @Composable
-private fun WherePart(config: ServerConfig, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
-    val places = rememberRemote { optional(emptyList()) { Automations.places(config, draft) } }
+private fun WherePart(http: Http, draft: AutomationDraft, onChange: (AutomationDraft) -> Unit) {
+    val places = rememberRemote { optional(emptyList()) { Automations.places(http, draft) } }
     val kept = rememberSaveable { draft.place }
     val offered = (listOf(Place(), kept) + places.data.orEmpty()).distinct()
     Choices(offered.map { it to if (it.inbox) "Your inbox" to "And your phone, when notifications are on." else it.label to "" }, draft.place) { onChange(draft.copy(place = it)) }

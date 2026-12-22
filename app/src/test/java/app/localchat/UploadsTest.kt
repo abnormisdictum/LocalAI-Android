@@ -3,9 +3,14 @@ package app.localchat
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.Upload
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.joinAll
+import java.net.InetSocketAddress
+import java.util.Collections
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -14,8 +19,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.net.InetSocketAddress
-import java.util.Collections
 
 /** Files going into Knowledge one after the other, against a server that refuses drawings. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +48,7 @@ class UploadsTest {
             }
         } }
         val session = Session(Settings(context).apply { save(ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama")) })
-        val send: suspend (ServerConfig, Upload) -> Unit = { config, file -> Knowledge.upload(config, "docs", file) }
+        val send: suspend (Http, Upload) -> Unit = { http, file -> Knowledge.upload(http, "docs", file) }
         lateinit var uploads: Uploads
         runBlocking {
             uploads = Uploads(session, this)

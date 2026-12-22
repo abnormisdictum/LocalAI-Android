@@ -1,12 +1,23 @@
 package app.localchat
 
 import android.webkit.MimeTypeMap
-import org.json.JSONArray
-import org.json.JSONObject
+import app.localchat.core.Body
+import app.localchat.core.Http
+import app.localchat.core.ServerError
+import app.localchat.core.Upload
+import app.localchat.core.changes
+import app.localchat.core.objects
+import app.localchat.core.optional
+import app.localchat.core.saveTo
+import app.localchat.core.start
+import app.localchat.core.text
+import app.localchat.core.texts
 import java.io.File
 import java.io.OutputStream
 import java.io.Serializable
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * A file or [folder] of the person's on the server. [path] starts at their home, which is "/".
@@ -148,118 +159,118 @@ object Files {
         else -> if (entry.folder && parent(entry.path) == HOME) "LocalAI made this folder and uses what is in it." else null
     }
 
-    suspend fun list(config: ServerConfig, folder: String): Listing = JSONObject(Api.get(config, at("", folder))).let { json ->
-        Listing(Json.objects(json.optJSONArray("entries")).map(::entry), json.optLong("max_file_size"))
+    suspend fun list(http: Http, folder: String): Listing = http.get(at("", folder)).let { json ->
+        Listing(json.objects("entries").map(::entry), json.optLong("max_file_size"))
     }
 
     /**
      * Puts [file] into [folder], when it isn't over the server's [limit]. When its name is taken, it takes
      * the other's place ([replace]), or both stay and the new one gets another name.
      */
-    suspend fun upload(config: ServerConfig, folder: String, file: Upload, limit: Long, replace: Boolean) {
+    suspend fun upload(http: Http, folder: String, file: Upload, limit: Long, replace: Boolean) {
         check(limit == 0L || file.size <= limit) { "It is larger than your server takes (${limit shr 20} MB)." }
-        Api.putFile(config, at("/content", inside(folder, file.name)) + if (replace) "&overwrite=1" else "", file)
+        http.call("PUT", at("/content", inside(folder, file.name)) + if (replace) "&overwrite=1" else "", Body.File(file), patience = Http.LONG) {}
     }
 
-    suspend fun makeFolder(config: ServerConfig, path: String) = Api.post(config, "$BASE/folders", JSONObject().put("path", path).toString())
+    suspend fun makeFolder(http: Http, path: String) = http.post("$BASE/folders", JSONObject().put("path", path))
 
     /** Moves or renames a file or folder; gives the change, to undo it with. */
-    suspend fun move(config: ServerConfig, from: String, to: String): Long =
-        JSONObject(Api.post(config, "$BASE/move", JSONObject().put("from", from).put("to", to).toString())).optLong("rev")
+    suspend fun move(http: Http, from: String, to: String): Long =
+        http.post("$BASE/move", JSONObject().put("from", from).put("to", to)).optLong("rev")
 
     /** Moves [path] to the Trash; gives the change, to undo it with, when the server's history has it already. */
-    suspend fun delete(config: ServerConfig, path: String): Long? {
-        Api.delete(config, at("", path))
-        return optional(null) { history(config, parent(path)).firstOrNull { change -> change.ops.any { it.kind == "delete" && it.path == path } }?.rev }
+    suspend fun delete(http: Http, path: String): Long? {
+        http.delete(at("", path))
+        return optional(null) { history(http, parent(path)).firstOrNull { change -> change.ops.any { it.kind == "delete" && it.path == path } }?.rev }
     }
 
     /** What was changed in a folder or a file, newest first. */
-    suspend fun history(config: ServerConfig, path: String): List<Change> = Json.objects(JSONObject(Api.get(config, at("/history", path) + "&limit=100")).optJSONArray("entries")).map { json ->
-        Change(json.getLong("rev"), json.optString("title"), json.optString("kind"), json.optString("at"), Json.objects(json.optJSONArray("ops")).map { FileOp(it.optString("kind"), it.optString("path"), it.optString("from")) })
+    suspend fun history(http: Http, path: String): List<Change> = http.get(at("/history", path) + "&limit=100").objects("entries").map { json ->
+        Change(json.getLong("rev"), json.text("title"), json.text("kind"), json.text("at"), json.objects("ops").map { FileOp(it.text("kind"), it.text("path"), it.text("from")) })
     }
 
     /** Takes change [rev] back, also something in the Trash. Files changed since stop it, unless it may leave those as they are ([skip]). */
-    suspend fun undo(config: ServerConfig, rev: Long, skip: Boolean = false): Undone = try {
-        Api.post(config, "$BASE/undo", JSONObject().put("rev", rev).put("skip_conflicts", skip).toString())
+    suspend fun undo(http: Http, rev: Long, skip: Boolean = false): Undone = try {
+        http.post("$BASE/undo", JSONObject().put("rev", rev).put("skip_conflicts", skip))
         Undone()
     } catch (refused: ServerError) {
         val clashes = refused.json?.optJSONArray("conflicts")
         if (refused.code != 409 || clashes == null) throw refused
-        Undone(Json.objects(clashes).map { it.optString("path") })
+        Undone(clashes.objects().map { it.text("path") })
     }
 
     /** How many things are in the Trash; null when the server can't say. */
-    suspend fun trashCount(config: ServerConfig): Int? = try {
-        JSONObject(Api.get(config, "$BASE/trash/count")).optInt("count")
+    suspend fun trashCount(http: Http): Int? = try {
+        http.get("$BASE/trash/count").optInt("count")
     } catch (unknown: ServerError) {
         null // it is still counting, or keeps no Trash
     }
 
-    suspend fun trash(config: ServerConfig, after: Long? = null): TrashPage = JSONObject(Api.get(config, "$BASE/trash/entries?limit=50" + after?.let { "&before=$it" }.orEmpty())).let { json ->
+    suspend fun trash(http: Http, after: Long? = null): TrashPage = http.get("$BASE/trash/entries?limit=50" + after?.let { "&before=$it" }.orEmpty()).let { json ->
         TrashPage(
-            Json.objects(json.optJSONArray("entries")).map { Trashed(it.getLong("rev"), it.optString("title"), it.optString("at"), Json.strings(it.optJSONArray("paths"))) },
+            json.objects("entries").map { Trashed(it.getLong("rev"), it.text("title"), it.text("at"), it.texts("paths")) },
             json.optLong("next_cursor").takeIf { it > 0 },
         )
     }
 
     /** What deleting [rev] for good removes, or the whole Trash without one. */
-    suspend fun weigh(config: ServerConfig, rev: Long?): Weight =
-        JSONObject(Api.get(config, "$BASE/trash/preview" + rev?.let { "?rev=$it" }.orEmpty())).let { Weight(it.optInt("files"), it.optInt("folders"), it.optLong("bytes")) }
+    suspend fun weigh(http: Http, rev: Long?): Weight =
+        http.get("$BASE/trash/preview" + rev?.let { "?rev=$it" }.orEmpty()).let { Weight(it.optInt("files"), it.optInt("folders"), it.optLong("bytes")) }
 
     /** Deletes [rev] for good, or the whole Trash without one. */
-    suspend fun purge(config: ServerConfig, rev: Long?) = Api.delete(config, "$BASE/trash" + rev?.let { "/$it" }.orEmpty())
+    suspend fun purge(http: Http, rev: Long?) = http.delete("$BASE/trash" + rev?.let { "/$it" }.orEmpty())
 
-    suspend fun search(config: ServerConfig, words: String, folder: String): FileHits =
-        JSONObject(Api.get(config, "$BASE/search?q=${Api.encode(words)}&path=${Api.encode(folder)}&limit=100")).let { json ->
-            FileHits(Json.objects(json.optJSONArray("hits")).map(::hit), json.optInt("indexing"), json.optBoolean("limited"))
+    suspend fun search(http: Http, words: String, folder: String): FileHits =
+        http.get("$BASE/search?q=${Http.encode(words)}&path=${Http.encode(folder)}&limit=100").let { json ->
+            FileHits(json.objects("hits").map(::hit), json.optInt("indexing"), json.optBoolean("limited"))
         }
 
     /** Unpacks an archive into a new folder beside it, and names that folder. */
-    suspend fun unpack(config: ServerConfig, path: String): String = JSONObject(Api.post(config, "$BASE/extract", JSONObject().put("path", path).toString())).optString("dest")
+    suspend fun unpack(http: Http, path: String): String = http.post("$BASE/extract", JSONObject().put("path", path)).text("dest")
 
-    suspend fun shared(config: ServerConfig): List<SharedFolder> = Json.objects(JSONObject(Api.get(config, "/api/chats/shared-folders")).optJSONArray("folders")).map {
-        SharedFolder(it.optString("id"), it.optString("name"), it.optString("owner"), it.optString("mode") == "write")
+    suspend fun shared(http: Http): List<SharedFolder> = http.get("/api/chats/shared-folders").objects("folders").map {
+        SharedFolder(it.text("id"), it.text("name"), it.text("owner"), it.text("mode") == "write")
     }
 
     /** Says when the person's files changed: once connected, then each time the server tells. */
-    fun changes(config: ServerConfig) = Live.follow(config, "/api/workspace/events") {}
+    fun changes(http: Http) = http.changes("/api/workspace/events")
 
     /** The start of a text file, and whether there is more. */
-    suspend fun text(config: ServerConfig, path: String): Pair<String, Boolean> {
-        val bytes = Api.start(config, at("/content", path), TEXT_LIMIT + 1)
+    suspend fun text(http: Http, path: String): Pair<String, Boolean> {
+        val bytes = http.call("GET", at("/content", path)) { it.start(TEXT_LIMIT + 1) }
         val cut = bytes.size > TEXT_LIMIT
         // A letter cut in half at the end would show as a question mark.
         return bytes.decodeToString(0, minOf(bytes.size, TEXT_LIMIT)).let { if (cut) it.trimEnd('\uFFFD') else it } to cut
     }
 
     /** An office document's words and tables. */
-    suspend fun paper(config: ServerConfig, path: String): Paper = paper(JSONObject(Api.get(config, at("/preview", path))))
+    suspend fun paper(http: Http, path: String): Paper = paper(http.get(at("/preview", path)))
 
     fun paper(json: JSONObject): Paper {
         val cut = json.optBoolean("truncated")
-        return when (json.optString("kind")) {
-            "table" -> Paper.Tables(Json.objects(json.optJSONArray("sheets")).map { Sheet(it.optString("name"), rows(it.optJSONArray("rows")), it.optInt("total_rows")) }, cut)
+        return when (json.text("kind")) {
+            "table" -> Paper.Tables(json.objects("sheets").map { Sheet(it.text("name"), rows(it.optJSONArray("rows")), it.optInt("total_rows")) }, cut)
             "slides" -> Paper.Slides(
-                Json.objects(json.optJSONArray("slides")).map { slide -> Slide(slide.optInt("n"), slide.optString("title"), Json.objects(slide.optJSONArray("lines")).map { "    ".repeat(it.optInt("level")) + it.optString("text") }, slide.optString("notes")) },
+                json.objects("slides").map { slide -> Slide(slide.optInt("n"), slide.text("title"), slide.objects("lines").map { "    ".repeat(it.optInt("level")) + it.text("text") }, slide.text("notes")) },
                 cut,
             )
-            else -> Paper.Document(Json.objects(json.optJSONArray("blocks")).map { Block(it.optString("type"), it.optString("text"), it.optInt("level"), rows(it.optJSONArray("rows"))) }, cut)
+            else -> Paper.Document(json.objects("blocks").map { Block(it.text("type"), it.text("text"), it.optInt("level"), rows(it.optJSONArray("rows"))) }, cut)
         }
     }
 
     /** Copies a file to [out], such as a place on the phone the person picked. */
-    suspend fun save(config: ServerConfig, parcel: Parcel, out: () -> OutputStream) = Api.download(config, parcel.route, Long.MAX_VALUE, out)
+    suspend fun save(http: Http, parcel: Parcel, out: () -> OutputStream) = http.call("GET", parcel.route, patience = Http.LONG) { from -> (out)().use { from.saveTo(it, Long.MAX_VALUE) } }
 
     /** The file at [path], to take out. */
     fun parcel(path: String) = Parcel(name(path), at("/content", path))
 
     /** Copies a file into the app's own [cache], to show it or hand it to another app; gone when the app next starts at the latest. */
-    suspend fun borrow(config: ServerConfig, path: String, cache: File) = borrow(config, parcel(path), cache)
+    suspend fun borrow(http: Http, path: String, cache: File) = borrow(http, parcel(path), cache)
 
-    suspend fun borrow(config: ServerConfig, parcel: Parcel, cache: File): File {
+    suspend fun borrow(http: Http, parcel: Parcel, cache: File): File {
         val copy = File(File(borrowed(cache), UUID.randomUUID().toString()).apply { mkdirs() }, name(parcel.name))
         try {
-            Api.download(config, parcel.route, COPY_LIMIT, copy::outputStream)
+            http.call("GET", parcel.route, patience = Http.LONG) { from -> (copy::outputStream)().use { from.saveTo(it, COPY_LIMIT) } }
         } catch (failure: Throwable) {
             giveBack(copy)
             throw failure
@@ -274,25 +285,25 @@ object Files {
     /** Where [borrow] puts its copies; emptied when the app starts. */
     fun borrowed(cache: File) = File(cache, "borrowed")
 
-    private fun at(what: String, path: String) = "$BASE$what?path=${Api.encode(path)}"
+    private fun at(what: String, path: String) = "$BASE$what?path=${Http.encode(path)}"
 
     private fun entry(json: JSONObject) = Entry(
-        json.getString("path"), json.optString("name"), json.optString("kind") == "dir", json.optLong("size"),
-        json.optString("modified"), json.optString("managed"), json.optString("conflict_of"),
+        json.getString("path"), json.text("name"), json.text("kind") == "dir", json.optLong("size"),
+        json.text("modified"), json.text("managed"), json.text("conflict_of"),
     )
 
     private fun hit(json: JSONObject) = FileHit(
-        path = "/" + json.optString("path").trimStart('/'),
-        folder = json.optString("kind") == "dir",
-        snippet = json.optString("snippet").trim(),
+        path = "/" + json.text("path").trimStart('/'),
+        folder = json.text("kind") == "dir",
+        snippet = json.text("snippet").trim(),
         place = when {
             json.optInt("page") > 0 -> "page ${json.optInt("page")}"
             json.optInt("slide") > 0 -> "slide ${json.optInt("slide")}"
-            json.optString("sheet").isNotEmpty() -> "sheet ${json.optString("sheet")}"
+            json.text("sheet").isNotEmpty() -> "sheet ${json.text("sheet")}"
             json.optInt("line") > 0 -> "line ${json.optInt("line")}"
             else -> ""
         },
     )
 
-    private fun rows(array: JSONArray?) = List(array?.length() ?: 0) { Json.strings(array!!.optJSONArray(it)) }
+    private fun rows(array: JSONArray?) = List(array?.length() ?: 0) { array!!.optJSONArray(it).texts() }
 }

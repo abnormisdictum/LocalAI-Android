@@ -1,6 +1,5 @@
-package app.localchat
+package app.localchat.core
 
-import org.json.JSONObject
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -8,6 +7,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import org.json.JSONObject
 
 /** Turns failures into sentences anyone can act on: the server's own when it gave one. The technical text is added only when asked for. */
 object Errors {
@@ -47,9 +47,9 @@ class ServerError(val code: Int, body: String) : IOException("Server replied $co
     val json = runCatching { JSONObject(body) }.getOrNull()
     private val error = json?.optJSONObject("error")
 
-    val type = error?.optString("type").orEmpty()
+    val type = error?.text("type").orEmpty()
 
-    val said = (error?.optString("message") ?: json?.optString("error").orEmpty())
+    val said = (error?.text("message") ?: json?.text("error").orEmpty())
         .replace(wrapping, "$1").trim()
         .takeUnless { it == "Resource not found" }.orEmpty().take(400)
         .replaceFirstChar(Char::uppercase)

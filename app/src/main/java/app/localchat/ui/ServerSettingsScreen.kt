@@ -1,8 +1,5 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,15 +22,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.localchat.ServerConfig
 import app.localchat.ServerSettings
 import app.localchat.Setting
 import app.localchat.SettingsCatalog
+import app.localchat.core.Http
 
 /** Icons of the setting groups, in the catalog's order. */
 private val groupIcons = listOf(
@@ -43,14 +42,14 @@ private val groupIcons = listOf(
 
 /** The server's settings in folding groups: everyday ones only, or all of them in developer mode. Save sends the changes at once. */
 @Composable
-fun ServerSettingsScreen(config: ServerConfig, onBack: () -> Unit) {
+fun ServerSettingsScreen(http: Http, onBack: () -> Unit) {
     val dev = LocalDevMode.current
-    val remote = rememberRemote { ServerSettings.load(config) }
+    val remote = rememberRemote { ServerSettings.load(http) }
     var changed by rememberSaveable { mutableStateOf(emptyMap<String, Any>()) }
     val groups = SettingsCatalog.arrange(remote.data.orEmpty(), all = dev)
     Section("Server settings", onBack, remote, edited = changed.isNotEmpty(), button = {
         if (changed.isNotEmpty()) {
-            ActionButton("Save changes", Icons.Outlined.Save) { remote.act { ServerSettings.save(config, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } }
+            ActionButton("Save changes", Icons.Outlined.Save) { remote.act { ServerSettings.save(http, typed(remote.data.orEmpty(), changed)); changed = emptyMap() } }
         }
     }) {
         if (remote.data != null && groups.isEmpty()) EmptyState(Icons.Outlined.Tune, "There is nothing to change here. Turn on Developer mode in Settings to see every setting.")

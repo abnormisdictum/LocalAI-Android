@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.core.text
 import app.localchat.talk.Mic
 import app.localchat.talk.Speech
 import app.localchat.talk.Stage

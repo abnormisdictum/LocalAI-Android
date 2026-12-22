@@ -1,10 +1,10 @@
 package app.localchat.core
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The text at [name], "" when there is none. Android's own optString gives the word "null" for a null. */
 fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name)
@@ -22,7 +22,9 @@ fun JSONObject.objects(name: String): List<JSONObject> = optJSONArray(name).obje
 fun JSONArray?.objects(): List<JSONObject> = values().filterIsInstance<JSONObject>()
 
 /** The texts of the list at [name]. */
-fun JSONObject.texts(name: String): List<String> = optJSONArray(name).values().filterIsInstance<String>()
+fun JSONObject.texts(name: String): List<String> = optJSONArray(name).texts()
+
+fun JSONArray?.texts(): List<String> = values().filterIsInstance<String>()
 
 /** The names in the object at [name] whose value is true. */
 fun JSONObject.switchedOn(name: String): Set<String> = optJSONObject(name)?.let { on -> on.keys().asSequence().filter(on::optBoolean).toSet() }.orEmpty()

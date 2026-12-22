@@ -1,18 +1,22 @@
 package app.localchat
 
+import app.localchat.core.Http
+import app.localchat.core.ServerConfig
+import app.localchat.core.ServerError
 import app.localchat.talk.TalkSettings
 import app.localchat.talk.TalkStore
 import app.localchat.talk.TalkThreads
 import app.localchat.talk.Target
 import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
 
 /** Projects against a small fake LocalAI that keeps its projects in memory, and Talk finding its Voice project there. */
 class ProjectsTest {
@@ -32,7 +36,7 @@ class ProjectsTest {
         }
         start()
     }
-    private val config = ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama-3")
+    private val http = Http(ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama-3"))
 
     @After fun stop() = server.stop(0)
 
@@ -94,21 +98,21 @@ class ProjectsTest {
     // Saving uses PATCH, which only Android's HttpURLConnection sends; making one sends the same body.
     @Test fun readsAndMakesAProject() = runBlocking {
         add("p1", "Garden")
-        assertEquals(listOf(Project("p1", "Garden")), Projects.list(config))
-        val made = Projects.create(config, " Shed ", "Tools", ToolLists(collections = listOf("docs")), ToolLists())
+        assertEquals(listOf(Project("p1", "Garden")), Projects.list(http))
+        val made = Projects.create(http, " Shed ", "Tools", ToolLists(collections = listOf("docs")), ToolLists())
         assertEquals(Project("p2", "Shed", "Tools", limit = ToolLists(collections = listOf("docs"))), made)
         val sent = JSONObject(seen.single { it.startsWith("POST /api/chats/projects ") }.substringAfter("projects "))
         assertEquals(listOf("Shed", "Tools", "docs"), listOf(sent.getString("name"), sent.getString("description"), sent.getJSONObject("defaults").getJSONArray("collections").getString(0)))
     }
 
     @Test fun movesAndPullsAChat() = runBlocking {
-        Projects.move(config, "c1", "p1")
-        Projects.pull(config, "c1", listOf("p2", "p3"))
+        Projects.move(http, "c1", "p1")
+        Projects.pull(http, "c1", listOf("p2", "p3"))
         assertTrue("PUT /api/chats/c1/project {\"project_id\":\"p1\"}" in seen)
         assertTrue("PUT /api/chats/c1/projects {\"project_ids\":[\"p2\",\"p3\"]}" in seen)
     }
 
-    private fun talk(store: TalkStore) = TalkThreads(store, TalkSettings(serverUrl = config.baseUrl, model = "llama-3"))
+    private fun talk(store: TalkStore) = TalkThreads(store, TalkSettings(serverUrl = http.config.baseUrl, model = "llama-3"))
 
     @Test fun talkFollowsItsVoiceProjectAfterARename() = runBlocking {
         val store = TalkStore(Prefs())
