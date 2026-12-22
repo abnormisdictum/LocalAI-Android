@@ -74,11 +74,11 @@ class MessageActions(
     val showQuoted: (() -> Unit)? = null,
 )
 
-/** Draws one of your messages, one answer with its steps, or a line LocalAI added; [live] while that answer is still being written. */
+/** Draws one of your messages, one answer with its steps, or a line LocalAI added; [live] while that answer is still being written. [onFile] opens a file it shows. */
 @Composable
-fun MessageItem(turn: Turn, config: ServerConfig, actions: MessageActions?, live: Boolean) = when (turn) {
-    is Turn.Asked -> UserBubble(turn.line, config, actions)
-    is Turn.Answered -> Reply(turn, actions, live)
+fun MessageItem(turn: Turn, config: ServerConfig, actions: MessageActions?, live: Boolean, onFile: (String) -> Unit) = when (turn) {
+    is Turn.Asked -> UserBubble(turn.line, config, actions, onFile)
+    is Turn.Answered -> Reply(turn, actions, live, onFile)
     is Turn.Marked -> Marked(Replies.mark(turn.line))
     is Turn.Posted -> Posted(turn.line)
 }
@@ -105,7 +105,7 @@ private fun Posted(line: Line) = Surface(shape = MaterialTheme.shapes.medium, co
 
 /** User turns sit in a bubble on the right, under the files they carried, with what they reply to at the top; tap or hold it for reply, copy, edit and fork. */
 @Composable
-private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions?) = Column(
+private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions?, onFile: (String) -> Unit) = Column(
     Modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.End,
     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -113,7 +113,7 @@ private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions
     var menu by remember { mutableStateOf(false) }
     val copy = rememberCopy()
     val (quote, words) = remember(line.text) { Quotes.split(line.text) }
-    if (line.files.isNotEmpty()) Box(Modifier.widthIn(max = 300.dp)) { SentFiles(line.files, config) }
+    if (line.files.isNotEmpty()) Box(Modifier.widthIn(max = 300.dp)) { SentFiles(line.files, config, onFile) }
     Surface(
         shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -133,11 +133,12 @@ private fun UserBubble(line: Line, config: ServerConfig, actions: MessageActions
     }
 }
 
-/** An answer: its steps folded under one Thinking card, then the answer as selectable Markdown, why it ended early, and its actions. */
+/** An answer: its steps folded under one Thinking card, then the answer as selectable Markdown, the files it made, why it ended early, and its actions. */
 @Composable
-private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean, onFile: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (live || reply.steps.isNotEmpty()) Steps(reply.steps, live)
     reply.answer?.let { SelectionContainer { Markdown(it.text.trim(), Modifier.fillMaxWidth()) } }
+    reply.made.takeIf { it.isNotEmpty() }?.let { MadeFiles(it, onFile) }
     reply.failures.forEach { ErrorBanner(it.text.ifBlank { "The turn failed." }) }
     actions?.let { ReplyActions(reply.text.trim(), it) }
 }

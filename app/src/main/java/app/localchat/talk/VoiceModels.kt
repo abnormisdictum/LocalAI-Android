@@ -50,7 +50,7 @@ object VoiceModels {
         val name = path.substringAfterLast('/').substringBefore('?').ifEmpty { "model" }
         val file = File(work, name)
         try {
-            Api.download(config, path, file, LIMIT)
+            Api.download(config, path, LIMIT, file::outputStream)
             val size = file.length()
             if (sha256.isNotBlank()) check(digest(file).equals(sha256.trim(), ignoreCase = true)) { "The file does not match its SHA-256" }
             val ready = File(work, "ready").apply { mkdirs() }

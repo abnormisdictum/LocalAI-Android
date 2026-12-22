@@ -142,7 +142,7 @@
             android:name=".AlertReceiver"
             android:exported="false" />
 
-        <!-- Lets the camera app write a photo you take for a message into the app's outbox; never exported. -->
+        <!-- Lets the camera app write a photo you take for a message into the app's outbox, and another app read a file you share with it; never exported. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.outbox"

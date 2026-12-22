@@ -14,6 +14,9 @@ sealed interface Turn {
         /** Every line of it, in order. */
         val lines get() = steps + listOfNotNull(answer) + failures
 
+        /** The files its tools made or changed that are still there, each once. */
+        val made get() = lines.flatMap { it.made }.associate { it.path to it.gone }.filterValues { !it }.keys.toList()
+
         /** What copying it gives: its answer, or the last words it wrote when it has none. */
         val text get() = (answer ?: steps.lastOrNull { it.role == "assistant" })?.text.orEmpty()
     }

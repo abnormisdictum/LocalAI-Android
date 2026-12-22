@@ -45,11 +45,12 @@ class UploadsTest {
             }
         } }
         val session = Session(Settings(context).apply { save(ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama")) })
+        val send: suspend (ServerConfig, Upload) -> Unit = { config, file -> Knowledge.upload(config, "docs", file) }
         lateinit var uploads: Uploads
         runBlocking {
             uploads = Uploads(session, this)
-            uploads.add("docs", files(listOf("a.txt", "roof.dwg")), context.contentResolver)
-            uploads.add("docs", files(listOf("b.txt")), context.contentResolver)
+            uploads.add("docs", files(listOf("a.txt", "roof.dwg")), context.contentResolver, send)
+            uploads.add("docs", files(listOf("b.txt")), context.contentResolver, send)
             assertEquals(3, uploads.adding["docs"]?.total)
             coroutineContext.job.children.toList().joinAll()
         }

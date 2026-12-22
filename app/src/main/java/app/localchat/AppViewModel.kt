@@ -26,7 +26,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val chatList: ChatList = ChatList(session, viewModelScope) { conversation.current?.id }
     val projects = ProjectList(session, viewModelScope, feedback)
     val setups = SetupList(session)
+    /** Files on their way into Knowledge. */
     val uploads = Uploads(session, viewModelScope)
+
+    /** Files on their way into the person's folders on the server. */
+    val fileUploads = Uploads(session, viewModelScope)
     val browser: BrowserChats = BrowserChats(
         session, feedback, viewModelScope, BrowserLink(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
@@ -53,6 +57,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         outbox(app.cacheDir).listFiles()?.forEach { it.delete() } // left over from a send the app didn't see finish
+        Files.borrowed(app.cacheDir).deleteRecursively()
         refresh()
         if (session.connected) session.lastChat?.let(conversation::reopen)
     }
@@ -80,7 +85,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             setups.reset()
             inbox.reset()
             uploads.reset()
+            fileUploads.reset()
             alerts.clear()
+            viewing = null
             if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
         }
         inbox.follow()
@@ -94,8 +101,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The screen that something outside the app's screens (a shortcut, a notification) asked for; the app then shows it. */
     var goTo by mutableStateOf<String?>(null)
 
+    /** The file that is looked at over the chat it was tapped in. */
+    var viewing by mutableStateOf<String?>(null)
+
+    /** Writes the start of a question about the file at [path], for the open chat or a new one. */
+    fun askAbout(path: String, newChat: Boolean) {
+        if (newChat) startChat()
+        draft.dictate("About my file “$path”:")
+    }
+
     /** Shows an empty chat on the chat screen. */
     fun startChat() {
+        viewing = null
         conversation.newChat()
         goTo = Screens.CHAT
     }
@@ -113,6 +130,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens [chat], at the line [at] when one was searched for. */
     fun open(chat: Chat, at: Long = 0) {
+        viewing = null
         chatList.seen(chat.id)
         conversation.open(chat, at)
     }

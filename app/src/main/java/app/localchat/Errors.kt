@@ -41,10 +41,10 @@ object Errors {
  * A reply outside 200 to 299, with the server's status [code] and its [body]. LocalAI explains itself
  * there as {"error": {"message", "type"}} or {"error": "message"}: [said] is that message as a
  * sentence, "" when there is none (a proxy's page, or LocalAI's word for an address it doesn't know),
- * and [type] its name for the kind of error.
+ * and [type] its name for the kind of error; [json] is all of it.
  */
 class ServerError(val code: Int, body: String) : IOException("Server replied $code: ${body.take(300)}") {
-    private val json = runCatching { JSONObject(body) }.getOrNull()
+    val json = runCatching { JSONObject(body) }.getOrNull()
     private val error = json?.optJSONObject("error")
 
     val type = error?.optString("type").orEmpty()

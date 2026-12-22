@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the outbox folder (photos taken for a message) can be shared, and only with the camera app it is lent to. -->
+<!-- Only these two folders can be shared: photos taken for a message, with the camera app that writes them, and copies of files the person sends to another app, with that app. -->
 <paths>
     <cache-path name="outbox" path="outbox/" />
+    <cache-path name="borrowed" path="borrowed/" />
 </paths>

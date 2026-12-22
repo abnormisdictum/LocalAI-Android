@@ -175,7 +175,7 @@ private fun CollectionScreen(config: ServerConfig, opened: Opened, uploads: Uplo
     val resolver = LocalContext.current.contentResolver
     val documents = rememberRemote { Knowledge.entries(config, opened.name) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uploads.add(opened.name, uris.map(resolver::pending), resolver)
+        uploads.add(opened.name, uris.map(resolver::pending), resolver) { server, file -> Knowledge.upload(server, opened.name, file) }
     }
     val added = uploads.adding[opened.name]?.done
     LaunchedEffect(added) { if (added != 0 && documents.data != null) documents.reload() }
@@ -202,7 +202,7 @@ private fun CollectionScreen(config: ServerConfig, opened: Opened, uploads: Uplo
 
 /** How far the files being added are, and which ones weren't. They go on when the page is left. */
 @Composable
-private fun AddingFiles(adding: Adding, onDismiss: (String) -> Unit) = Column {
+fun AddingFiles(adding: Adding, onDismiss: (String) -> Unit) = Column {
     adding.now?.let { file ->
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(if (adding.total == 1) "Adding a file" else "Adding ${adding.total} files", style = MaterialTheme.typography.titleSmall)

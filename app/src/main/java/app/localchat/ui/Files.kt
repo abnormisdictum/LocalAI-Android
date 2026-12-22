@@ -29,8 +29,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,12 +48,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import app.localchat.Attached
 import app.localchat.Chats
+import app.localchat.Files
 import app.localchat.PendingFile
 import app.localchat.ServerConfig
 import kotlinx.coroutines.Dispatchers
@@ -176,22 +184,42 @@ private fun PasteCard(text: String, modifier: Modifier) {
     }
 }
 
-/** The files a sent message carried, above its words; photos load from the server, the only place they are. */
+/** The files a sent message carried, above its words, each opened with a tap; photos load from the server, the only place they are. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SentFiles(files: List<Attached>, config: ServerConfig) =
+fun SentFiles(files: List<Attached>, config: ServerConfig, onFile: (String) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val context = LocalContext.current
         files.forEach { file ->
+            val tap = if (file.path.isEmpty() || file.missing) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open ${file.name}") { onFile(file.path) }
             val detail = when {
                 file.missing -> "No longer in your files"
                 file.size > 0 -> Formatter.formatShortFileSize(context, file.size)
                 else -> ""
             }
             if (file.mime.startsWith("image/") && file.path.isNotEmpty() && !file.missing) {
-                Picture(rememberThumbnail(file.path) { thumbnail(Chats.file(config, file.path)) }, file.mime, 140.dp)
+                Picture(rememberThumbnail(file.path) { thumbnail(Chats.file(config, file.path)) }, file.mime, 140.dp, tap.semantics { contentDescription = file.name })
             } else {
-                FileChip(fileIcon(file.mime), file.name, detail)
+                FileChip(fileIcon(file.mime), file.name, detail, tap)
             }
         }
     }
+
+/** How many of the files a reply made are shown before the rest is asked for. */
+private const val MADE_SHOWN = 6
+
+/** The files a reply made or changed at [paths] in the person's files, each opened with a tap. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MadeFiles(paths: List<String>, onFile: (String) -> Unit) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        paths.take(if (all) MADE_ALL else MADE_SHOWN).forEach { path ->
+            FileChip(fileIcon(Files.mime(path)), Files.name(path), "", Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Open ${Files.name(path)}") { onFile(path) })
+        }
+        if (!all && paths.size > MADE_SHOWN) TextButton(onClick = { all = true }) { Text("${paths.size - MADE_SHOWN} more") }
+    }
+}
+
+/** A reply can touch thousands of files; the rest is in Files. */
+private const val MADE_ALL = 100
