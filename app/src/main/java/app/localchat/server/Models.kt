@@ -7,6 +7,7 @@ import app.localchat.core.objects
 import app.localchat.core.optional
 import app.localchat.core.text
 import app.localchat.core.texts
+import app.localchat.core.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNot
@@ -25,7 +26,19 @@ data class InstalledModel(
     val disabled: Boolean = false,
     val pinned: Boolean = false,
     val loaded: Boolean = false,
-)
+) {
+    /** What it can do, in words; what has no word for people, such as counting tokens, is left out. */
+    val uses: List<String> get() = USES.filterKeys { it in capabilities }.values.map { tr(it) }.distinct()
+
+    private companion object {
+        val USES = mapOf(
+            "FLAG_CHAT" to "Chat", "FLAG_VISION" to "Sees pictures", "FLAG_IMAGE" to "Pictures", "FLAG_VIDEO" to "Video", "FLAG_3D" to "3D objects", "FLAG_UPSCALE" to "Enlarges pictures",
+            "FLAG_TTS" to "Speech", "FLAG_SOUND_GENERATION" to "Music and sound", "FLAG_TRANSCRIPT" to "Writes down speech", "FLAG_REALTIME_AUDIO" to "Live voice", "FLAG_AUDIO_TRANSFORM" to "Cleans up recordings",
+            "FLAG_DETECTION" to "Finds things", "FLAG_DEPTH" to "Depth", "FLAG_FACE_RECOGNITION" to "Faces", "FLAG_SPEAKER_RECOGNITION" to "Voices",
+            "FLAG_EMBEDDINGS" to "Knowledge search", "FLAG_RERANK" to "Knowledge search", "FLAG_TOKEN_CLASSIFY" to "Privacy filter", "FLAG_VAD" to "Hears when someone speaks",
+        )
+    }
+}
 
 /**
  * An install or removal the server works on, started here or elsewhere: how far it is (0 to 100, and in

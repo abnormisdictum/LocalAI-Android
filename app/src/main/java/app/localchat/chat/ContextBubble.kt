@@ -162,8 +162,8 @@ fun rate(speed: Double) = (if (speed >= 10) "${speed.roundToInt()}" else "%.1f".
 fun took(time: Duration): String {
     val seconds = time.toDouble(DurationUnit.SECONDS)
     return when {
-        seconds < 9.95 -> "%.1f s".format(seconds.coerceAtLeast(0.1))
-        seconds < 59.5 -> "${seconds.roundToInt()} s"
+        seconds < 9.95 -> tr("%.1f s").format(seconds.coerceAtLeast(0.1))
+        seconds < 59.5 -> tr("{} s", seconds.roundToInt())
         else -> seconds.roundToInt().let { tr("{} min {} s", it / 60, it % 60) }
     }
 }

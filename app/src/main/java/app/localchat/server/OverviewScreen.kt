@@ -58,7 +58,7 @@ fun OverviewScreen(http: Http, onAsk: (String) -> Unit, onOpen: (Page) -> Unit, 
             }
             machine.day?.let { day ->
                 Tray(tr("Last 24 hours")) {
-                    Figures("%,d".format(day.requests) to "requests", "%.1f%%".format(day.failedPart) to "failed", tr("%,d ms").format(day.slowest) to tr("slowest 5%"))
+                    Figures("%,d".format(day.requests) to tr("requests"), "%.1f%%".format(day.failedPart) to tr("failed"), tr("%,d ms").format(day.slowest) to tr("slowest 5%"))
                     TextButton(onClick = { onOpen(Page(Place.USAGE)) }) { Text(tr("Usage and activity")) }
                 }
             }

@@ -43,8 +43,15 @@ class TalkThreadList(context: Context) {
     var open by mutableStateOf(store.threadsOpen); private set
     var showAll by mutableStateOf(false); private set
 
-    /** Talk's Voice project: its chats are talk threads, which the app's chat list leaves out. */
-    var project by mutableStateOf(store.project(TalkStore.server(store.load()))); private set
+    private val server get() = TalkStore.server(store.load())
+    private var project by mutableStateOf(store.project(server))
+    private var apart by mutableStateOf(store.apart(server))
+
+    /** Whether there was ever a talk that could be listed. */
+    val started get() = project != null || apart.isNotEmpty()
+
+    /** Whether [chat] is a talk thread, which the app's chat list leaves out. */
+    operator fun contains(chat: Chat) = chat.id in apart || project != null && chat.projectId == project
 
     /** Whether the last read failed: what shows is what was there before. */
     var failed by mutableStateOf(false); private set
@@ -54,7 +61,8 @@ class TalkThreadList(context: Context) {
         val settings = store.load()
         if (settings.connection.baseUrl.isBlank()) return
         runCatching { TalkThreads(store, settings).list() }.onSuccess { threads = it }.also { failed = it.isFailure }
-        project = store.project(TalkStore.server(settings))
+        project = store.project(server)
+        apart = store.apart(server)
     }
 
     fun toggle() {
@@ -74,7 +82,7 @@ class TalkThreadList(context: Context) {
 
 /** The Talk threads heading, and while open its threads; nothing at all before the first talk. */
 fun LazyListScope.talkThreads(list: TalkThreadList, onOpen: (Chat) -> Unit) {
-    if (list.threads.isEmpty() && !(list.failed && list.project != null)) return
+    if (list.threads.isEmpty() && !(list.failed && list.started)) return
     item(key = "talk threads") {
         Row(
             Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (list.open) tr("Fold") else tr("Unfold"), onClick = list::toggle).padding(horizontal = 12.dp),

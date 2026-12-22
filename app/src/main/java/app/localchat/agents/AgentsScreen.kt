@@ -195,7 +195,7 @@ private fun AgentEditor(http: Http, original: Agent, onDone: () -> Unit) {
         ActionButton(tr("Save"), Icons.Outlined.Save) { if (agent.name.isNotBlank()) choices.finish { Agents.save(http, agent); onDone() } }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (agent.projectId.isNotEmpty()) Hint(tr("A project agent: it works only in its project's files and memory. Its project can't change later."))
+            if (agent.projectId.isNotEmpty()) Hint(tr("A project agent: it works only in its project's files and memory."))
             if (agent.extras.isNotEmpty()) Hint(tr("Also set on LocalAI's web page: {}. Saving here keeps them.", agent.extras))
             Panel(tr("About"), Icons.Outlined.Badge, tr("Name, description and instructions")) {
                 Field(agent.name, { agent = agent.copy(name = it) }, tr("Name"), Icons.Outlined.Badge)

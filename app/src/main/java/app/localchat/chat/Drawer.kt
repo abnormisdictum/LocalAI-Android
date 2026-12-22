@@ -113,7 +113,7 @@ fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose
         LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
         val today = LocalDate.now()
         // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
-        val chats = vm.chatList.chats.filter { talks.project == null || it.projectId != talks.project }
+        val chats = vm.chatList.chats.filter { it !in talks }
         // A filter whose last chat is gone has no chip to turn it off, so it no longer counts.
         val shown = filter.takeIf { chats.any { chat -> if (it == AGENTS) chat.agentId.isNotEmpty() else chat.automated } }.orEmpty()
         val groups = chats

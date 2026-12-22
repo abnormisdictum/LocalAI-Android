@@ -189,7 +189,7 @@ private fun BeingMade(making: Making) = Tray {
     LinearProgressIndicator(Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
         val seconds = ((now - making.started) / 1000).coerceAtLeast(0)
-        Text(tr("Being made for {}", if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"), Modifier.weight(1f))
+        Text(tr("Being made for {}", if (seconds < 60) tr("{} s", seconds) else tr("{} min {} s", seconds / 60, seconds % 60)), Modifier.weight(1f))
         OutlinedButton(onClick = { Workshop.stop(making.id) }) { Text(tr("Stop")) }
     }
     Hint(if (Alerts.of(LocalContext.current).allowed) tr("The server doesn’t say how far it is. You can leave this page: a notification tells you when it is ready.") else tr("The server doesn’t say how far it is. You can leave this page."))

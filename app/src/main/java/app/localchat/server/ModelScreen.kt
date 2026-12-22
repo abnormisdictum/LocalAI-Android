@@ -106,7 +106,7 @@ private fun Overview(http: Http, details: ModelDetails, act: (suspend () -> Unit
     val model = details.model
     Tray {
         Text(if (model.disabled) tr("Off") else if (model.loaded) tr("Loaded") else tr("Not loaded"), style = MaterialTheme.typography.titleMedium)
-        Hint((model.capabilities + model.backend).filter(String::isNotEmpty).joinToString(" · "))
+        Hint((model.uses + model.backend).filter(String::isNotEmpty).joinToString(" · "))
         if (details.memory > 0) PanelRow(tr("Needs {} of memory", amount(details.memory)), if (details.fits) tr("Fits this machine") else tr("More than this machine has"), Icons.Outlined.Memory)
         if (!model.disabled) {
             if (model.loaded) SideButton(tr("Unload"), Icons.Outlined.Eject) { act { Models.unload(http, model.id) } }

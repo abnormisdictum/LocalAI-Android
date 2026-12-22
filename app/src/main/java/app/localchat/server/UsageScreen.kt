@@ -76,7 +76,7 @@ private fun Used(http: Http, admin: Boolean) {
         if (all.people.size > 1) Picker(tr("Used by"), Icons.Outlined.Person, user, mapOf("" to tr("Everyone")) + all.people, gone = tr("Everyone")) { user = it }
         val usage = all.of(user.takeIf { it in all.people }.orEmpty())
         Tray(when (period) { "day" -> tr("Today"); "week" -> tr("This week"); else -> tr("This month") }) {
-            Figures(short(usage.tokens) to "tokens", "%,d".format(usage.requests) to "requests", short(if (usage.requests > 0) usage.tokens / usage.requests else 0) to tr("tokens each"))
+            Figures(short(usage.tokens) to tr("tokens"), "%,d".format(usage.requests) to tr("requests"), short(if (usage.requests > 0) usage.tokens / usage.requests else 0) to tr("tokens each"))
         }
         if (usage.models.isNotEmpty()) Tray(tr("By model")) {
             val most = usage.models.first().second.coerceAtLeast(1)

@@ -224,7 +224,7 @@ private fun People(vm: AppViewModel, sense: Sense, model: String, samples: List<
         Tray(if (sense == Sense.FACE) tr("Remember a face") else tr("Remember a voice")) {
             OutlinedTextField(name, { name = it }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             SwitchRow(tr("This person agreed to be recognised"), "", on = agreed) { agreed = it }
-            Hint(tr("A description of the {} is kept on your server, not on this phone.", if (sense == Sense.FACE) "face" else "voice"))
+            Hint(if (sense == Sense.FACE) tr("A description of the face is kept on your server, not on this phone.") else tr("A description of the voice is kept on your server, not on this phone."))
             Buttons {
                 Button(onClick = { naming = null; remote.act { Looking.remember(http, sense, model, samples[index], name.trim()) } }, enabled = agreed && name.isNotBlank()) { Text(tr("Remember")) }
                 OutlinedButton(onClick = { naming = null }) { Text(tr("Cancel")) }
