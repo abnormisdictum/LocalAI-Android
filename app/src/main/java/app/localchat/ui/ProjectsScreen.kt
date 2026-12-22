@@ -44,6 +44,8 @@ import app.localchat.Project
 import app.localchat.Projects
 import app.localchat.ServerConfig
 import app.localchat.ToolLists
+import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.talk.TalkStore
 import java.time.OffsetDateTime
 
@@ -55,23 +57,16 @@ private val filters = listOf("All" to null, "Active" to Project.ACTIVE, "Archive
 
 /**
  * The person's projects (mockup B): a search, filters by status with counts, one card per project and
- * a New button. The project opened from here (or from a chat) shows in its place. A deleted project
+ * a New button. A deleted project
  * leaves at once and an Undo bar stays while its delete waits.
  */
 @Composable
-fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
+fun ProjectsScreen(vm: AppViewModel, go: (Page) -> Unit, onBack: () -> Unit) {
     val list = vm.projects
     val talk = talkProject(LocalContext.current, vm.session.config)
     val remote = rememberRemote { list.load() }
-    var editing by rememberSaveable { mutableStateOf<Project?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
-    var reading by rememberSaveable { mutableStateOf<Project?>(null) }
-    val close = { editing = null; creating = false }
-    when {
-        reading != null -> return SharedProjectScreen(vm, reading!!, onBack = { reading = null })
-        creating || editing != null -> return ProjectEditor(vm, editing, onDone = { saved -> close(); remote.reload(); saved?.let { list.opened = it.id } }, onBack = close)
-        list.opened != null -> return key(list.opened) { ProjectScreen(vm, list.opened!!, talk, go, onEdit = { editing = it }, onBack = { list.opened = null; remote.reload() }) }
-    }
+    if (creating) return ProjectEditor(vm, null, onDone = { saved -> creating = false; saved?.let { go(Page(Place.PROJECT, it.id)) } }, onBack = { creating = false })
     var query by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     val all = list.shown
@@ -95,11 +90,11 @@ fun ProjectsScreen(vm: AppViewModel, go: (String) -> Unit, onBack: () -> Unit) {
                         }
                     }
                     if (shown.isEmpty() && all.isNotEmpty()) item { Hint("No projects match. Clear the search or the filter.") }
-                    items(shown, key = { it.id }) { project -> ProjectCard(project, usedByTalk = project.id == talk) { list.opened = project.id } }
+                    items(shown, key = { it.id }) { project -> ProjectCard(project, usedByTalk = project.id == talk) { go(Page(Place.PROJECT, project.id)) } }
                     if (list.shared.isNotEmpty()) item { ListHeader("Shared with you") }
                     items(list.shared, key = { it.id }) { project ->
                         val state = if (project.active) "" else if (project.archived) "Archived by its owner" else "It needs repair by its owner"
-                        Item(project.name, Icons.Outlined.Layers, listOf(state, "From ${project.owner}", project.description).filter(String::isNotBlank).joinToString(" · "), onClick = { reading = project }.takeIf { project.active })
+                        Item(project.name, Icons.Outlined.Layers, listOf(state, "From ${project.owner}", project.description).filter(String::isNotBlank).joinToString(" · "), onClick = { go(Page(Place.SHARED_PROJECT, project.id)) }.takeIf { project.active })
                     }
                 }
             }
@@ -154,7 +149,7 @@ fun UndoBar(text: String, onUndo: () -> Unit) = Surface(
  * saved project.
  */
 @Composable
-private fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project?) -> Unit, onBack: () -> Unit) {
+fun ProjectEditor(vm: AppViewModel, original: Project?, onDone: (Project?) -> Unit, onBack: () -> Unit) {
     val config = vm.session.config
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(original?.description.orEmpty()) }

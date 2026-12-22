@@ -15,32 +15,35 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import app.localchat.AppViewModel
 import app.localchat.MainActivity
 import app.localchat.ServerConfig
 import app.localchat.Settings
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.core.Trail
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import org.json.JSONObject
-import org.junit.After
-import org.junit.Before
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The real app on a simulated phone, against a fake LocalAI: what a person typed or set is never lost. */
 @RunWith(RobolectricTestRunner::class)
@@ -277,9 +280,7 @@ class ScreensTest {
         app = launch(chat = "c1")
         see(hasText("Hello"))
         val nameless = mutableListOf<String>()
-        val places = Screens::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }
-        assertTrue(places.size > 12)
-        (places + Screens.CHAT).forEach { place ->
+        (Place.entries.map { Page(it, List(it.web.split("{}").size - 1) { "x" }) } + Page(Place.FILE, "/a.txt") + Trail.HOME).forEach { place ->
             model { it.goTo = place }
             rule.waitForIdle()
             Thread.sleep(200)

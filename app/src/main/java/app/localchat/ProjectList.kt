@@ -26,9 +26,6 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
     /** True when the server has projects switched off, or not for this person: projects are then not offered anywhere. */
     var off by mutableStateOf(false); private set
 
-    /** The project shown on the Projects screen; null shows the list. */
-    var opened by mutableStateOf<String?>(null)
-
     /** Projects deleted on the phone whose Undo time still runs, each with its server and the job that will delete it there. */
     var deleting by mutableStateOf(emptyMap<Project, Waiting>()); private set
 
@@ -63,12 +60,10 @@ class ProjectList(private val session: Session, private val scope: CoroutineScop
         projects = emptyList()
         shared = emptyList()
         off = false
-        opened = null
     }
 
     /** Takes [project] out of sight now and deletes it on the server once the Undo time is over. */
     fun delete(project: Project) {
-        if (opened == project.id) opened = null
         val config = session.config
         val wait = scope.launch { delay(UNDO_MS) }
         // Sent only when the wait ends by itself: Undo and flush cancel it, and flush sends on its own.

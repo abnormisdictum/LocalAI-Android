@@ -9,10 +9,12 @@ import androidx.lifecycle.viewModelScope
 import app.localchat.browser.BrowserChats
 import app.localchat.browser.BrowserLink
 import app.localchat.browser.saveClosed
+import app.localchat.core.Page
+import app.localchat.core.Place
+import app.localchat.core.Trail
 import app.localchat.inbox.Alerts
 import app.localchat.inbox.Inbox
 import app.localchat.inbox.NewsService
-import app.localchat.ui.Screens
 
 /**
  * Everything the screens show, in parts that each do one job: the [session] (server and this
@@ -90,7 +92,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             uploads.reset()
             fileUploads.reset()
             alerts.clear()
-            viewing = null
             if (closed.isNotEmpty()) feedback.report { saveClosed(before, closed) }
         }
         inbox.follow()
@@ -98,18 +99,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** What the search screen opens with: the words typed in the side panel's search. */
-    var searchFor = ""
-
-    /** The screen that something outside the app's screens (a shortcut, a notification) asked for; the app then shows it. */
-    var goTo by mutableStateOf<String?>(null)
-
-    /** The file that is looked at over the chat it was tapped in. */
-    var viewing by mutableStateOf<String?>(null)
+    /** The page that something outside the app's screens (a shortcut, a notification) asked for; the app then shows it. */
+    var goTo by mutableStateOf<Page?>(null)
 
     /** Writes the start of a question about the file at [path], for the open chat or a new one. */
     fun askAbout(path: String, newChat: Boolean) {
-        if (newChat) startChat()
+        if (newChat) startChat() else goTo = Trail.HOME
         draft.dictate("About my file “$path”:")
     }
 
@@ -131,30 +126,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Projects.pull(session.config, chat.id, listOf(project.id))
         chatList.load()
         open(Chats.get(session.config, chat.id))
-        goTo = Screens.CHAT
+        goTo = Trail.HOME
     }
 
     /** Shows an empty chat on the chat screen. */
     fun startChat() {
-        viewing = null
         conversation.newChat()
-        goTo = Screens.CHAT
+        goTo = Trail.HOME
     }
 
     /** A notification was tapped: shows [chat], or the inbox when it was about none. */
     fun openNews(chat: String?) {
-        if (chat == null) goTo = Screens.INBOX else openChat(chat)
+        if (chat == null) goTo = Page(Place.INBOX) else openChat(chat)
     }
 
     /** Opens the chat [id], which may not be in the side panel's list, on the chat screen. */
     fun openChat(id: String) {
-        goTo = Screens.CHAT
+        goTo = Trail.HOME
         feedback.attempt { open(Chats.get(session.config, id)) }
     }
 
     /** Opens [chat], at the line [at] when one was searched for. */
     fun open(chat: Chat, at: Long = 0) {
-        viewing = null
         chatList.seen(chat.id)
         conversation.open(chat, at)
     }

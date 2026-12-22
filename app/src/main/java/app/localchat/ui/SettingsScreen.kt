@@ -1,10 +1,11 @@
 package app.localchat.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -13,45 +14,45 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.Row
-import app.localchat.Branding
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
-import app.localchat.Thinking
+import app.localchat.Branding
 import app.localchat.Notices
-import androidx.compose.material.icons.automirrored.outlined.Article
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import android.content.Intent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material3.Surface
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
+import app.localchat.Thinking
+import app.localchat.core.Page
+import app.localchat.core.Place
 import app.localchat.talk.TalkSettingsActivity
 
 /**
@@ -59,7 +60,7 @@ import app.localchat.talk.TalkSettingsActivity
  * Without [onBack] it is the first-run setup, which opens the chat once saved.
  */
 @Composable
-fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (Page) -> Unit) {
     val dev = LocalDevMode.current
     var url by rememberSaveable { mutableStateOf(vm.session.config.baseUrl) }
     val key = rememberTextFieldState(vm.session.config.apiKey)
@@ -73,7 +74,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> 
             ActionButton(if (onBack == null) "Connect" else "Save", Icons.Outlined.Link) {
                 vm.session.saveThinkTags(thinkOpen, thinkClose)
                 vm.connect(url, key.text.toString(), headers.text.toString())
-                if (onBack == null) onOpen(Screens.CHAT)
             }
         }
     }) {
@@ -100,7 +100,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> 
                     Hint("Sent with every request, for a reverse proxy that checks a header (for example CF-Access-Client-Id, or Authorization: Basic …). A header here replaces one of the same name, the API key's included.")
                 }
             }
-            if (onBack != null && vm.session.access.signedIn) AccountPanel(vm.session.config, onKeys = { onOpen(Screens.API_KEYS) })
+            if (onBack != null && vm.session.access.signedIn) AccountPanel(vm.session.config, onKeys = { onOpen(Page(Place.API_KEYS)) })
             if (onBack != null) AlertsPanel(vm.alerts)
             if (onBack != null) TalkAssistantPanel()
             Panel("This phone", Icons.Outlined.PhoneAndroid, "Kept on this phone only.") {
@@ -117,7 +117,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpen: (String) -> 
                     Hint("How replies mark the model's thinking, which the app folds away. Leave empty to detect " + Thinking.known.joinToString { it.open } + " automatically. Never sent to the server.")
                 }
             }
-            AboutPanel(onLicenses = { onOpen(Screens.LICENSES) })
+            AboutPanel(onLicenses = { onOpen(Page(Place.LICENSES)) })
         }
     }
 }

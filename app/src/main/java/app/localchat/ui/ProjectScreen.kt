@@ -63,6 +63,8 @@ import app.localchat.Skill
 import app.localchat.SkillDraft
 import app.localchat.SkillSource
 import app.localchat.ToolLists
+import app.localchat.core.Page
+import app.localchat.core.Trail
 import java.io.Serializable
 
 /** The project page's tabs, in the web interface's order. */
@@ -74,14 +76,15 @@ private data class Nested(val folder: String = "", val file: String = "", val sk
 /**
  * One project (mockups C to F, J): its name and state, Edit, a menu to archive, restore or delete it,
  * and its tabs. A broken project shows only why and Delete; an archived one says so and offers Restore.
- * [talk] is Talk's Voice project, which Archive and Delete warn about.
+ * Archive and Delete warn about the Voice project of Talk.
  */
 @Composable
-fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> Unit, onEdit: (Project) -> Unit, onBack: () -> Unit) {
+fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -> Unit) {
     val config = vm.session.config
     val remote = rememberRemote { Projects.get(config, id) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var asking by remember { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf(false) }
     var newAgent by rememberSaveable { mutableStateOf(false) }
     val project = remote.data
     // Tool defaults changed and not saved yet: kept while other tabs are read.
@@ -89,11 +92,12 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
     if (newAgent && project != null) return AgentEditor(config, Agent(model = config.model, projectId = project.id), onDone = { newAgent = false; tab = tabs.indexOf("Agents") })
     var opened by rememberSaveable { mutableStateOf<Nested?>(null) }
     if (project != null) opened?.let { return ProjectPage(vm, project, it, onOpen = { next -> opened = next }) }
-    val usedByTalk = id == talk
-    val chat = { chat: Chat -> vm.open(chat); go(Screens.CHAT) }
+    if (editing && project != null) return ProjectEditor(vm, project, onDone = { editing = false; remote.reload() }, onBack = { editing = false })
+    val usedByTalk = id == talkProject(LocalContext.current, config)
+    val chat = { chat: Chat -> vm.open(chat); go(Trail.HOME) }
     Section(project?.name ?: "Project", onBack, remote, edited = tools != null, actions = {
         if (project != null) {
-            if (project.active) IconButton(onClick = { onEdit(project) }) { Icon(Icons.Outlined.Edit, "Edit project") }
+            if (project.active) IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Edit project") }
             ProjectMenu(project, onArchive = { if (usedByTalk) asking = "archive" else remote.act { Projects.archive(config, id) } }, onRestore = { remote.act { Projects.restore(config, id) } }, onDelete = { asking = "delete" })
         }
     }) {
@@ -105,13 +109,13 @@ fun ProjectScreen(vm: AppViewModel, id: String, talk: String?, go: (String) -> U
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tabs[tab]) {
-                "Overview" -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Screens.CHAT) })
+                "Overview" -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Trail.HOME) })
                 "Chats" -> ChatsTab(vm, project, onChat = chat)
                 "Files" -> ProjectFiles(config, project) { folder, path -> opened = if (folder) Nested(folder = path) else Nested(file = path) }
                 "Memory" -> MemoryTab(vm, project)
                 "Skills" -> ProjectSkills(config, project, onNew = { opened = Nested(newSkill = true) }, onOpen = { opened = Nested(skill = it) })
                 "Tool defaults" -> ToolsTab(vm, project, tools, onEdit = { tools = it }, onSaved = { tools = null; remote.reload() })
-                "Agents" -> AgentsTab(vm, project, onNew = { newAgent = true }, onChat = { agent -> vm.conversation.newChat(agent); go(Screens.CHAT) })
+                "Agents" -> AgentsTab(vm, project, onNew = { newAgent = true }, onChat = { agent -> vm.conversation.newChat(agent); go(Trail.HOME) })
                 "Automations" -> ProjectAutomations(config, project, onNew = { opened = Nested(agent = it.id) }, onOpen = { opened = Nested(automation = Saved(it)) }, onChat = vm::openChat)
                 "Connections" -> ProjectConnections(config, project)
             }

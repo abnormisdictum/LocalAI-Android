@@ -106,13 +106,14 @@ fun ProjectConnections(config: ServerConfig, project: Project) {
 
 /** A project someone else shares with the person: what it is for and its memory, to read only, and a chat that reads from it. */
 @Composable
-fun SharedProjectScreen(vm: AppViewModel, project: Project, onBack: () -> Unit) {
-    val memory = rememberRemote { Projects.sharedMemory(vm.session.config, project.id) }
-    Section(project.name, onBack, memory, button = {
-        ActionButton("Chat with it", Icons.AutoMirrored.Outlined.Chat) { vm.chatReading(project) }
+fun SharedProjectScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
+    val project = vm.projects.shared.find { it.id == id }
+    val memory = rememberRemote { Projects.sharedMemory(vm.session.config, id) }
+    Section(project?.name ?: "Project", onBack, memory, button = {
+        if (project != null) ActionButton("Chat with it", Icons.AutoMirrored.Outlined.Chat) { vm.chatReading(project) }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Hint(listOf(project.description, "Shared by ${project.owner}. A chat can read its files and memory; only its owner changes the project.").filter(String::isNotBlank).joinToString("\n\n"))
+            if (project != null) Hint(listOf(project.description, "Shared by ${project.owner}. A chat can read its files and memory; only its owner changes the project.").filter(String::isNotBlank).joinToString("\n\n"))
             memory.data?.let { data ->
                 Panel("Memory", Icons.AutoMirrored.Outlined.Notes, if (data.files.isEmpty()) "" else "And ${data.files.joinToString { it.name }}") {
                     if (data.index.isBlank()) Hint("Nothing in the memory yet.") else Markdown(data.index)

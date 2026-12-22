@@ -69,7 +69,7 @@ private enum class Kept(val label: String, val keeps: (News) -> Boolean) {
  * day. Tapped, an item opens its chat here, or its page on LocalAI's web interface when the app has none.
  */
 @Composable
-fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, onBack: () -> Unit) {
+fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Unit, onBack: () -> Unit) {
     val inbox = vm.inbox
     val mail = inbox.mail
     val remote = rememberRemote { inbox.load() }
@@ -103,7 +103,12 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, onBack: () -> Un
             }
             val row: (News) -> Unit = { item ->
                 if (!item.read) inbox.read(item)
-                item.chat?.let(vm::openChat) ?: webPage(config, item.link)?.let(browser::openUri)
+                val page = item.page
+                when {
+                    item.chat != null -> vm.openChat(item.chat!!)
+                    page?.isShown(vm.session.access) == true -> go(page)
+                    else -> webPage(config, item.link)?.let(browser::openUri)
+                }
             }
             items(news.filter(News::waiting), key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }
             news.filterNot(News::waiting).groupBy { period(it.at, today) }.forEach { (day, items) ->

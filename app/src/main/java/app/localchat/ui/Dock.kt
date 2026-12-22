@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,13 +32,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import app.localchat.core.Page
+import app.localchat.core.Place
 
-/** A place the dock leads to: its screen, label and icon. */
-class Destination(val screen: String, val label: String, val icon: ImageVector)
+/** A place the dock leads to. */
+private class Destination(val place: Place, val label: String, val icon: ImageVector)
+
+private val DOCK = listOf(
+    Destination(Place.CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
+    Destination(Place.LIBRARY, "Library", Icons.Outlined.CollectionsBookmark),
+    Destination(Place.AGENTS, "Agents", Icons.Outlined.SmartToy),
+    Destination(Place.MORE, "More", Icons.Outlined.GridView),
+)
 
 /** The floating bar of the main places, with the current one highlighted and [news], how much is new, on More. */
 @Composable
-fun Dock(current: String, news: Int, onGo: (String) -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
+fun Dock(current: Place, news: Int, onGo: (Page) -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -44,7 +57,7 @@ fun Dock(current: String, news: Int, onGo: (String) -> Unit) = Box(Modifier.fill
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
     ) {
         Row(Modifier.padding(6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Screens.dock.filter { LocalAccess.current.shows(it.screen) }.forEach { place -> DockItem(place, place.screen == current, news.at(place), Modifier.weight(1f)) { onGo(place.screen) } }
+            DOCK.filter { it.place.opensFor(LocalAccess.current) }.forEach { place -> DockItem(place, place.place == current, news.at(place), Modifier.weight(1f)) { onGo(Page(place.place)) } }
         }
     }
 }
@@ -55,13 +68,13 @@ fun Dock(current: String, news: Int, onGo: (String) -> Unit) = Box(Modifier.fill
  * which dims itself behind the open dock.
  */
 @Composable
-fun FoldedDock(current: String, news: Int, open: Boolean, onOpen: (Boolean) -> Unit, onGo: (String) -> Unit) = Box {
+fun FoldedDock(current: Place, news: Int, open: Boolean, onOpen: (Boolean) -> Unit, onGo: (Page) -> Unit) = Box {
     DockButton(open = false, news) { onOpen(true) }
     if (open) {
         Popup(alignment = Alignment.BottomEnd, onDismissRequest = { onOpen(false) }, properties = PopupProperties(focusable = true)) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Screens.dock.filter { LocalAccess.current.shows(it.screen) }.forEach { place ->
-                    FoldedItem(place, place.screen == current, news.at(place)) { onOpen(false); onGo(place.screen) }
+                DOCK.filter { it.place.opensFor(LocalAccess.current) }.forEach { place ->
+                    FoldedItem(place, place.place == current, news.at(place)) { onOpen(false); onGo(Page(place.place)) }
                 }
                 DockButton(open = true, news = 0) { onOpen(false) }
             }
@@ -70,7 +83,7 @@ fun FoldedDock(current: String, news: Int, open: Boolean, onOpen: (Boolean) -> U
 }
 
 /** The news of the place that has any: they are in the inbox, behind More. */
-private fun Int.at(place: Destination) = if (place.screen == Screens.MORE) this else 0
+private fun Int.at(place: Destination) = if (place.place == Place.MORE) this else 0
 
 /** [icon] with the number of [news] at its corner, when there are any. */
 @Composable

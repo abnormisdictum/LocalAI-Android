@@ -84,7 +84,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
+fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val started = vm.conversation.lines.isNotEmpty()
@@ -118,7 +118,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                             Column {
                                 ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel)
                                 vm.projects.named(vm.conversation.current?.projectId.orEmpty())?.let { project ->
-                                    ProjectLabel(project.name, Modifier.clickable(onClickLabel = "Open project") { vm.projects.opened = project.id; onGo(Screens.PROJECTS) }.padding(start = 12.dp))
+                                    ProjectLabel(project.name, Modifier.clickable(onClickLabel = "Open project") { onGo(Page(Place.PROJECT, project.id)) }.padding(start = 12.dp))
                                 }
                             }
                         },
@@ -157,9 +157,9 @@ fun ChatScreen(vm: AppViewModel, onGo: (String) -> Unit) {
                         onTools = { tools = true },
                         onSend = vm::send,
                         onStop = vm::stop,
-                        trailing = { if (started) FoldedDock(Screens.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
+                        trailing = { if (started) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
                     )
-                    if (!started && !WindowInsets.isImeVisible) Dock(Screens.CHAT, vm.inbox.mail.count, onGo)
+                    if (!started && !WindowInsets.isImeVisible) Dock(Place.CHAT, vm.inbox.mail.count, onGo)
                 }
             },
         ) { padding ->
@@ -249,7 +249,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         itemsIndexed(rows) { index, row ->
             val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex, onFile = { vm.viewing = it })
+                MessageItem(row.turn, vm.session.config, actions, live = busy && index == shown.lastIndex, onFile = { vm.goTo = Page(Place.FILE, it) })
                 row.asks.forEach { ask ->
                     AskCard(
                         ask, page,

@@ -51,8 +51,8 @@ private const val REST_MS = 300L
 
 /** Searches the words of every chat on the server; a tapped result opens its chat at that message. */
 @Composable
-fun SearchScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (ChatHit) -> Unit) {
-    var words by rememberSaveable { mutableStateOf(vm.searchFor) }
+fun SearchScreen(vm: AppViewModel, start: String, onBack: () -> Unit, onOpen: (ChatHit) -> Unit) {
+    var words by rememberSaveable { mutableStateOf(start) }
     var origin by rememberSaveable { mutableStateOf("") }
     var found by remember { mutableStateOf<ChatHits?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
