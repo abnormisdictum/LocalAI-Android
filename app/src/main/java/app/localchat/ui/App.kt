@@ -23,12 +23,19 @@ import app.localchat.agents.AgentsScreen
 import app.localchat.automations.AutomationPage
 import app.localchat.automations.RunPage
 import app.localchat.chat.ChatScreen
+import app.localchat.chat.DictateButton
 import app.localchat.chat.SearchScreen
 import app.localchat.connections.ConnectorsScreen
 import app.localchat.core.Access
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.Trail
+import app.localchat.create.CreateScreen
+import app.localchat.create.FindScreen
+import app.localchat.create.MadeScreen
+import app.localchat.create.MakeScreen
+import app.localchat.create.VoicesScreen
+import app.localchat.create.WhoScreen
 import app.localchat.files.FileScreen
 import app.localchat.files.Files
 import app.localchat.files.FilesScreen
@@ -94,6 +101,12 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
     }
     pages.SaveableStateProvider(here.write()) {
         when (here.place) {
+            Place.CREATE -> CreateScreen(http, dictate = { DictateButton(vm.session, vm.feedback, it) }, dock, go)
+            Place.MAKE -> MakeScreen(http, here, go, back)
+            Place.MADE -> MadeScreen(vm, here, go, back)
+            Place.FIND -> FindScreen(vm, here, back)
+            Place.WHO -> WhoScreen(vm, here, back)
+            Place.VOICES -> VoicesScreen(http, back)
             Place.LIBRARY -> LibraryScreen(dock, go)
             Place.MORE -> MoreScreen(vm.inbox.mail, dock, go)
             Place.INBOX -> InboxScreen(vm, dock, go, back)

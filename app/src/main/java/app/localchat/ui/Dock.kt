@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.GridView
@@ -42,6 +43,7 @@ private class Destination(val place: Place, val label: String, val icon: ImageVe
 
 private val DOCK = listOf(
     Destination(Place.CHAT, "Chat", Icons.AutoMirrored.Outlined.Chat),
+    Destination(Place.CREATE, "Create", Icons.Outlined.AutoAwesome),
     Destination(Place.LIBRARY, "Library", Icons.Outlined.CollectionsBookmark),
     Destination(Place.AGENTS, "Agents", Icons.Outlined.SmartToy),
     Destination(Place.MORE, "More", Icons.Outlined.GridView),

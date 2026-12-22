@@ -298,10 +298,23 @@ private fun MoveTo(http: Http, entry: Entry, onDismiss: () -> Unit, onPick: (Str
 
 /** Asks for a folder, walking from [start]; [without] isn't offered. One with a [problem] can't be picked, which its words (if any) explain. */
 @Composable
-fun PickFolder(http: Http, start: String, title: (String) -> String, action: String, onDismiss: () -> Unit, without: String = "", problem: (String, Listing) -> String? = { _, _ -> null }, onPick: (String) -> Unit) {
+fun PickFolder(http: Http, start: String, title: (String) -> String, action: String, onDismiss: () -> Unit, without: String = "", problem: (String, Listing) -> String? = { _, _ -> null }, onPick: (String) -> Unit) =
+    Walk(http, start, title, onDismiss, offered = { it.folder && it.path != without }, onFile = {}) { at, listing ->
+        val wrong = listing?.let { problem(at, it) }
+        if (!wrong.isNullOrEmpty()) Hint(wrong)
+        TextButton(onClick = { onPick(at) }, enabled = listing != null && wrong == null) { Text(action) }
+    }
+
+/** Asks for one of the person's files that the app shows as one of [looks]. */
+@Composable
+fun PickFile(http: Http, vararg looks: Look, onDismiss: () -> Unit, onPick: (String) -> Unit) =
+    Walk(http, Files.HOME, Files::name, onDismiss, offered = { it.folder || Files.look(it.path) in looks }, onFile = onPick) { _, _ -> }
+
+/** A dialog that walks through the person's folders from [start], showing what is [offered]; [end] is told where it is and what is there. */
+@Composable
+private fun Walk(http: Http, start: String, title: (String) -> String, onDismiss: () -> Unit, offered: (Entry) -> Boolean, onFile: (String) -> Unit, end: @Composable (String, Listing?) -> Unit) {
     var at by rememberSaveable { mutableStateOf(start) }
     val listing = key(at) { rememberRemote { Files.list(http, at) } }
-    val wrong = listing.data?.let { problem(at, it) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title(at)) },
@@ -310,12 +323,11 @@ fun PickFolder(http: Http, start: String, title: (String) -> String, action: Str
                 Status(listing)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     if (at != Files.HOME) item { Item("Up to ${Files.name(Files.parent(at))}", Icons.Outlined.ArrowUpward, onClick = { at = Files.parent(at) }) }
-                    items(listing.data?.let { it.own + it.managed }.orEmpty().filter { it.folder && it.path != without }, key = { it.path }) { folder -> Item(folder.name, icon(folder), onClick = { at = folder.path }) }
+                    items(listing.data?.let { it.own + it.managed }.orEmpty().filter(offered), key = { it.path }) { entry -> Item(entry.name, icon(entry), onClick = { if (entry.folder) at = entry.path else onFile(entry.path) }) }
                 }
-                if (!wrong.isNullOrEmpty()) Hint(wrong)
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(at) }, enabled = listing.data != null && wrong == null) { Text(action) } },
+        confirmButton = { end(at, listing.data) },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

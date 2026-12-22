@@ -4,9 +4,9 @@
 
     <!-- Talking to your LocalAI server. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Voice notes and the Talk assistant; asked for the first time either is used, and never used otherwise. -->
+    <!-- Voice notes, meetings and the Talk assistant; asked for the first time either is used, and never used otherwise. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Always listening for the wake phrase (only when turned on): a microphone service with a silent notification. -->
+    <!-- Always listening for the wake phrase (only when turned on), and recording a meeting: a microphone service with a silent notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Asked for when notifications are turned on, or always listening. -->
@@ -130,6 +130,18 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a connection to the person's own LocalAI server open, so its notifications arrive at once without a push service." />
         </service>
+        <service
+            android:name=".create.WorkshopService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Waits for the person's own LocalAI server to finish a picture, video or sound they asked for, which can take many minutes." />
+        </service>
+        <service
+            android:name=".create.MeetingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <receiver
             android:name=".inbox.NewsService$Starter"
             android:exported="false">
