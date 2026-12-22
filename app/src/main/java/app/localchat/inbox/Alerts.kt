@@ -21,6 +21,7 @@ import app.localchat.chat.Chat
 import app.localchat.chat.Line
 import app.localchat.core.Page
 import app.localchat.core.Place
+import app.localchat.settings.AppLock
 import app.localchat.talk.Spoken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -171,17 +172,18 @@ class Alerts private constructor(private val context: Context) {
 
     private fun post(tag: String, channel: Pair<String, String>, kind: String, title: String, text: String, opened: Opened, more: NotificationCompat.Builder.() -> Unit) {
         if (!allowed) return
+        val closed = AppLock.of(context).closed
         manager.createNotificationChannel(NotificationChannel(channel.first, channel.second, if (channel == NEEDS_YOU) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT))
         val tap = Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN).setData(Uri.fromParts("alert", tag, null)).putExtra(MainActivity.CHAT, opened.chat).putExtra(MainActivity.PAGE, opened.page?.write())
         fun plain() = NotificationCompat.Builder(context, channel.first).setSmallIcon(R.drawable.ic_notification).setSubText(kind)
         manager.notify(
             tag, ID,
-            plain().setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text.take(LONGEST)))
+            plain().run { if (closed) setContentTitle(NOTHING_SAID) else setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text.take(LONGEST))) }
                 .setContentIntent(PendingIntent.getActivity(context, 0, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 .setAutoCancel(true)
                 .setVisibility(if (lockScreen == LockScreen.FULL) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(plain().setContentTitle(if (lockScreen == LockScreen.TITLE) title else "LocalAI has something for you").build())
-                .apply(more).build(),
+                .setPublicVersion(plain().setContentTitle(if (lockScreen == LockScreen.TITLE && !closed) title else NOTHING_SAID).build())
+                .apply { if (!closed) more() }.build(), // nobody should answer what they can't read
         )
     }
 
@@ -209,6 +211,7 @@ class Alerts private constructor(private val context: Context) {
         /** The most news shown at once; the rest is in the inbox. */
         private const val MOST = 5
         private const val LONGEST = 1_000
+        private const val NOTHING_SAID = "LocalAI has something for you"
         private const val RESULT_MS = 60_000L
 
         private val NEEDS_YOU = "needs_you" to "Needs you"

@@ -5,6 +5,13 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.localchat.chat.ThinkTags
 import app.localchat.core.ServerConfig
+import app.localchat.core.objects
+import app.localchat.core.text
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A server the person also uses, and when they last did. */
+data class OtherServer(val config: ServerConfig, val used: Long)
 
 /** Persists the server address, optional API key, proxy headers, chosen model and last open chat in app-private storage. */
 class Settings(private val prefs: SharedPreferences) {
@@ -15,6 +22,8 @@ class Settings(private val prefs: SharedPreferences) {
         apiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
         model = prefs.getString(KEY_MODEL, "").orEmpty(),
         headers = prefs.getString(KEY_HEADERS, "").orEmpty(),
+        away = prefs.getString(KEY_AWAY, "").orEmpty(),
+        name = prefs.getString(KEY_NAME, "").orEmpty(),
     )
 
     fun save(config: ServerConfig) = prefs.edit {
@@ -22,6 +31,19 @@ class Settings(private val prefs: SharedPreferences) {
         putString(KEY_API_KEY, config.apiKey)
         putString(KEY_MODEL, config.model)
         putString(KEY_HEADERS, config.headers)
+        putString(KEY_AWAY, config.away)
+        putString(KEY_NAME, config.name)
+    }
+
+    /** The servers that aren't in use now, the last used first. */
+    fun loadOthers(): List<OtherServer> = JSONArray(prefs.getString(KEY_OTHERS, "[]")).objects().map {
+        OtherServer(ServerConfig(it.text("url"), it.text("key"), it.text("model"), it.text("headers"), it.text("away"), it.text("name")), it.optLong("used"))
+    }
+
+    fun saveOthers(servers: List<OtherServer>) = prefs.edit {
+        putString(KEY_OTHERS, JSONArray(servers.map { (config, used) ->
+            JSONObject().put("url", config.baseUrl).put("key", config.apiKey).put("model", config.model).put("headers", config.headers).put("away", config.away).put("name", config.name).put("used", used)
+        }).toString())
     }
 
     /** Thinking tags for showing replies; they stay on this phone and are never sent to the server. */
@@ -52,6 +74,9 @@ class Settings(private val prefs: SharedPreferences) {
         const val KEY_API_KEY = "api_key"
         const val KEY_MODEL = "model"
         const val KEY_HEADERS = "headers"
+        const val KEY_AWAY = "away_url"
+        const val KEY_NAME = "server_name"
+        const val KEY_OTHERS = "other_servers"
         const val KEY_THINK_OPEN = "think_open"
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"

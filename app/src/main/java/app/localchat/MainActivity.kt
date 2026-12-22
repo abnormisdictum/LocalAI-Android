@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import app.localchat.core.Page
 import app.localchat.inbox.NewsService
+import app.localchat.settings.Locked
 import app.localchat.talk.WakeService
 import app.localchat.ui.App
 
@@ -17,7 +18,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App(vm) }
+        setContent { Locked { App(vm) } }
         if (savedInstanceState == null) openFrom(intent)
         WakeService.sync(applicationContext) // starts always-listening if Android refused it earlier (after a restart)
         NewsService.sync(applicationContext) // likewise the connection for notifications

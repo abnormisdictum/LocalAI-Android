@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 fun chatSpeech(talk: TalkSettings, app: ServerConfig): TalkSettings = when {
     talk.onPhone || talk.serverUrl.trimEnd('/') == app.baseUrl.trimEnd('/') -> talk
     else -> talk.copy(serverStt = "", serverTts = "", serverVoice = "")
-}.let { if (it.onPhone) it else it.copy(serverUrl = app.baseUrl, apiKey = app.apiKey, headers = app.headers) }
+}.let { if (it.onPhone) it else it.copy(serverUrl = app.baseUrl, apiKey = app.apiKey, headers = app.headers, awayUrl = app.away) }
 
 /** Reads one answer at a time aloud; asking for the same one again, or for another, stops it. */
 class ReadAloud(private val context: Context, private val session: Session, private val feedback: Feedback, private val scope: CoroutineScope) {

@@ -16,6 +16,7 @@ import app.localchat.chat.Chats
 import app.localchat.core.Errors
 import app.localchat.core.Http
 import app.localchat.core.LastingService
+import app.localchat.core.Route
 import app.localchat.core.ServerConfig
 import app.localchat.core.ServerError
 import app.localchat.settings.Settings
@@ -48,6 +49,7 @@ class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connec
         if (intent?.action == OFF) return START_NOT_STICKY.also { alerts.turn(false) }
         if (!running) {
             running = true
+            Route.watch(this)
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
             val config = Settings(this).load()
             scope.launch { inbox(config) }

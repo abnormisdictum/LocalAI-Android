@@ -43,6 +43,7 @@ import app.localchat.chat.Chats
 import app.localchat.chat.Line
 import app.localchat.chat.Thinking
 import app.localchat.core.Errors
+import app.localchat.settings.Locked
 import app.localchat.ui.Confirm
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
@@ -63,7 +64,7 @@ class TalkThreadActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val id = intent.getStringExtra(THREAD) ?: return finish()
-        setContent { TalkTheme { TalkThreadScreen(id, shown, onBack = ::finish) } }
+        setContent { TalkTheme { Locked { TalkThreadScreen(id, shown, onBack = ::finish) } } }
     }
 
     override fun onStart() {

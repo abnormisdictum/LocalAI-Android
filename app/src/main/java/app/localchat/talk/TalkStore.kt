@@ -3,6 +3,7 @@ package app.localchat.talk
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.localchat.core.Route
 import app.localchat.core.text
 import app.localchat.settings.Settings
 import org.json.JSONObject
@@ -60,7 +61,8 @@ class TalkStore(private val prefs: SharedPreferences) {
 
         /** Talk's store; the first time, filled with a copy of the app's connection. */
         fun of(context: Context): TalkStore = TalkStore(context.getSharedPreferences("talk", Context.MODE_PRIVATE)).apply {
-            seed(Settings(context).load().let { TalkSettings(serverUrl = it.baseUrl, apiKey = it.apiKey, headers = it.headers) })
+            Route.watch(context)
+            seed(Settings(context).load().let { TalkSettings(serverUrl = it.baseUrl, apiKey = it.apiKey, headers = it.headers, awayUrl = it.away) })
         }
 
         /** The server a store key is kept under: its address without a trailing slash. */

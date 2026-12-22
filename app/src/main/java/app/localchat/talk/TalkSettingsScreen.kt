@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -58,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -81,13 +79,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.localchat.agents.Agents
 import app.localchat.chat.Thinking
 import app.localchat.core.Errors
 import app.localchat.core.models
 import app.localchat.server.InstalledModel
+import app.localchat.settings.AddressField
 import app.localchat.ui.EffortChoice
 import app.localchat.ui.Field
 import app.localchat.ui.FormGroup
@@ -197,20 +195,13 @@ private fun ConnectionPanel(prefs: TalkPrefs) {
     val context = LocalContext.current
     val saved = prefs.settings
     var url by rememberSaveable { mutableStateOf(saved.serverUrl) }
+    var away by rememberSaveable { mutableStateOf(saved.awayUrl) }
     val key = rememberTextFieldState(saved.apiKey)
     val headers = rememberTextFieldState(saved.headers)
-    val edited = url != saved.serverUrl || key.text.toString() != saved.apiKey || headers.text.toString() != saved.headers
+    val edited = url != saved.serverUrl || away != saved.awayUrl || key.text.toString() != saved.apiKey || headers.text.toString() != saved.headers
     Panel("Talk connection", Icons.Outlined.Dns, "Talk uses only this server.") {
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("Server address") },
-            placeholder = { Text("https://localai.example.com") },
-            leadingIcon = { Icon(Icons.Outlined.Dns, null) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        AddressField(url, { url = it }, "Server address", "https://localai.example.com")
+        AddressField(away, { away = it }, "Address when away (optional)", "https://ai.example.com")
         SecretField(key, "API key (if your server needs one)", Icons.Outlined.Key, singleLine = true)
         if (saved.advanced) {
             SecretField(headers, "Proxy headers, one \"Name: value\" per line", Icons.Outlined.Shield, singleLine = false)
@@ -220,6 +211,7 @@ private fun ConnectionPanel(prefs: TalkPrefs) {
             OutlinedButton(onClick = {
                 val app = app.localchat.settings.Settings(context).load()
                 url = app.baseUrl
+                away = app.away
                 key.setTextAndPlaceCursorAtEnd(app.apiKey)
                 headers.setTextAndPlaceCursorAtEnd(app.headers)
             }) {
@@ -227,7 +219,7 @@ private fun ConnectionPanel(prefs: TalkPrefs) {
                 Text("Copy from the app", Modifier.padding(start = 8.dp))
             }
             if (edited && url.isNotBlank()) FilledTonalButton(onClick = {
-                prefs.update { it.copy(serverUrl = url.trim(), apiKey = key.text.toString().trim(), headers = headers.text.toString().trim()) }
+                prefs.update { it.copy(serverUrl = url.trim(), awayUrl = away.trim(), apiKey = key.text.toString().trim(), headers = headers.text.toString().trim()) }
                 WakeService.restart(context)
             }) { Text("Save") }
         }
