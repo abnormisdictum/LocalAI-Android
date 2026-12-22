@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_talk">说话</string>
+    <string name="shortcut_new_chat">新建聊天</string>
+    <string name="ask_localai">询问 LocalAI</string>
+    <string name="widget_ask">询问 LocalAI</string>
+    <string name="widget_automation">自动化的结果</string>
+    <string name="widget_server">你的服务器</string>
+    <string name="widget_picture">制作图片</string>
+    <string name="widget_new">新建</string>
+    <string name="widget_approve">批准</string>
+</resources>

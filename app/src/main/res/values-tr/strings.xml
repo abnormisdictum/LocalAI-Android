@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_talk">Konuş</string>
+    <string name="shortcut_new_chat">Yeni sohbet</string>
+    <string name="ask_localai">LocalAI’ye sor</string>
+    <string name="widget_ask">LocalAI’ye sor</string>
+    <string name="widget_automation">Bir otomasyonun sonucu</string>
+    <string name="widget_server">Sunucunuz</string>
+    <string name="widget_picture">Resim oluştur</string>
+    <string name="widget_new">Yeni</string>
+    <string name="widget_approve">Onayla</string>
+</resources>

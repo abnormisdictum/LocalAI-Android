@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_talk">말하기</string>
+    <string name="shortcut_new_chat">새 채팅</string>
+    <string name="ask_localai">LocalAI에게 묻기</string>
+    <string name="widget_ask">LocalAI에게 묻기</string>
+    <string name="widget_automation">자동화 결과</string>
+    <string name="widget_server">내 서버</string>
+    <string name="widget_picture">사진 만들기</string>
+    <string name="widget_new">새로 만들기</string>
+    <string name="widget_approve">승인</string>
+</resources>
