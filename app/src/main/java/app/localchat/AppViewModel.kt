@@ -84,6 +84,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
         onAsk = ::localTurnAsks,
         onTurnEnd = ::localTurnEnded,
+        onClose = ::closeBrowser,
     )
     val conversation = Conversation(session, chatList, feedback, viewModelScope, local = local::unsaved, localWork = local::working, usual = { setups.default })
 
@@ -366,13 +367,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (session.background) LocalWork.keep(alerts.context)
     }
 
-    /** Saves what was said in the open chat to the server, then closes its browser. If saving fails, it stays open. */
-    fun closeBrowser() {
-        val chat = conversation.current ?: return
-        feedback.attempt {
-            val now = saveLocal(chat.id)?.id ?: chat.id
-            local.closeBrowser(now)
-        }
+    /** Saves what was said in [chat] to the server, then closes its browser. If saving fails, it stays open. */
+    fun closeBrowser(chat: String) {
+        feedback.attempt { local.closeBrowser(saveLocal(chat)?.id ?: chat) }
     }
 
     /**

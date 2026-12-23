@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
@@ -64,7 +65,7 @@ import app.localchat.ui.PanelRow
 import app.localchat.ui.Status
 import app.localchat.ui.rememberRemote
 
-/** The ⋮ menu of an open chat: rename, its settings, the browser, how full its context is, regenerate, compact, clear and delete. */
+/** The ⋮ menu of an open chat: a new chat, rename, its settings, the browser, regenerate, compact, clear and delete. */
 @Composable
 fun ChatMenu(vm: AppViewModel) {
     val chat = vm.conversation.current ?: return
@@ -76,20 +77,18 @@ fun ChatMenu(vm: AppViewModel) {
             val item = @Composable { label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, action: () -> Unit ->
                 DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, null) }, enabled = enabled, onClick = { menu = false; action() })
             }
+            item(tr("New chat"), Icons.Outlined.EditNote, true) { vm.conversation.newChat() }
+            HorizontalDivider()
             item(tr("Rename"), Icons.Outlined.DriveFileRenameOutline, !vm.conversation.busy) { dialog = "rename" }
             item(tr("Chat settings"), Icons.Outlined.Tune, true) { dialog = "settings" }
             if (chat.id !in vm.local.browsing) item(tr("Use the browser in this chat"), Icons.Outlined.Language, vm.canBrowse) { dialog = "browser" }
-            if (vm.hasContext(chat)) DropdownMenuItem(
-                text = { Text(tr("Show context and speed")) }, leadingIcon = { Box(Modifier.size(24.dp), Alignment.Center) { Ring(vm.conversation.stats) } },
-                trailingIcon = vm.conversation.stats.percent?.let { { Text("$it%") } }, onClick = { menu = false; dialog = "context" },
-            )
+            else item(tr("Close the browser"), Icons.Outlined.Close, true) { vm.closeBrowser(chat.id) }
             item(tr("Regenerate last reply"), Icons.Outlined.Refresh, !vm.conversation.busy && vm.conversation.lines.isNotEmpty()) { vm.conversation.regenerate() }
-            item(tr("Compact conversation"), Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting) { vm.conversation.compact() }
+            item(tr("Compact conversation"), Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting && !vm.local.isOpen(chat.id)) { vm.conversation.compact() }
             HorizontalDivider()
             item(tr("Clear conversation"), Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
             DeleteItem(tr("Delete chat")) { menu = false; dialog = "delete" }
         }
-        if (dialog == "context") ContextBubble(vm) { dialog = "" }
     }
     val close = { dialog = "" }
     when (dialog) {

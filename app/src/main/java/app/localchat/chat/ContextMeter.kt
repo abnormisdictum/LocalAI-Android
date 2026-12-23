@@ -1,57 +1,69 @@
 package app.localchat.chat
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.core.tr
 
+private val RING = 30.dp
+private val STROKE = 2.5.dp
+
+/** The figures of the open chat: counted here while it runs on this phone, told by the server otherwise. */
+val AppViewModel.stats get() = conversation.current?.let { local.stats(it.id) }?.copy(window = conversation.stats.window) ?: conversation.stats
+
 /**
- * A small ring in the top bar once the model's context is nearly full, which spins while the server
- * compacts it; tapping it opens the figures in a bubble. Until then the figures are in the ⋮ menu.
+ * The ring of how full the model's context is, with the percent in it: red once it is nearly full, and
+ * spinning while the server compacts it. A tap opens the figures in a bubble. It is empty until the first reply.
  */
 @Composable
-fun ContextMeter(vm: AppViewModel) {
-    val conversation = vm.conversation
-    val chat = conversation.current?.takeIf(vm::hasContext) ?: return
-    if (!conversation.stats.nearlyFull && !conversation.compacting) return
+fun ContextMeter(vm: AppViewModel, modifier: Modifier = Modifier) {
+    val chat = vm.conversation.current ?: return
+    val stats = vm.stats
     var open by remember(chat.id) { mutableStateOf(false) }
     val label = when {
-        conversation.compacting -> tr("Compacting the conversation")
-        else -> conversation.stats.percent?.let { tr("Context {}% full. Show context and speed", it) } ?: tr("Show context and speed")
+        vm.conversation.compacting -> tr("Compacting the conversation")
+        else -> stats.percent?.let { tr("Context {}% full. Show context and speed", it) } ?: tr("Show context and speed")
     }
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
-            if (conversation.compacting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp) else Ring(conversation.stats)
+    Box(modifier) {
+        IconButton(onClick = { open = true }, modifier = Modifier.fillMaxSize().semantics { contentDescription = label }) {
+            if (vm.conversation.compacting) CircularProgressIndicator(Modifier.size(RING), strokeWidth = STROKE) else Ring(stats)
         }
         if (open) ContextBubble(vm) { open = false }
     }
 }
 
-/** Whether the figures of [chat] are known: a browser chat's new lines live on this phone until it closes. */
-fun AppViewModel.hasContext(chat: Chat) = !local.isOpen(chat.id)
-
 @Composable
-fun Ring(stats: ContextStats) = CircularProgressIndicator(
-    progress = { (stats.percent ?: 0) / 100f },
-    modifier = Modifier.size(20.dp),
-    color = fullness(stats),
-    trackColor = MaterialTheme.colorScheme.outlineVariant,
-    strokeWidth = 2.5.dp,
-    gapSize = 0.dp,
-)
+private fun Ring(stats: ContextStats) = Box(contentAlignment = Alignment.Center) {
+    CircularProgressIndicator(
+        progress = { (stats.percent ?: 0) / 100f },
+        modifier = Modifier.size(RING),
+        color = fullness(stats),
+        trackColor = MaterialTheme.colorScheme.outlineVariant,
+        strokeWidth = STROKE,
+        gapSize = 0.dp,
+    )
+    // As large as fits in the ring, whatever size of text the person set; the bubble has the number too.
+    stats.percent?.let { Text("$it", Modifier.clearAndSetSemantics {}, fontSize = with(LocalDensity.current) { 11.dp.toSp() }, fontWeight = FontWeight.Medium, color = if (stats.nearlyFull) fullness(stats) else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall) }
+}
 
 /** The colour of how full the context is: a warning once it is time to compact. */
 @Composable

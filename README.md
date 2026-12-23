@@ -52,8 +52,8 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - **Commands:** type `/` for `/goal`, `/loop`, `/compact`, `/clear`, `/skill`, `/agent`, your skills by name and your own commands.
 - **Dictate:** tap the microphone and what you say is written into the message box, a sentence at a time, for you to read before it goes.
 - Pick the model from the title bar, or switch the model of an open chat without losing its history.
-- **Chat menu:** rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), the browser, how full the context is, regenerate the last reply, clear, compact or delete.
-- **Context and speed:** the ring at the top of a chat shows how full the model's context is. Tap it for a bubble with the figures LocalAI's web UI shows (context used and left, model, backend, tokens in and out, time to first token, speed) and a button that compacts the conversation. The server doesn't keep these figures, so they start with the first reply after you open a chat.
+- **Chat menu:** a new chat, rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), start or close the browser, regenerate the last reply, clear, compact or delete.
+- **Context and speed:** the ring at the top of a chat shows how full the model's context is, in percent, and turns red when it is nearly full. Tap it for a bubble with the figures LocalAI's web UI shows (context used and left, model, backend, tokens in and out, time to first token, speed) and a button that compacts the conversation. The server doesn't keep these figures, so they start with the first reply after you open a chat.
 - Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a title search and filters for agent and automated chats. **Search inside every chat** finds the words of any message on the server and opens the chat there; the same search looks in your files and knowledge. Hold a chat to rename, duplicate, save or delete it.
 - A grey dot blinks beside a chat while its model is working; a green dot shows a finished reply you haven't opened yet.
 - Chats name themselves: after the first reply, the chat's own model writes a short title. A name you chose is never replaced, and the rename dialog can suggest one.
@@ -107,8 +107,8 @@ Talk to your models and hear them answer, like a voice assistant. The Talk assis
 When fetching a page isn't enough, the assistant can use a real web browser on your phone, built on Firefox's engine.
 
 - **You decide, chat by chat.** Tap the globe at the top of a chat and allow it. It stays off everywhere else.
-- **Always visible.** While the browser is on, a bubble above the message box shows what the assistant is doing ("Opening…", "Clicking…", "Scrolling down…").
-- **Watch it live.** Tap the bubble to see the page. Each click, each field it types into and each scrolled area is outlined in green. You can tap and type in the page yourself, for example to sign in.
+- **Always visible.** While the browser is on, the globe is green, with a dot that blinks while the assistant works in it. The thinking bar says what it is doing ("Opening…", "Clicking…", "Scrolling down…").
+- **Watch it live.** Tap the globe to see the page. Each click, each field it types into and each scrolled area is outlined in green. You can tap and type in the page yourself, for example to sign in.
 - **A browser for you too.** Type an address or words to search for, find words on the page, go back and forward, load again, fill the screen with a video, or open the page in your own browser. Lists, calendars, messages, sign-in windows and file fields of a page work as you expect.
 - **Up to four pages in a chat,** so the assistant can compare them. They share their sign-ins, and a window that a page opens is one of them.
 - **Files go to your server.** When a page offers a file, you are asked first. It is put into the folder "Browser" of your files on the server, and the assistant gets what it says (a PDF's words need Android 15; before that, a model that can see gets its first page as a picture).
@@ -122,7 +122,7 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **Ad blocking built in:** uBlock Origin and Decentraleyes come with the app.
 - **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone (a copy of a file you give a page goes when the browser closes) and nothing is shared between chats. Up to three chats can use the browser at the same time.
 - **Asks first.** It asks you before it opens an address on your home network, and before it sends a form, showing what is filled in. Searches need no question, and you can turn the question about forms off until the browser closes.
-- **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list (as a chat of its own when the one you started from has an agent, files or other things a copy would lose), and the browser is fully unloaded once no chat uses it.
+- **Saved when you're done.** *Close the browser* is in the ⋮ menu of the chat and of the page. The conversation is saved to your server's chat list (as a chat of its own when the one you started from has an agent, files or other things a copy would lose), and the browser is fully unloaded once no chat uses it.
 
 ### Projects
 - Open **Projects** in **Library**, or at the top of the side panel: filter by active, archived or broken, make a new one, or open one.

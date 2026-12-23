@@ -10,6 +10,7 @@ import app.localchat.agents.Agents
 import app.localchat.chat.Chat
 import app.localchat.chat.Chats
 import app.localchat.chat.Completions
+import app.localchat.chat.ContextStats
 import app.localchat.chat.Line
 import app.localchat.core.BrowserError
 import app.localchat.core.Errors
@@ -85,7 +86,8 @@ class Closed(val chat: Chat, val unsaved: List<Line>)
  * run here, not on the server: the server's model decides, the phone acts, one turn at a time per chat. Lines go to [onLine] as they come; [onTurnEnd] says when a turn
  * is over, with the answer or what went wrong, or null when it was stopped. The
  * conversation is saved to the server by [save], as a new chat (see [Chats.saveLines]), so the chat's
- * id changes then. [onAsk] says when a turn waits for the person to allow something.
+ * id changes then. [onAsk] says when a turn waits for the person to allow something, and [onClose] when
+ * they closed a chat's browser on its page.
  */
 class LocalChats(
     private val session: Session,
@@ -97,6 +99,7 @@ class LocalChats(
     private val onLine: (chat: String, Line) -> Unit,
     private val onAsk: (chat: String) -> Unit,
     private val onTurnEnd: (chat: Chat, words: String?) -> Unit,
+    private val onClose: (chat: String) -> Unit,
 ) {
     /** Each chat that runs here, by its id now, to its tab. */
     private var tabs by mutableStateOf(emptyMap<String, String>())
@@ -112,6 +115,9 @@ class LocalChats(
 
     /** The answer each tab's chat is writing now, as far as it has come. */
     private var words by mutableStateOf(emptyMap<String, String>())
+
+    /** How full each tab's context is, as its requests here said. */
+    private var stats by mutableStateOf(emptyMap<String, ContextStats>())
 
     /** Tabs whose turn is running. */
     private var running by mutableStateOf(emptySet<String>())
@@ -140,6 +146,7 @@ class LocalChats(
                 BrowserService.HOLD -> hold(tab, on)
                 BrowserService.FILE -> offered(tab, FileAsk(details.text("name"), details.optLong("size"), details.text("host")))
                 BrowserService.KEEP -> files[tab]?.answer?.complete(on)
+                BrowserService.END -> sessions[tab]?.let { turns[tab]?.cancel(); onClose(it.chat.id) }
             }
         }
         link.onDied = { held.keys.forEach { hold(it, false) } }
@@ -171,6 +178,9 @@ class LocalChats(
 
     /** The answer being written in [chat] here, as a line of its own; none while there are no words yet. */
     fun writing(chat: String): List<Line> = listOfNotNull(tabs[chat]?.let(words::get)?.let { Line("assistant", it) })
+
+    /** The figures of [chat]'s context, without the window, which only the server knows; null when it doesn't run here. */
+    fun stats(chat: String) = tabs[chat]?.let(stats::get)
 
     fun working(chat: String) = tabs[chat] in running
 
@@ -209,6 +219,7 @@ class LocalChats(
             .getOrDefault(false)
         Running(chat.id, chat, BrowserAgent.start(lines), vision).also {
             sessions[chat.id] = it
+            stats = stats + (chat.id to ContextStats())
             tabs = tabs + (chat.id to chat.id)
         }
     }
@@ -245,6 +256,7 @@ class LocalChats(
                     onStep = { doing(state, it) },
                     onWords = { words = if (it.isEmpty()) words - state.tab else words + (state.tab to it) },
                     onLine = { add(state, it) },
+                    onUsage = { used -> stats[state.tab]?.let { stats = stats + (state.tab to it + used) } },
                     timed = browser && session.devMode,
                 )
                 words = words - state.tab
@@ -431,6 +443,7 @@ class LocalChats(
         val state = sessions.remove(tab) ?: return null
         tabs = tabs - chat
         phones = phones - tab
+        stats = stats - tab
         shut(tab)
         return Closed(state.chat, state.unsaved)
     }

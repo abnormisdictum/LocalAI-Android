@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,9 +87,10 @@ import org.mozilla.geckoview.GeckoView
 /**
  * The page in front of [pages] with the browser's controls. [hold] takes the browser over from the model
  * or gives it back, [stop] ends the model's work, and [keep] answers whether an offered file is wanted.
+ * [end] closes the browser, [onClose] only leaves its page.
  */
 @Composable
-fun LiveView(pages: Pages?, hold: (Boolean) -> Unit, stop: () -> Unit, keep: (Offer, Boolean) -> Unit, onClose: () -> Unit) {
+fun LiveView(pages: Pages?, hold: (Boolean) -> Unit, stop: () -> Unit, keep: (Offer, Boolean) -> Unit, end: () -> Unit, onClose: () -> Unit) {
     if (pages == null) {
         LaunchedEffect(Unit) { onClose() } // the browser was closed meanwhile
         return
@@ -116,7 +118,7 @@ fun LiveView(pages: Pages?, hold: (Boolean) -> Unit, stop: () -> Unit, keep: (Of
                     },
                     actions = {
                         PagesButton(pages, ::own)
-                        PageMenu(tab, onFind = { finding = true })
+                        PageMenu(tab, onFind = { finding = true }, end)
                     },
                 )
                 if (tab.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -256,7 +258,7 @@ private fun AddressField(address: String, modifier: Modifier, onGo: (String) -> 
 }
 
 @Composable
-private fun PageMenu(tab: Tab, onFind: () -> Unit) = Box {
+private fun PageMenu(tab: Tab, onFind: () -> Unit, end: () -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val copy = rememberCopy()
@@ -270,6 +272,8 @@ private fun PageMenu(tab: Tab, onFind: () -> Unit) = Box {
         item(tr("Find on this page"), tab.address.isNotEmpty(), onFind)
         item(tr("Copy address"), tab.address.isNotEmpty()) { copy(tab.address) }
         item(tr("Open in your own browser"), tab.address.isNotEmpty()) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, tab.address.toUri())) } }
+        HorizontalDivider()
+        item(tr("Close the browser"), true, end)
     }
 }
 

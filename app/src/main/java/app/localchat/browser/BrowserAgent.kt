@@ -4,6 +4,7 @@ import app.localchat.chat.ChatSettings
 import app.localchat.chat.Chats
 import app.localchat.chat.Completions
 import app.localchat.chat.Line
+import app.localchat.chat.Usage
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
@@ -106,7 +107,7 @@ object BrowserAgent {
      * Runs one turn: asks the model, carries out the steps it asks for with [tools], and repeats until it
      * answers in words. It thinks and writes as the chat's [settings] say. [messages] grows with the whole
      * exchange. [onWords] hears the answer as it is written, [onLine] each step (with the time it took when
-     * [timed]) and what the model says in between. Returns the model's answer.
+     * [timed]) and what the model says in between, [onUsage] what each request used. Returns the model's answer.
      */
     suspend fun turn(
         http: Http,
@@ -118,12 +119,15 @@ object BrowserAgent {
         onStep: (String) -> Unit,
         onWords: (String) -> Unit,
         onLine: (Line) -> Unit,
+        onUsage: (Usage) -> Unit = {},
         timed: Boolean = false,
     ): String {
         repeat(MAX_STEPS) {
             val asked = TimeSource.Monotonic.markNow()
-            val reply = Completions.stream(http, Completions.request(model, messages.also(::compact), settings).put("tools", tools))
+            var usage: Usage? = null
+            val reply = Completions.stream(http, Completions.request(model, messages.also(::compact), settings).put("tools", tools)) { usage = it }
                 .onEach { onWords(Completions.text(it)) }.last()
+            usage?.let(onUsage)
             val thought = asked.elapsedNow()
             messages.put(reply)
             val calls = reply.objects("tool_calls")
@@ -156,7 +160,7 @@ object BrowserAgent {
 
     private fun seconds(time: Duration) = time.toString(DurationUnit.SECONDS, 1).removeSuffix("s")
 
-    /** What the browser is about to do, for the bubble. */
+    /** What the browser is about to do, for the person. */
     fun doing(tool: String, args: JSONObject) = when (tool) {
         "browser_open" -> tr("Opening {}", args.text("url").substringAfter("://").substringBefore('/'))
         "browser_search" -> tr("Searching for “{}”", args.text("query"))

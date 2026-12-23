@@ -23,16 +23,32 @@ object Completions {
     /**
      * Sends [request] and gives the model's reply message as it is written: its words so far, each time
      * there are more, and last the whole message with any tool_calls. Whoever is slow to read misses
-     * steps in between, never the last one.
+     * steps in between, never the last one. [onUsage] hears before that what the request used, when the
+     * server says so.
      */
-    fun stream(http: Http, request: JSONObject): Flow<JSONObject> = channelFlow {
-        http.call("POST", "/v1/chat/completions", Body.Json(request.put("stream", true)), patience = Http.LONG) { answer ->
+    fun stream(http: Http, request: JSONObject, onUsage: (Usage) -> Unit = {}): Flow<JSONObject> = channelFlow {
+        val asked = request.put("stream", true).put("stream_options", JSONObject().put("include_usage", true))
+        http.call("POST", "/v1/chat/completions", Body.Json(asked, mapOf("Extra-Usage" to "true")), patience = Http.LONG) { answer ->
             val reply = Pieces()
             answer.bufferedReader().lineSequence().mapNotNull { it.substringAfter("data:", "").trim().ifEmpty { null } }.takeWhile { it != "[DONE]" }
                 .forEach { if (reply.add(JSONObject(it))) trySend(message("assistant", reply.words)) }
+            reply.usage?.let { onUsage(usage(request.text("model"), it)) }
             trySend(reply.whole())
         }
     }.buffer(Channel.CONFLATED)
+
+    /** The counts at the end of a stream; its times, in milliseconds, are LocalAI's own. */
+    private fun usage(model: String, counts: JSONObject): Usage {
+        val written = counts.optInt("completion_tokens")
+        val took = counts.optDouble("timing_token_generation", 0.0)
+        return Usage(
+            used = counts.optInt("prompt_tokens"),
+            completion = written,
+            speed = if (took > 0) written * 1000 / took else 0.0,
+            model = model,
+            promptMs = counts.optDouble("timing_prompt_processing", 0.0),
+        )
+    }
 
     /** Sends [request] and returns the model's reply message (content and any tool_calls). */
     suspend fun reply(http: Http, request: JSONObject): JSONObject =
@@ -62,10 +78,14 @@ private class Pieces {
 
     val words get() = content.toString()
 
+    /** What the request used: it comes at the end, in an event without choices. */
+    var usage: JSONObject? = null; private set
+
     /** Adds one [event] of the stream; true when it brought words. */
     fun add(event: JSONObject): Boolean {
         if (event.has("error")) throw ServerError(event.optJSONObject("error")?.optInt("code")?.takeIf { it >= 400 } ?: 500, event.toString())
-        val choice = event.objects("choices").firstOrNull() ?: return false // the counts at the end have none
+        event.optJSONObject("usage")?.takeIf { it.optInt("prompt_tokens") > 0 }?.let { usage = it }
+        val choice = event.objects("choices").firstOrNull() ?: return false
         finished = finished || choice.text("finish_reason").isNotEmpty()
         val delta = choice.optJSONObject("delta") ?: return false
         listOf("reasoning_content", "reasoning").forEach { key -> delta.text(key).takeIf(String::isNotEmpty)?.let { thoughts.getOrPut(key, ::StringBuilder).append(it) } }

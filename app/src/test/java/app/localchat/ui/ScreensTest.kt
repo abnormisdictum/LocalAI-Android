@@ -233,7 +233,8 @@ class ScreensTest {
         see(hasContentDescription("Options for Helper"))
         tap(hasText("Chat"))
         see(hasText("Hi there"))
-        tap(hasContentDescription("New chat"))
+        tap(hasContentDescription("Chat options"))
+        tap(hasText("New chat"))
         see(hasText("Good ", substring = true))
     }
 
@@ -328,7 +329,7 @@ class ScreensTest {
     }
 
     @Test fun theBrowserAsksBeforeItSendsAFormAndLeavesTheChatAsItWas() {
-        answers["GET /api/chats/c1"] = """{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1","settings":{"system_prompt":"Be brief"}}"""
+        answers["GET /api/chats/c1"] = """{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1","settings":{"system_prompt":"Be brief"},"harness":{"window":8192}}"""
         answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1"}]}"""
         answers["GET /api/chats/c1/export"] = """{"version":1,"title":"Trip","model":"llama-3","messages":[{"role":"user","text":"Hi there"}]}"""
         answers["POST /api/chats/import"] = """{"id":"c2","title":"Trip (browser)","model":"llama-3"}"""
@@ -339,7 +340,7 @@ class ScreensTest {
         val browser = FakeBrowser(ApplicationProvider.getApplicationContext()) { _, args ->
             val granted = args.getJSONObject("granted")
             if (granted.optString("form") == "key" || granted.getBoolean("forms")) {
-                answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"content":"Booked it."},"finish_reason":"stop"}]}"""
+                answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"content":"Booked it."},"finish_reason":"stop"}]}""" + "\n\n" + """data: {"choices":[],"usage":{"prompt_tokens":2048,"completion_tokens":9}}"""
                 JSONObject().put("done", "Clicked “Book”")
             } else JSONObject("""{"ask":{"host":"restaurant.example","form":"Guests: 2","key":"key"}}""")
         }
@@ -348,7 +349,7 @@ class ScreensTest {
         tap(hasContentDescription("Chat options"))
         tap(hasText("Use the browser in this chat"))
         tap(hasText("Allow in this chat"))
-        see(hasText("Browser open"))
+        see(hasContentDescription("Browser open", substring = true))
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Book a table")
         tap(hasContentDescription("Send"))
         see(hasText("Send this form?"))
@@ -357,10 +358,12 @@ class ScreensTest {
         tap(hasText("Send"))
         see(hasText("Booked it."))
         assertEquals(2, browser.steps.count { it.first == "browser_click" })
+        see(hasContentDescription("Context 25% full", substring = true)) // counted here, out of the server's window
         val system = JSONObject(sent.getValue("POST /v1/chat/completions")).getJSONArray("messages").getJSONObject(0).getString("content")
         assertTrue("Be brief" in system && "Old words" in system)
 
-        tap(hasContentDescription("Close the browser"))
+        tap(hasContentDescription("Chat options"))
+        tap(hasText("Close the browser"))
         see(hasText("is its own chat now", substring = true))
         val saved = JSONObject(sent.getValue("POST /api/chats/import")).getJSONObject("chat")
         assertEquals("Trip (browser)", saved.getString("title"))
@@ -382,7 +385,7 @@ class ScreensTest {
         tap(hasContentDescription("Chat options"))
         tap(hasText("Use the browser in this chat"))
         tap(hasText("Allow in this chat"))
-        see(hasText("Browser open"))
+        see(hasContentDescription("Browser open", substring = true))
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Sign in")
         tap(hasContentDescription("Send"))
         see(hasText("You have the page…"))
@@ -414,7 +417,7 @@ class ScreensTest {
         tap(hasContentDescription("Chat options"))
         tap(hasText("Use the browser in this chat"))
         tap(hasText("Allow in this chat"))
-        see(hasText("Browser open"))
+        see(hasContentDescription("Browser open", substring = true))
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Get my bill")
         tap(hasContentDescription("Send"))
         see(hasText("Save this file?"))

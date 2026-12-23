@@ -36,7 +36,7 @@ data class Http(val config: ServerConfig) {
     suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject = call("POST", path, Body.Json(body), read = ::json)
 
     /** With [version], the change is refused (409) when what is there is no longer that version. */
-    suspend fun put(path: String, body: JSONObject, version: Long? = null): JSONObject = call("PUT", path, Body.Json(body, version), read = ::json)
+    suspend fun put(path: String, body: JSONObject, version: Long? = null): JSONObject = call("PUT", path, Body.Json(body, version?.let { mapOf("If-Match" to "\"$it\"") }.orEmpty()), read = ::json)
 
     suspend fun patch(path: String, body: JSONObject): JSONObject = call("PATCH", path, Body.Json(body), read = ::json)
 
@@ -171,9 +171,8 @@ sealed interface Signal {
 sealed class Body(val headers: Map<String, String>, val streamed: Boolean) {
     abstract fun write(out: OutputStream)
 
-    /** A JSONObject or a JSONArray; with [version], see [Http.put]. */
-    class Json(private val json: Any, version: Long? = null) :
-        Body(mapOf("Content-Type" to "application/json") + version?.let { mapOf("If-Match" to "\"$it\"") }.orEmpty(), streamed = false) {
+    /** A JSONObject or a JSONArray, with [extra] headers. */
+    class Json(private val json: Any, extra: Map<String, String> = emptyMap()) : Body(mapOf("Content-Type" to "application/json") + extra, streamed = false) {
         override fun write(out: OutputStream) = out.write(json.toString().toByteArray())
     }
 
