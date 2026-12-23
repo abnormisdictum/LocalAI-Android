@@ -2,7 +2,6 @@ package app.localchat.routing
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Edit
@@ -37,6 +36,7 @@ import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -54,7 +54,7 @@ fun PrivacyScreen(http: Http, onBack: () -> Unit) {
             1 -> Trying(http, models.data?.first.orEmpty().filter(Filtered::on).map(Filtered::model))
             else -> LazyColumn(contentPadding = ListPadding) {
                 item { ListHeader(tr("Filtered models")) }
-                items(models.data?.first.orEmpty(), key = Filtered::model) { model ->
+                group(models.data?.first.orEmpty(), key = Filtered::model) { model ->
                     SwitchRow(model.model, when { !model.on -> tr("Sees messages as they are"); model.detectors.size == 1 -> tr("1 detector"); else -> tr("{} detectors", model.detectors.size) }, Icons.Outlined.Memory, model.on) { on ->
                         models.act { Privacy.filter(http, model.model, on) }
                     }
@@ -72,7 +72,7 @@ private fun Found(http: Http) {
     LazyColumn(contentPadding = ListPadding) {
         item { Tray { Figures("${Privacy.week(found)}" to tr("Hidden before a model saw it, this week")) } }
         item { ListHeader(if (found.isEmpty()) tr("Nothing was found yet") else tr("Lately")) }
-        items(found.take(200)) { item ->
+        group(found.take(200)) { item ->
             Item(item.kind, if (item.stopped) Icons.Outlined.Block else Icons.Outlined.VisibilityOff, listOf(people[item.user].orEmpty(), moment(item.at)).filter(String::isNotEmpty).joinToString(" · ")) {
                 Text(item.shown, style = MaterialTheme.typography.labelMedium)
             }

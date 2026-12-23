@@ -1,6 +1,6 @@
 package app.localchat.server
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +48,7 @@ import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.FilterField
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -59,6 +60,7 @@ import app.localchat.ui.Status
 import app.localchat.ui.Tray
 import app.localchat.ui.WhileSeen
 import app.localchat.ui.amount
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
@@ -113,7 +115,7 @@ fun ModelsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         LazyColumn(contentPadding = ListPadding) {
             jobs(jobs.all, tr("Models")) { work -> remote.act { work(http) } }
             if (models.size > 5) item { FilterField(filter, { filter = it }, tr("Find a model")) }
-            items(models.filter { it.id.contains(filter, ignoreCase = true) }, key = InstalledModel::id) { model ->
+            group(models.filter { it.id.contains(filter, ignoreCase = true) }, key = InstalledModel::id) { model ->
                 Item(model.id, if (model.disabled) Icons.Outlined.Block else Icons.Outlined.Memory, state(model), onClick = { onOpen(Page(Place.MODEL, model.id)) })
             }
         }
@@ -183,20 +185,20 @@ fun AddModelScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         val shown = gallery.filter { model ->
             if (words.isNotBlank()) model.name.contains(words.trim(), ignoreCase = true) else kind == Kind.FITS || model.tags.any { it.lowercase() in kind.tags }
         }
-        LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(contentPadding = ListPadding) {
             item { FilterField(words, { words = it }, tr("Search the gallery, Hugging Face, Ollama")) }
             if (words.isBlank()) item { OneOf(Kind.entries.map { it to it.label }, kind, { kind = it }) }
             jobs(jobs.all, tr("Models")) { work -> remote.act { work(http); jobs.read() } }
             if (fitting) {
                 item { ListHeader(if (best.memory > 0) tr("Recommended for {}", amount(best.memory)) else tr("Recommended")) }
-                items(best.picks, key = Pick::id) { PickItem(it, free(it.id)) { install(it.id) } }
+                group(best.picks, key = Pick::id) { PickItem(it, free(it.id)) { install(it.id) } }
             }
             if (words.isBlank()) item { OtherWays(onOpen) }
             else item(key = "elsewhere") {
                 if (asked == words.trim()) key(asked) { Elsewhere(http, asked, onOpen) }
                 else TextButton(onClick = { asked = words.trim() }) { Text(tr("Also search Hugging Face and Ollama")) }
             }
-            if (!fitting) items(shown, key = GalleryModel::id) { GalleryCard(it, free(it.id)) { install(it.id) } }
+            if (!fitting) items(shown, key = GalleryModel::id) { Box(Modifier.padding(vertical = 4.dp)) { GalleryCard(it, free(it.id)) { install(it.id) } } }
         }
     }
 }
@@ -212,8 +214,10 @@ private fun PickItem(pick: Pick, free: Boolean, onInstall: () -> Unit) {
 @Composable
 private fun OtherWays(onOpen: (Page) -> Unit) = Column {
     ListHeader(tr("Other ways"))
-    Item(tr("Paste a link"), Icons.Outlined.Link, tr("Hugging Face, Ollama, OCI or a file address"), onClick = { onOpen(Page(Place.ADD_BY_LINK)) })
-    Item(tr("Use models of another server"), Icons.Outlined.Dns, tr("LocalAI, OpenAI-like or cloud"), onClick = { onOpen(Page(Place.FAR_SERVERS)) })
+    Group {
+        Item(tr("Paste a link"), Icons.Outlined.Link, tr("Hugging Face, Ollama, OCI or a file address"), onClick = { onOpen(Page(Place.ADD_BY_LINK)) })
+        Item(tr("Use models of another server"), Icons.Outlined.Dns, tr("LocalAI, OpenAI-like or cloud"), onClick = { onOpen(Page(Place.FAR_SERVERS)) })
+    }
 }
 
 /** What the server found for [words] outside its gallery. */
@@ -225,7 +229,7 @@ private fun Elsewhere(http: Http, words: String, onOpen: (Page) -> Unit) {
         val (found, trouble) = remote.data ?: return@Column
         ListHeader(tr("Found elsewhere"))
         if (found.isEmpty()) Hint(tr("Nothing was found there."))
-        found.forEach {
+        Group(found) {
             val about = listOf(it.from, if (it.bytes > 0) amount(it.bytes) else "", if (it.downloads > 0) tr("{} downloads", short(it.downloads)) else "", if (it.installed) "installed" else "")
             Item(it.title, Icons.Outlined.TravelExplore, about.filter(String::isNotEmpty).joinToString(" · "), onClick = { onOpen(Page(Place.ADD_BY_LINK, it.link)) })
         }

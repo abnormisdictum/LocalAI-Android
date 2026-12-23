@@ -3,7 +3,6 @@ package app.localchat.server
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -43,6 +42,7 @@ import app.localchat.ui.Status
 import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
 import app.localchat.ui.WhileSeen
+import app.localchat.ui.group
 import app.localchat.ui.rememberCopy
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.flow.filter
@@ -101,7 +101,7 @@ private fun Requests(http: Http, onOpen: (Page) -> Unit) {
     LazyColumn(contentPadding = ListPadding) {
         item { OneOf(listOf(false to tr("All"), true to tr("Failed")), failed, { failed = it }) }
         if (remote.data?.isEmpty() == true) item { Hint(tr("Nothing yet. Requests are kept only while tracing is on, in the server settings under Diagnostics.")) }
-        items(remote.data.orEmpty().filter { !failed || it.failed }, key = Request::id) { request ->
+        group(remote.data.orEmpty().filter { !failed || it.failed }, key = Request::id) { request ->
             Item(request.title, if (request.failed) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle, about(request), onClick = { onOpen(Page(Place.REQUEST, request.id)) })
         }
     }

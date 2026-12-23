@@ -18,8 +18,6 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,10 +55,12 @@ import app.localchat.projects.chats
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.FilterField
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListPadding
 import app.localchat.ui.LocalAccess
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -144,7 +144,7 @@ fun SearchScreen(vm: AppViewModel, start: String, go: (Page) -> Unit, onBack: ()
             finds.chats.isEmpty() && finds.others.isEmpty() -> if (!busy) EmptyState(Icons.Outlined.SearchOff, tr("Nothing found. {}", finds.note).trim())
             else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(finds.chats, key = { it.chat.id }) { hit -> Hit(hit) { onOpen(hit) } }
-                items(finds.others) { Item(it.title, it.icon, it.detail, onClick = { go(it.page) }) }
+                item { Group(finds.others) { Item(it.title, it.icon, it.detail, onClick = { go(it.page) }) } }
                 if (finds.note.isNotEmpty()) item { Hint(finds.note) }
             }
         }
@@ -153,12 +153,7 @@ fun SearchScreen(vm: AppViewModel, start: String, go: (Page) -> Unit, onBack: ()
 
 /** A chat that matches: its name, who wrote the line and when, and the line with the found words marked. */
 @Composable
-private fun Hit(hit: ChatHit, onClick: () -> Unit) = Card(
-    onClick = onClick,
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = Modifier.fillMaxWidth(),
-) {
+private fun Hit(hit: ChatHit, onClick: () -> Unit) = Plate(Modifier.fillMaxWidth(), onClick = onClick) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(if (hit.chat.automated) Icons.Outlined.Bolt else if (hit.chat.agentId.isNotEmpty()) Icons.Outlined.SmartToy else Icons.AutoMirrored.Outlined.Chat, null, tint = MaterialTheme.colorScheme.primary)

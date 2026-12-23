@@ -48,7 +48,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.core.tr
@@ -85,6 +87,7 @@ fun Composer(
     trailing: @Composable () -> Unit = {},
 ) = Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
     val context = LocalContext.current
+    val touch = LocalHapticFeedback.current
     var attaching by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var dictating by remember { mutableStateOf(false) } // what the microphone was asked for, while Android asks to allow it
@@ -144,7 +147,7 @@ fun Composer(
                         IconButton(onClick = { listen(true) }) { Icon(Icons.Outlined.Mic, tr("Dictate")) }
                         if (busy) FilledTonalIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, tr("Stop")) }
                         if (!busy && draft.isEmpty && onLive != null) FilledTonalIconButton(onClick = onLive, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, tr("Talk in this chat")) }
-                        else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = onSend, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, tr("Send")) }
+                        else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = { touch.performHapticFeedback(HapticFeedbackType.Confirm); onSend() }, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, tr("Send")) }
                     }
                 }
             }

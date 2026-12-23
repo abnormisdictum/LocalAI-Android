@@ -42,7 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,8 +66,10 @@ import app.localchat.ui.ListHeader
 import app.localchat.ui.ListPadding
 import app.localchat.ui.Panel
 import app.localchat.ui.Section
+import app.localchat.ui.group
 import app.localchat.ui.isShown
 import app.localchat.ui.rememberRemote
+import app.localchat.ui.tile
 import java.time.LocalDate
 
 /** The filters over the inbox, and the news each one keeps. */
@@ -101,7 +103,7 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
         if (mail.news.any(News::read)) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.DeleteSweep, tr("Delete what is read")) }
     }) {
         vm.feedback.error?.let { ErrorBanner(it) }
-        LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(contentPadding = ListPadding) {
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Kept.entries.forEach { FilterChip(selected = kept == it, onClick = { kept = it }, label = { Text(if (it == Kept.NEEDS_YOU && mail.waiting > 0) "${it.label} ${mail.waiting}" else it.label) }) }
@@ -126,10 +128,10 @@ fun InboxScreen(vm: AppViewModel, dock: @Composable () -> Unit, go: (Page) -> Un
                     else -> http.webPage(item.link)?.let(browser::openUri)
                 }
             }
-            items(news.filter(News::waiting), key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }
+            group(news.filter(News::waiting), key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }
             news.filterNot(News::waiting).groupBy { period(it.at, today) }.forEach { (day, items) ->
                 item(key = day) { ListHeader(day) }
-                items(items, key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }
+                group(items, key = News::id) { NewsItem(it, { row(it) }, { inbox.read(it) }, { inbox.delete(it) }) }
             }
             if (remote.data != null && asks.isEmpty() && news.isEmpty()) item {
                 Box(Modifier.fillMaxWidth().padding(vertical = 48.dp)) {
@@ -178,8 +180,8 @@ private fun NewsItem(news: News, onOpen: () -> Unit, onRead: () -> Unit, onDelet
                 }
             }
         },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.padding(vertical = 3.dp).clip(MaterialTheme.shapes.large).clickable(onClick = onOpen),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.tile().clickable(onClick = onOpen),
     ) { Text(news.title, fontWeight = if (news.read) FontWeight.Normal else FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 

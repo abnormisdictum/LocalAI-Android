@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoStories
@@ -48,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +63,7 @@ import app.localchat.ui.Hint
 import app.localchat.ui.PanelRow
 import app.localchat.ui.Status
 import app.localchat.ui.Tabs
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import app.localchat.ui.toggle
 
@@ -90,20 +91,20 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         Tabs(tab, tr("Tools"), tr("Skills") + count(skills.count { it.on }), tr("Helpers") + count(agents.size.takeIf { helpers?.on == true } ?: 0), tr("Phone") + count(phone.size)) { tab = it }
         Status(box)
         if (tab == 2) Status(saved)
-        LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
             when (tab) {
                 0 -> {
                     box.reach?.let { item(key = "reach") { ReachCard(it) } }
-                    items(box.rows.filter { it.kind != SwitchKind.SKILL && it.id != Tools.SAVED_AGENTS }, key = { "${it.kind} ${it.id}" }) { SwitchRow(it, icon(it)) { on -> box.set(it, on) } }
+                    group(box.rows.filter { it.kind != SwitchKind.SKILL && it.id != Tools.SAVED_AGENTS }, key = { "${it.kind} ${it.id}" }) { SwitchRow(it, icon(it)) { on -> box.set(it, on) } }
                 }
                 1 -> {
                     if (skills.isEmpty() && !box.busy) item { Hint(tr("No skills on the server yet.")) }
-                    items(skills, key = { it.id }) { SwitchRow(it, Icons.Outlined.AutoStories) { on -> box.set(it, on) } }
+                    group(skills, key = { it.id }) { SwitchRow(it, Icons.Outlined.AutoStories) { on -> box.set(it, on) } }
                 }
                 2 -> {
                     if (helpers == null) { if (!box.busy) item { Hint(tr("This chat can't hand tasks to saved agents.")) } }
                     else item { SwitchRow(helpers.copy(detail = helpers.detail.ifBlank { tr("The model may hand tasks to your saved agents.") }), Icons.Outlined.SmartToy) { on -> box.set(helpers, on) } }
-                    if (helpers?.on == true) items(agents, key = { it.id }) { agent ->
+                    if (helpers?.on == true) group(agents, key = { it.id }) { agent ->
                         PanelRow(agent.name, agent.description.ifBlank { tr("Type /agent {} and a task", agent.name) }, Icons.Outlined.SmartToy)
                     }
                 }
@@ -155,7 +156,7 @@ private fun SwitchRow(row: ToolSwitch, icon: ImageVector, onSet: (Boolean) -> Un
         leadingContent = { Icon(icon, null) },
         supportingContent = (if (row.locked) tr("Kept on by LocalAI or this project") else row.detail).takeIf(String::isNotBlank)?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         trailingContent = { Switch(row.on, onCheckedChange = null, enabled = free) },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.toggle(row.on, free, onSet),
     ) { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

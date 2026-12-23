@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -66,6 +65,7 @@ import app.localchat.ui.NoticeBanner
 import app.localchat.ui.Panel
 import app.localchat.ui.Section
 import app.localchat.ui.SwitchRow
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -97,7 +97,7 @@ fun SkillsScreen(http: Http, go: (Page) -> Unit, onBack: () -> Unit) {
             val shown = remote.data.orEmpty().filter { words.trim() in it.name || it.description.contains(words.trim(), ignoreCase = true) }
             shown.groupBy(Skill::source).forEach { (source, skills) ->
                 item(key = source) { ListHeader(source.title) }
-                items(skills, key = Skill::key) { skill -> SkillItem(skill) { go(Page(Place.SKILL, skill.names)) } }
+                group(skills, key = Skill::key) { skill -> SkillItem(skill) { go(Page(Place.SKILL, skill.names)) } }
             }
             if (remote.data?.isEmpty() == true) item { Box(Modifier.padding(vertical = 48.dp)) { EmptyState(Icons.Outlined.AutoStories, tr("No skills yet. Write one, or import one from this phone.")) } }
             else if (remote.data != null && shown.isEmpty()) item { Hint(tr("No skill matches.")) }

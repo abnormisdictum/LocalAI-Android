@@ -36,12 +36,12 @@ private val Light = lightColorScheme(
     surfaceVariant = Color(0xFFEFEBE2),
     onSurfaceVariant = Color(0xFF6B665C),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF3F0E8),
+    surfaceContainerLow = Color.White,
     surfaceContainer = Color(0xFFEEEAE1),
     surfaceContainerHigh = Color(0xFFFFFFFF),
     surfaceContainerHighest = Color(0xFFE6E2D9),
     outline = Color(0xFF8D877B),
-    outlineVariant = Color(0xFFDDD8CC),
+    outlineVariant = Color(0xFFE4DFD3),
     error = Color(0xFFB3261E),
     onError = Color.White,
     errorContainer = Color(0xFFF9DEDC),
@@ -71,12 +71,12 @@ private val Dark = darkColorScheme(
     surfaceVariant = Color(0xFF34322D),
     onSurfaceVariant = Color(0xFFB3ADA1),
     surfaceContainerLowest = Color(0xFF181715),
-    surfaceContainerLow = Color(0xFF262521),
+    surfaceContainerLow = Color(0xFF2A2925),
     surfaceContainer = Color(0xFF2A2925),
     surfaceContainerHigh = Color(0xFF302E2A),
     surfaceContainerHighest = Color(0xFF3A3833),
     outline = Color(0xFF7D786E),
-    outlineVariant = Color(0xFF4A4740),
+    outlineVariant = Color(0xFF403E38),
     error = Color(0xFFF2B8B5),
     onError = Color(0xFF601410),
     errorContainer = Color(0xFF8C1D18),
@@ -86,8 +86,25 @@ private val Dark = darkColorScheme(
     inversePrimary = Color(0xFF3D6B5E),
 )
 
-/** Menus and text fields, the smallest shapes, are as round as the rest of the app. */
-private val Rounded = Shapes(extraSmall = RoundedCornerShape(12.dp))
+/** Menus and text fields have the smallest corners, cards the large ones. */
+private val Rounded = Shapes(extraSmall = RoundedCornerShape(12.dp), large = RoundedCornerShape(22.dp))
+
+/**
+ * What a colour behind an icon says. The places of the app keep theirs, so they are found at a glance;
+ * [GREEN] is also what went well, [CLAY] what needs the person and [RED] what failed. [STONE] says nothing.
+ */
+enum class Tint(private val light: Pair<Long, Long>, private val dark: Pair<Long, Long>) {
+    STONE(0xFFE8E0D2 to 0xFF4A4234, 0xFF443B30 to 0xFFEDE1CF),
+    GREEN(0xFFD5ECE2 to 0xFF24513F, 0xFF24493E to 0xFFC4E8DA),
+    CLAY(0xFFFBE0D3 to 0xFF7A4329, 0xFF5E4030 to 0xFFFFDBCA),
+    BLUE(0xFFDCE6F4 to 0xFF2E4C78, 0xFF2F4260 to 0xFFD5E3F8),
+    GOLD(0xFFF6E7BF to 0xFF654B0B, 0xFF51421A to 0xFFF6E7BF),
+    PLUM(0xFFEBDDEB to 0xFF643B66, 0xFF4F3A51 to 0xFFF0DDF0),
+    RED(0xFFF9DEDC to 0xFF8C1D18, 0xFF6B1F1B to 0xFFF9DEDC);
+
+    /** The colour behind the icon, and the icon's own, in the light or [dark] look. */
+    fun pair(dark: Boolean) = (if (dark) this.dark else light).let { (behind, icon) -> Color(behind) to Color(icon) }
+}
 
 /**
  * The app's colours, those of the phone's light or [dark] look; an accent colour set on the server

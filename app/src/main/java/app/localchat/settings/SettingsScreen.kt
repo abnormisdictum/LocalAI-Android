@@ -1,8 +1,6 @@
 package app.localchat.settings
 
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +59,7 @@ import app.localchat.ui.Hint
 import app.localchat.ui.LocalDevMode
 import app.localchat.ui.Panel
 import app.localchat.ui.PanelRow
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import app.localchat.ui.Stack
 import app.localchat.ui.SwitchRow
@@ -120,12 +118,7 @@ private fun DeveloperMode(vm: AppViewModel) = Tray {
 @Composable
 private fun TalkAssistantPanel() {
     val context = LocalContext.current
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    Plate(Modifier.fillMaxWidth()) {
         ListItem(
             leadingContent = { Badge(Icons.Outlined.GraphicEq) },
             supportingContent = { Text(tr("Its own connection, voice, settings and talks. Not linked to your chats.")) },

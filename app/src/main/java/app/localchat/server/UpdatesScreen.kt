@@ -36,6 +36,7 @@ import app.localchat.inbox.news
 import app.localchat.talk.Engines
 import app.localchat.ui.Confirm
 import app.localchat.ui.DeleteButton
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -51,6 +52,7 @@ import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
 import app.localchat.ui.WhileSeen
 import app.localchat.ui.amount
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -88,7 +90,7 @@ private fun New(http: Http, news: News, remote: Remote<News>, onOpen: (Page) -> 
     val picked = news.updates.filter { it.ready && it.key !in left }.map(Update::key)
     Stack {
         if (news.updates.isEmpty()) Hint(tr("Engines and models are up to date."))
-        news.updates.forEach { update ->
+        Group(news.updates) { update ->
             val on = update.key in picked
             val set = { left = if (on) left + update.key else left - update.key }
             Item(update.name, if (update.model) Icons.Outlined.Memory else Icons.Outlined.Settings, update.detail, onClick = set.takeIf { update.ready }) {
@@ -121,7 +123,7 @@ private fun Engines(http: Http) {
     Status(remote)
     LazyColumn(contentPadding = ListPadding) {
         if (remote.data != null) item { Hint(tr("Engines run the models. One is installed by itself when a model needs it.")) }
-        items(remote.data.orEmpty(), key = Engine::name) { engine ->
+        group(remote.data.orEmpty(), key = Engine::name) { engine ->
             Item(engine.name, Icons.Outlined.Settings, if (engine.builtIn) tr("Part of LocalAI") else engine.about) {
                 if (!engine.builtIn) DeleteButton(engine.name) { remote.act { Updates.remove(http, engine.name) } }
             }
@@ -136,7 +138,7 @@ private fun Storage(http: Http) {
     Status(remote)
     Stack {
         if (remote.data != null) ListHeader(tr("Free up space"))
-        remote.data.orEmpty().forEach { heap ->
+        Group(remote.data.orEmpty()) { heap ->
             Item(heap.title, Icons.Outlined.CleaningServices, "${amount(heap.bytes)}, " + if (heap.count == 1) tr("1 item") else tr("{} items", heap.count)) {
                 TextButton(onClick = { remote.act { plan = Updates.clean(http, heap) } }) { Text(tr("Preview")) }
             }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -88,10 +87,12 @@ import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
 import app.localchat.ui.ListPadding
 import app.localchat.ui.LocalAccess
+import app.localchat.ui.Plate
 import app.localchat.ui.Remote
 import app.localchat.ui.Section
 import app.localchat.ui.Status
 import app.localchat.ui.Tabs
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 
 /** An open collection: its address, the name to show, and whether you may change it (viewers of a shared one may not). */
@@ -121,13 +122,13 @@ fun KnowledgeScreen(http: Http, go: (Page) -> Unit, onBack: () -> Unit) {
             val mine = library.collections.filter { it.contains(filter, ignoreCase = true) }
             val shared = library.shared.filter { it.title.contains(filter, ignoreCase = true) }
             if (shared.isNotEmpty() && mine.isNotEmpty()) item { ListHeader(tr("Yours")) }
-            items(mine) { name ->
+            group(mine) { name ->
                 Item(name, Icons.Outlined.FolderOpen, onClick = { go(Page(Place.COLLECTION, name)) }, trailing = {
                     CollectionMenu(name, onReset = { remote.act { Knowledge.reset(http, name) } }, onDelete = { remote.act { Knowledge.delete(http, name) } })
                 })
             }
             if (shared.isNotEmpty()) item { ListHeader(tr("Shared with you")) }
-            items(shared) { item -> SharedItem(item) { go(Page(Place.COLLECTION, item.name, item.title, item.role)) } }
+            group(shared) { item -> SharedItem(item) { go(Page(Place.COLLECTION, item.name, item.title, item.role)) } }
         }
     }
     if (naming) {
@@ -236,7 +237,7 @@ private fun Documents(http: Http, opened: Opened, remote: Remote<List<String>>) 
     }
     LazyColumn(contentPadding = ListPadding) {
         if (remote.data.orEmpty().size > 5) item { FilterField(filter, { filter = it }, tr("Find a document")) }
-        items(remote.data.orEmpty().filter { it.contains(filter, ignoreCase = true) }) { entry ->
+        group(remote.data.orEmpty().filter { it.contains(filter, ignoreCase = true) }) { entry ->
             Item(entry, Icons.Outlined.Description, onClick = { reading = entry }, trailing = {
                 if (opened.canEdit) DeleteButton(entry) { remote.act { Knowledge.deleteEntry(http, opened.name, entry) } }
             })
@@ -277,11 +278,7 @@ private fun WebPages(http: Http, opened: Opened) {
     LazyColumn(contentPadding = ListPadding) {
         if (opened.canEdit) {
             item {
-                Card(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                ) {
+                Plate(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(tr("Add a web page"), style = MaterialTheme.typography.titleMedium)
                         Field(url, { url = it }, tr("Page address"), Icons.Outlined.Language)
@@ -304,7 +301,7 @@ private fun WebPages(http: Http, opened: Opened) {
             }
         }
         if (remote.data?.isEmpty() == true) item { Hint(tr("No web pages yet. The server reads a page in and keeps it up to date on its own.")) }
-        items(remote.data.orEmpty(), key = { it.url }) { source ->
+        group(remote.data.orEmpty(), key = { it.url }) { source ->
             val every = if (source.minutes % 60 == 0) tr("every {} h", source.minutes / 60) else tr("every {} min", source.minutes)
             val last = source.lastUpdate.take(16).replace('T', ' ').ifBlank { tr("not read yet") }
             Item(source.url, Icons.Outlined.Language, tr("Read {} · last: {}", every, last), trailing = {
@@ -351,11 +348,7 @@ private fun TrySearch(http: Http, opened: Opened) {
 }
 
 @Composable
-private fun PassageCard(number: Int, passage: Passage) = Card(
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = Modifier.fillMaxWidth(),
-) {
+private fun PassageCard(number: Int, passage: Passage) = Plate(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(listOf("$number", passage.source).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         SelectionContainer { Text(passage.text, style = MaterialTheme.typography.bodyMedium) }

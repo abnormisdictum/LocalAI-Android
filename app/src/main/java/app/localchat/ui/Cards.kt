@@ -18,8 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -58,11 +56,7 @@ import kotlinx.coroutines.delay
 
 /** A plain card that holds [content], under a [title] when it has one. */
 @Composable
-fun Tray(title: String = "", modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Card(
-    shape = MaterialTheme.shapes.extraLarge,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = modifier.fillMaxWidth(),
-) {
+fun Tray(title: String = "", modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Plate(modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleMedium)
         content()

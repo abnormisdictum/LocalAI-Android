@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,6 +52,7 @@ import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
 import app.localchat.ui.ListPadding
 import app.localchat.ui.Section
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import java.time.OffsetDateTime
 
@@ -97,9 +97,9 @@ fun ProjectsScreen(vm: AppViewModel, go: (Page) -> Unit, onBack: () -> Unit) {
                         }
                     }
                     if (shown.isEmpty() && all.isNotEmpty()) item { Hint(tr("No projects match. Clear the search or the filter.")) }
-                    items(shown, key = { it.id }) { project -> ProjectCard(project, usedByTalk = project.id == talk) { go(Page(Place.PROJECT, project.id)) } }
+                    group(shown, key = { it.id }) { project -> ProjectCard(project, usedByTalk = project.id == talk) { go(Page(Place.PROJECT, project.id)) } }
                     if (list.shared.isNotEmpty()) item { ListHeader(tr("Shared with you")) }
-                    items(list.shared, key = { it.id }) { project ->
+                    group(list.shared, key = { it.id }) { project ->
                         val state = if (project.active) "" else if (project.archived) tr("Archived by its owner") else tr("It needs repair by its owner")
                         Item(project.name, Icons.Outlined.Layers, listOf(state, tr("From {}", project.owner), project.description).filter(String::isNotBlank).joinToString(" · "), onClick = { go(Page(Place.SHARED_PROJECT, project.id)) }.takeIf { project.active })
                     }

@@ -44,6 +44,7 @@ import app.localchat.projects.ago
 import app.localchat.ui.Choice
 import app.localchat.ui.DeleteButton
 import app.localchat.ui.Field
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -80,7 +81,7 @@ fun TrainScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
             if (engines.data?.isEmpty() == true) Hint(tr("Your server has no engine that can train yet. An administrator can install one, such as “trl”."))
             engines.data?.firstOrNull()?.let { engine -> NewTraining(http, !remote.busy) { remote.act { Training.start(http, it.copy(engine = engine)) } } }
             if (remote.data.orEmpty().isNotEmpty()) ListHeader(tr("Trainings"))
-            remote.data.orEmpty().forEach { work ->
+            Group(remote.data.orEmpty()) { work ->
                 Item(work.name, if (work.failed) Icons.Outlined.ErrorOutline else Icons.Outlined.School, listOf(work.shown, ago(work.since)).filter(String::isNotEmpty).joinToString(" · "), onClick = { onOpen(Page(Place.TRAINING, work.id)) })
             }
             if (access.can("quantization")) Item(tr("Make a model smaller"), Icons.Outlined.Compress, tr("For less memory, a little less exact"), onClick = { onOpen(Page(Place.SHRINK)) })
@@ -144,7 +145,7 @@ fun TrainingScreen(http: Http, id: String, onBack: () -> Unit) {
             if (work.going) SideButton(tr("Stop and keep what it has"), Icons.Outlined.Stop, enabled = !remote.busy) { remote.act { Training.stop(http, id) } }
             val copies = remote.data?.second.orEmpty()
             if (copies.isNotEmpty()) ListHeader(tr("Saved copies"))
-            copies.forEach { copy ->
+            Group(copies) { copy ->
                 Item(tr("Step {}", copy.step), Icons.Outlined.Save, if (copy.error > 0) tr("Saved copy · error %.2g").format(copy.error) else tr("Saved copy")) {
                     TextButton(onClick = { using = copy }, enabled = work.use != "exporting" && !remote.busy) { Text(tr("Use")) }
                 }
@@ -200,7 +201,7 @@ fun ShrinkScreen(http: Http, onBack: () -> Unit) {
                     MainButton(tr("Make it smaller"), Icons.Outlined.Compress, enabled = model.isNotEmpty() && !remote.busy) { remote.act { Training.shrink(http, model, type, engine) } }
                 }
             }
-            remote.data.orEmpty().forEach { work ->
+            Group(remote.data.orEmpty()) { work ->
                 Item(work.name, if (work.failed) Icons.Outlined.ErrorOutline else Icons.Outlined.Compress, work.shown) {
                     Row {
                         if (work.done && work.model.isEmpty() && work.use != "importing") TextButton(onClick = { remote.act { Training.useShrunk(http, work.id, "") } }) { Text(tr("Use")) }

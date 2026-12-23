@@ -1,11 +1,9 @@
 package app.localchat.connections
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -56,6 +54,7 @@ import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -84,9 +83,9 @@ fun AddonsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         when (tab) {
             1 -> FindAddons(http, mine.map(Addon::id).toSet())
             2 -> AddonUpdates(http, mine)
-            else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            else -> LazyColumn(contentPadding = ListPadding) {
                 if (remote.data != null && mine.isEmpty()) item { Hint(tr("There are no add-ons you can use yet.")) }
-                items(mine, key = Addon::id) { Item(it.title, icon(it.id), it.about, onClick = { onOpen(Page(Place.ADDON, it.id)) }) { Text(it.shown, style = MaterialTheme.typography.labelMedium) } }
+                group(mine, key = Addon::id) { Item(it.title, icon(it.id), it.about, onClick = { onOpen(Page(Place.ADDON, it.id)) }) { Text(it.shown, style = MaterialTheme.typography.labelMedium) } }
                 val events = remote.data?.second.orEmpty()
                 if (events.isNotEmpty()) item {
                     Tray(tr("Next in your calendar")) {
@@ -130,9 +129,9 @@ private fun FindAddons(http: Http, installed: Set<String>) {
     LaunchedEffect(words) { if (found.data != null) { delay(TYPING_MS); found.reload() } }
     FilterField(words, { words = it }, tr("Search the libraries"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     Status(found)
-    LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(contentPadding = ListPadding) {
         if (found.data?.isEmpty() == true) item { Hint(tr("Nothing found.")) }
-        items(found.data.orEmpty(), key = Offer::id) { offer ->
+        group(found.data.orEmpty(), key = Offer::id) { offer ->
             Item(offer.title, icon(offer.id), listOf(offer.about, if (offer.needs.isEmpty()) "" else tr("Needs {}", offer.needs), if (offer.official) "" else tr("Not from LocalAI's own library")).filter(String::isNotBlank).joinToString("\n")) {
                 if (offer.id in installed) Text(tr("Installed"), style = MaterialTheme.typography.labelMedium)
                 else http.webPage(Http.query("/app/addons", "review" to offer.id))?.let { page -> TextButton(onClick = { open.openUri(page) }) { Text(tr("Install")) } }
@@ -153,9 +152,9 @@ private fun AddonUpdates(http: Http, mine: List<Addon>) {
     }
     LaunchedEffect(mine.size) { if (updates.data != null) updates.reload() }
     Status(updates)
-    LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(contentPadding = ListPadding) {
         if (updates.data?.isEmpty() == true) item { Hint(tr("Every add-on is up to date.")) }
-        items(updates.data.orEmpty(), key = { it.first.id }) { (addon, version) ->
+        group(updates.data.orEmpty(), key = { it.first.id }) { (addon, version) ->
             Item(addon.title, icon(addon.id), tr("{} to {}", addon.version, version)) { http.webPage(Http.path("/app/addons", addon.id))?.let { page -> TextButton(onClick = { open.openUri(page) }) { Text(tr("Update")) } } }
         }
         item { Hint(tr("Update opens LocalAI's web page, the only place it takes updates from.")) }

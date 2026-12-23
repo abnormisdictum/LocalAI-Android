@@ -24,8 +24,6 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -62,8 +60,10 @@ import app.localchat.ui.Confirm
 import app.localchat.ui.DeleteItem
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Field
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import app.localchat.ui.Status
 import app.localchat.ui.Tabs
@@ -184,11 +184,7 @@ private fun DeleteProject(vm: AppViewModel, project: Project, usedByTalk: Boolea
 
 /** A rounded card of the project page with an optional heading and link. */
 @Composable
-private fun Block(title: String = "", link: String = "", onLink: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Card(
-    shape = MaterialTheme.shapes.extraLarge,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = Modifier.fillMaxWidth(),
-) {
+private fun Block(title: String = "", link: String = "", onLink: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Plate(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (title.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -235,11 +231,7 @@ private fun Overview(vm: AppViewModel, project: Project, onTab: (String) -> Unit
 
 /** One count of the Overview. */
 @Composable
-private fun Stat(count: Int, label: String, modifier: Modifier) = Card(
-    modifier,
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-) {
+private fun Stat(count: Int, label: String, modifier: Modifier) = Plate(modifier) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("$count", style = MaterialTheme.typography.titleLarge)
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -257,7 +249,7 @@ private fun ChatsTab(vm: AppViewModel, project: Project, onChat: (Chat) -> Unit)
     val chats = rememberRemote { Projects.chats(vm.session.http, project.id) }
     Status(chats)
     if (chats.data?.isEmpty() == true) Hint(tr("No chats in this project yet."))
-    chats.data.orEmpty().forEach { ChatItem(it) { onChat(it) } }
+    Group(chats.data.orEmpty()) { ChatItem(it) { onChat(it) } }
 }
 
 /**
@@ -354,7 +346,7 @@ private fun AgentsTab(vm: AppViewModel, project: Project, onNew: () -> Unit, onC
     }
     Status(agents)
     if (agents.data?.isEmpty() == true) Hint(tr("No agents in this project yet. Make one that chats here and can run on its own."))
-    agents.data.orEmpty().forEach { agent ->
+    Group(agents.data.orEmpty()) { agent ->
         val why = when {
             !agent.unavailable -> null
             project.archived -> tr("Its project is archived. Restore the project to use it.")

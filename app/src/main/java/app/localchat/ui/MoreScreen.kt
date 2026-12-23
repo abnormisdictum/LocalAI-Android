@@ -48,10 +48,12 @@ import kotlinx.coroutines.flow.filter
 /** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable
 fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places(tr("Library"), dock) {
-    Entry(Place.PROJECTS, tr("Projects"), tr("Files, memory and tool choices that chats share."), Icons.Outlined.Layers, onOpen)
-    Entry(Place.FILES, tr("Files"), tr("Everything you and your chats keep on your server."), Icons.Outlined.Folder, onOpen)
-    Entry(Place.KNOWLEDGE, tr("Knowledge"), tr("Documents and web pages your chats can search."), Icons.AutoMirrored.Outlined.MenuBook, onOpen)
-    Entry(Place.SKILLS, tr("Skills"), tr("Instructions your chats and agents open when they fit."), Icons.Outlined.AutoStories, onOpen)
+    Group {
+        Entry(Place.PROJECTS, tr("Projects"), tr("Files, memory and tool choices that chats share."), Icons.Outlined.Layers, Tint.GREEN, onOpen)
+        Entry(Place.FILES, tr("Files"), tr("Everything you and your chats keep on your server."), Icons.Outlined.Folder, Tint.GOLD, onOpen)
+        Entry(Place.KNOWLEDGE, tr("Knowledge"), tr("Documents and web pages your chats can search."), Icons.AutoMirrored.Outlined.MenuBook, Tint.BLUE, onOpen)
+        Entry(Place.SKILLS, tr("Skills"), tr("Instructions your chats and agents open when they fit."), Icons.Outlined.AutoStories, Tint.PLUM, onOpen)
+    }
 }
 
 /** Every place that isn't in the dock itself: what is for the person, this phone's settings, and the server's for administrators. */
@@ -60,25 +62,31 @@ fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Pa
     val access = LocalAccess.current
     val pinned = rememberRemote { if (access.can("addons")) optional(emptyList()) { Addons.pins(http).toSet().let { pins -> if (pins.isEmpty()) emptyList() else Addons.list(http).filter { it.id in pins } } } else emptyList() }
     ListHeader(tr("For you"))
-    Entry(Place.INBOX, tr("Inbox"), summary(mail), Icons.Outlined.Inbox, onOpen, mail.count)
-    Entry(Place.CONNECTIONS, tr("Connections"), tr("Accounts, chat apps and tool servers."), Icons.Outlined.Hub, onOpen)
-    Entry(Place.ADDONS, tr("Add-ons"), tr("More pages and tools for your chats."), Icons.Outlined.Extension, onOpen)
-    pinned.data.orEmpty().forEach { Item(it.title, Icons.Outlined.PushPin, it.shown, onClick = { onOpen(Page(Place.ADDON, it.id)) }) }
-    Entry(Place.TRAIN, tr("Train a model"), tr("Teach one with your own examples."), Icons.Outlined.School, onOpen)
+    Group {
+        Entry(Place.INBOX, tr("Inbox"), summary(mail), Icons.Outlined.Inbox, Tint.CLAY, onOpen, mail.count)
+        Entry(Place.CONNECTIONS, tr("Connections"), tr("Accounts, chat apps and tool servers."), Icons.Outlined.Hub, Tint.BLUE, onOpen)
+        Entry(Place.ADDONS, tr("Add-ons"), tr("More pages and tools for your chats."), Icons.Outlined.Extension, Tint.GOLD, onOpen)
+        pinned.data.orEmpty().forEach { Item(it.title, Icons.Outlined.PushPin, it.shown, onClick = { onOpen(Page(Place.ADDON, it.id)) }) }
+        Entry(Place.TRAIN, tr("Train a model"), tr("Teach one with your own examples."), Icons.Outlined.School, Tint.PLUM, onOpen)
+    }
     ListHeader(tr("This phone and you"))
-    Entry(Place.SETTINGS, tr("App settings"), tr("Connection, notifications, Talk and your account."), Icons.Outlined.Settings, onOpen)
-    if (!access.admin) Entry(Place.USAGE, tr("Usage"), tr("How much you used."), Icons.Outlined.QueryStats, onOpen)
+    Group {
+        Entry(Place.SETTINGS, tr("App settings"), tr("Connection, notifications, Talk and your account."), Icons.Outlined.Settings, Tint.STONE, onOpen)
+        if (!access.admin) Entry(Place.USAGE, tr("Usage"), tr("How much you used."), Icons.Outlined.QueryStats, Tint.GOLD, onOpen)
+    }
     if (access.admin) {
         ListHeader(tr("Your server"))
-        Entry(Place.OVERVIEW, tr("Your server"), tr("Whether anything needs you, and how full it is."), Icons.Outlined.MonitorHeart, onOpen)
-        Entry(Place.UPDATES, tr("Updates"), tr("New versions, engines and storage."), Icons.Outlined.SystemUpdateAlt, onOpen)
-        Entry(Place.MODELS, tr("Models"), tr("Load, install and remove models."), Icons.Outlined.Memory, onOpen)
-        Entry(Place.ROUTER, tr("Model router"), tr("Picks a model for each message."), Icons.AutoMirrored.Outlined.AltRoute, onOpen)
-        Entry(Place.PRIVACY, tr("Privacy filter"), tr("Hides private words before a model sees them."), Icons.Outlined.VisibilityOff, onOpen)
-        if (access.signedIn) Entry(Place.PEOPLE, tr("People"), tr("Accounts, invitations and what each may use."), Icons.Outlined.Group, onOpen)
-        Entry(Place.USAGE, tr("Usage and activity"), tr("Tokens, requests and logs."), Icons.Outlined.QueryStats, onOpen)
-        Entry(Place.CLUSTER, tr("Cluster"), tr("Machines that work together, and paired devices."), Icons.Outlined.Lan, onOpen)
-        Entry(Place.SERVER_SETTINGS, tr("Server settings"), tr("Memory, updates, web access and more, for everyone."), Icons.Outlined.Tune, onOpen)
+        Group {
+            Entry(Place.OVERVIEW, tr("Your server"), tr("Whether anything needs you, and how full it is."), Icons.Outlined.MonitorHeart, Tint.GREEN, onOpen)
+            Entry(Place.UPDATES, tr("Updates"), tr("New versions, engines and storage."), Icons.Outlined.SystemUpdateAlt, Tint.GREEN, onOpen)
+            Entry(Place.MODELS, tr("Models"), tr("Load, install and remove models."), Icons.Outlined.Memory, Tint.STONE, onOpen)
+            Entry(Place.ROUTER, tr("Model router"), tr("Picks a model for each message."), Icons.AutoMirrored.Outlined.AltRoute, Tint.BLUE, onOpen)
+            Entry(Place.PRIVACY, tr("Privacy filter"), tr("Hides private words before a model sees them."), Icons.Outlined.VisibilityOff, Tint.PLUM, onOpen)
+            if (access.signedIn) Entry(Place.PEOPLE, tr("People"), tr("Accounts, invitations and what each may use."), Icons.Outlined.Group, Tint.CLAY, onOpen)
+            Entry(Place.USAGE, tr("Usage and activity"), tr("Tokens, requests and logs."), Icons.Outlined.QueryStats, Tint.GOLD, onOpen)
+            Entry(Place.CLUSTER, tr("Cluster"), tr("Machines that work together, and paired devices."), Icons.Outlined.Lan, Tint.BLUE, onOpen)
+            Entry(Place.SERVER_SETTINGS, tr("Server settings"), tr("Memory, updates, web access and more, for everyone."), Icons.Outlined.Tune, Tint.STONE, onOpen)
+        }
     }
 }
 
@@ -96,8 +104,8 @@ private fun Places(title: String, dock: @Composable () -> Unit, content: @Compos
 
 /** One place, when the person may use it, with how many things in it are new. */
 @Composable
-private fun Entry(place: Place, title: String, detail: String, icon: ImageVector, onOpen: (Page) -> Unit, count: Int = 0) {
-    if (place.opensFor(LocalAccess.current)) Item(title, icon, detail, onClick = { onOpen(Page(place)) }) {
+private fun Entry(place: Place, title: String, detail: String, icon: ImageVector, tint: Tint, onOpen: (Page) -> Unit, count: Int = 0) {
+    if (place.opensFor(LocalAccess.current)) Item(title, icon, detail, tint = tint, onClick = { onOpen(Page(place)) }) {
         if (count > 0) CountBadge(count) else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
     }
 }

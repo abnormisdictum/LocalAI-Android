@@ -3,7 +3,6 @@ package app.localchat.projects
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Folder
@@ -25,6 +24,7 @@ import app.localchat.ui.FilterField
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListPadding
+import app.localchat.ui.group
 
 /**
  * A sheet to pick one of [projects], with a search. [none] adds a "No project" choice at the top,
@@ -41,7 +41,7 @@ fun ProjectPicker(title: String, projects: List<Project>, selected: String?, non
             item { Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp)) }
             if (projects.size > SEARCH_FROM) item { FilterField(query, { query = it }, tr("Find a project")) }
             if (none != null && query.isBlank()) item { Item(none, Icons.Outlined.FolderOff, onClick = { onPick(null) }, trailing = { tick(selected == "") }) }
-            items(found, key = { it.id }) { project ->
+            group(found, key = { it.id }) { project ->
                 Item(project.name, Icons.Outlined.Folder, project.description, onClick = { onPick(project) }, trailing = { tick(selected == project.id) })
             }
             if (projects.isEmpty()) item { Hint(tr("No active projects yet. Make one under Projects in the side panel.")) }
