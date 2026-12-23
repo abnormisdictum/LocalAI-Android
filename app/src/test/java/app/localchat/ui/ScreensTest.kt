@@ -28,7 +28,10 @@ import app.localchat.core.ServerConfig
 import app.localchat.core.Trail
 import app.localchat.files.what
 import app.localchat.projects.chats
+import app.localchat.settings.Accent
+import app.localchat.settings.Look
 import app.localchat.settings.Settings
+import app.localchat.settings.Shade
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -130,7 +133,7 @@ class ScreensTest {
         see(hasText("New words"))
         app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         tap(hasText("Discard"))
-        see(hasContentDescription("Settings for Helper"))
+        see(hasContentDescription("Options for Helper"))
     }
 
     @Test fun turningThePhoneKeepsEdits() {
@@ -144,7 +147,7 @@ class ScreensTest {
         launch()
         tap(hasText("Agents"))
         see(hasText("From Alice", substring = true))
-        assertFalse(shown(hasContentDescription("Settings for Desk")))
+        assertFalse(shown(hasContentDescription("Options for Desk")))
     }
 
     @Test fun chatSettingsThatCannotBeReadCannotBeSaved() {
@@ -184,6 +187,32 @@ class ScreensTest {
         tap(hasText("Reply to this"))
         see(hasText("Hello Sam"))
         assertFalse(shown(hasText("Fork from here")))
+    }
+
+    @Test fun anAgentSaysWhenItRunsByItself() {
+        answers["GET /api/chats/automations"] = """{"automations":[$PLAN]}"""
+        launch()
+        tap(hasText("Agents"))
+        see(hasText("Every day at 08:00"))
+    }
+
+    @Test fun moreSaysHowTheServerIs() {
+        answers["GET /api/resources"] = """{"type":"gpu","aggregate":{"used_memory":17000000000,"total_memory":24000000000},"disk":{"total":1000000000000,"available":310000000000}}"""
+        launch()
+        tap(hasText("More"))
+        see(hasText("Everything is fine"))
+        assertTrue(shown(hasText("GPU memory")))
+    }
+
+    @Test fun theLookIsChosenOnThePhone() {
+        launch().onActivity { ViewModelProvider(it)[AppViewModel::class.java].goTo = Page(Place.APPEARANCE) }
+        val look = Look.of(ApplicationProvider.getApplicationContext())
+        tap(hasText("Dark"))
+        tap(hasContentDescription("Plum"))
+        rule.waitForIdle()
+        assertEquals(Shade.DARK to Accent.PLUM, look.shade to look.accent)
+        look.choose(Shade.PHONE)
+        look.choose(null as Accent?)
     }
 
     @Test fun theGreetingFollowsTheClock() {
@@ -586,7 +615,8 @@ class ScreensTest {
     /** Opens the Helper agent's settings and changes its instructions, once its choices are read. */
     private fun editHelper() {
         tap(hasText("Agents"))
-        tap(hasContentDescription("Settings for Helper"))
+        tap(hasContentDescription("Options for Helper"))
+        tap(hasText("Settings"))
         see(hasText("Old words"))
         rule.waitUntil(WAIT) { sent.containsKey("GET /api/chats/agents/builtin-grants") }
         rule.onNode(hasText("Old words")).performTextReplacement("New words")

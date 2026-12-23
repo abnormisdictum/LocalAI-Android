@@ -1,18 +1,28 @@
 package app.localchat.ui
 
+import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
+import androidx.core.view.WindowCompat
+import app.localchat.settings.Look
+import app.localchat.settings.Shade
 
 // Material 3 colour roles in a warm, quiet palette with a green accent.
 // Only system fonts and bundled icons are used, so nothing is fetched at runtime.
@@ -106,23 +116,66 @@ enum class Tint(private val light: Pair<Long, Long>, private val dark: Pair<Long
     fun pair(dark: Boolean) = (if (dark) this.dark else light).let { (behind, icon) -> Color(behind) to Color(icon) }
 }
 
+/** Whether the [shade] is dark on this phone now. */
+@Composable
+fun isDark(shade: Shade) = shade.dark ?: isSystemInDarkTheme()
+
 /**
- * The app's colours, those of the phone's light or [dark] look; an accent colour set on the server
- * ("#rrggbb") replaces the main one, as in the web interface.
+ * The app's colours, in the light or [dark] look; as chosen on this phone (see [Look]) when nothing else
+ * is asked for. An accent colour set on the server ("#rrggbb") replaces the main one, as in the web
+ * interface, unless the person chose one here.
  */
 @Composable
-fun AppTheme(accentLight: String = "", accentDark: String = "", dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = remember(accentLight, accentDark, dark) { colours(colour(accentLight), colour(accentDark), dark) }, shapes = Rounded, content = content)
+fun AppTheme(accentLight: String = "", accentDark: String = "", dark: Boolean = isDark(Look.of(LocalContext.current).shade), content: @Composable () -> Unit) {
+    BarIcons(light = dark)
+    MaterialTheme(colorScheme = rememberColours(accentLight, accentDark, dark), shapes = Rounded, content = content)
+}
 
-/** The light or [dark] colours with the server's accents; what is shown inverted takes the other look's accent. */
+/** The app's colours with the main one chosen on this phone, or else the server's. */
+@Composable
+fun rememberColours(accentLight: String, accentDark: String, dark: Boolean): ColorScheme {
+    val context = LocalContext.current
+    val look = Look.of(context)
+    return remember(context, accentLight, accentDark, dark, look.wallpaper, look.accent) {
+        if (look.wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) colours(dynamicLightColorScheme(context).primary, dynamicDarkColorScheme(context).primary, dark)
+        else colours(look.accent?.light ?: colour(accentLight), look.accent?.dark ?: colour(accentDark), dark)
+    }
+}
+
+/** Keeps the icons of the phone's own bars readable: [light] ones over a dark page. A page over another one leaves them as they were. */
+@Composable
+private fun BarIcons(light: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, light) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val before = bars.isAppearanceLightStatusBars to bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightStatusBars = !light
+        bars.isAppearanceLightNavigationBars = !light
+        onDispose {
+            bars.isAppearanceLightStatusBars = before.first
+            bars.isAppearanceLightNavigationBars = before.second
+        }
+    }
+}
+
+/** The light or [dark] colours with these accents, whose softer tones follow them; what is shown inverted takes the other look's accent. */
 internal fun colours(accentLight: Color?, accentDark: Color?, dark: Boolean): ColorScheme {
     val base = if (dark) Dark else Light
     val (own, other) = if (dark) accentDark to accentLight else accentLight to accentDark
-    return base.copy(
-        primary = own ?: base.primary,
-        onPrimary = own?.let { if (it.luminance() > 0.5f) Color.Black else Color.White } ?: base.onPrimary,
-        inversePrimary = other ?: base.inversePrimary,
+    val look = base.copy(inversePrimary = other ?: base.inversePrimary)
+    if (own == null || own == base.primary) return look
+    return look.copy(
+        primary = own,
+        onPrimary = if (own.isLight) Color.Black else Color.White,
+        primaryContainer = if (dark) lerp(own, Color.Black, 0.6f) else lerp(own, Color.White, 0.75f),
+        onPrimaryContainer = if (dark) lerp(own, Color.White, 0.6f) else lerp(own, Color.Black, 0.65f),
     )
 }
 
-private fun colour(hex: String): Color? = runCatching { Color(hex.toColorInt()) }.getOrNull()
+/** Whether these are the dark colours. */
+val ColorScheme.isDark get() = background.luminance() < 0.5f
+
+/** Whether black reads better on it than white. */
+val Color.isLight get() = luminance() > 0.18f
+
+fun colour(hex: String): Color? = runCatching { Color(hex.toColorInt()) }.getOrNull()

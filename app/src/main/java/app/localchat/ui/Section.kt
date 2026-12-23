@@ -92,7 +92,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
@@ -307,7 +306,7 @@ fun Modifier.toggle(on: Boolean, free: Boolean = true, onSet: (Boolean) -> Unit)
 /** An icon on a soft circle of its [tint]. */
 @Composable
 fun Badge(icon: ImageVector, tint: Tint = meaning(icon)) {
-    val (behind, front) = tint.pair(dark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val (behind, front) = tint.pair(MaterialTheme.colorScheme.isDark)
     Icon(icon, null, Modifier.background(behind, CircleShape).padding(8.dp).size(24.dp), tint = front)
 }
 

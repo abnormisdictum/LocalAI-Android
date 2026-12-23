@@ -1,16 +1,22 @@
 package app.localchat.agents
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Badge
@@ -26,8 +32,9 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -46,8 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
+import app.localchat.automations.Automation
+import app.localchat.automations.Automations
 import app.localchat.automations.AutomationsScreen
 import app.localchat.connections.Connectors
 import app.localchat.core.Http
@@ -63,9 +73,11 @@ import app.localchat.phone.PinButton
 import app.localchat.projects.chats
 import app.localchat.server.ModelPicker
 import app.localchat.ui.ActionButton
+import app.localchat.ui.DeleteItem
 import app.localchat.ui.EmptyState
 import app.localchat.ui.Field
 import app.localchat.ui.Hint
+import app.localchat.ui.Initial
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
 import app.localchat.ui.ListPadding
@@ -73,10 +85,13 @@ import app.localchat.ui.LocalAccess
 import app.localchat.ui.LocalDevMode
 import app.localchat.ui.MultiPick
 import app.localchat.ui.Panel
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tabs
+import app.localchat.ui.Tag
+import app.localchat.ui.Tint
 import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 
@@ -89,14 +104,17 @@ private enum class AgentTab(private val words: String) {
 
 /**
  * The saved agents, and what the server does by itself with them ([AutomationsScreen]). Agents are
- * listed, started blank or from a template, chatted with (tap one) or edited (its settings button).
+ * listed, started blank or from a template, chatted with (tap one) or edited (its ⋮ menu).
  */
 @Composable
 fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () -> Unit, go: (Page) -> Unit) {
     val http = vm.session.http
     val remote = rememberRemote { Agents.list(http) }
+    val timed = LocalAccess.current.can("triggers")
+    val plans = rememberRemote { if (timed) optional(emptyList()) { Automations.list(http) }.filter(Automation::on) else emptyList() }
     var tab by rememberSaveable { mutableStateOf(if (automations) AgentTab.AUTOMATIONS else AgentTab.AGENTS) }
     var starting by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Agent?>(null) }
     val tabs: @Composable () -> Unit = {
         if (LocalAccess.current.can("triggers")) Tabs(tab.ordinal, *AgentTab.entries.map { it.label }.toTypedArray()) { tab = AgentTab.entries[it] }
     }
@@ -107,11 +125,18 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
         tabs()
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, tr("Agents are assistants with their own instructions, tools and knowledge. Make one with New agent."))
         LazyColumn(contentPadding = ListPadding) {
-            group(remote.data.orEmpty(), key = { it.id }) { agent ->
-                Item(agent.name, Icons.Outlined.SmartToy, listOfNotNull(from(agent), agent.description.ifBlank { agent.model }).joinToString(" · "), onClick = { vm.conversation.newChat(agent); go(Trail.HOME) }, trailing = {
-                    if (!agent.shared) FilledTonalIconButton(onClick = { go(Page(Place.AGENT, agent.id)) }) { Icon(Icons.Outlined.Settings, tr("Settings for {}", agent.name)) }
-                })
+            items(remote.data.orEmpty(), key = Agent::id) { agent ->
+                AgentCard(
+                    agent, plans.data.orEmpty().filter { it.agentId == agent.id }.map(Automation::summary),
+                    onOpen = { vm.conversation.newChat(agent); go(Trail.HOME) }, onEdit = { go(Page(Place.AGENT, agent.id)) }, onDelete = { deleting = agent },
+                )
             }
+        }
+    }
+    deleting?.let { agent ->
+        DeleteAgent(agent.name, onDismiss = { deleting = null }) { keepNotes ->
+            deleting = null
+            remote.act { Agents.delete(http, agent, keepNotes) }
         }
     }
     if (starting) {
@@ -119,6 +144,28 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
             starting = false
             remote.act { Agents.fromTemplate(http, template) }
         }, onDismiss = { starting = false })
+    }
+}
+
+/** One agent: its own colour, what it is for, and labels that say when it runs by itself ([plans]) and whose it is. Someone else's can't be changed. */
+@Composable
+private fun AgentCard(agent: Agent, plans: List<String>, onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) = Plate(Modifier.fillMaxWidth().padding(vertical = 5.dp), onClick = onOpen) {
+    Row(Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = if (agent.shared) 14.dp else 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Initial(agent.name, agent.id)
+        Column(Modifier.weight(1f)) {
+            Text(agent.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(agent.description.ifBlank { agent.model }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val labels = plans.filter(String::isNotBlank).map { it to Tint.GREEN } + listOfNotNull(from(agent)?.let { it to Tint.STONE })
+            if (labels.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { labels.forEach { (text, tint) -> Tag(text, tint) } }
+        }
+        if (!agent.shared) Box {
+            var menu by remember { mutableStateOf(false) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Options for {}", agent.name)) }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem({ Text(tr("Settings")) }, { menu = false; onEdit() }, leadingIcon = { Icon(Icons.Outlined.Settings, null) })
+                DeleteItem { menu = false; onDelete() }
+            }
+        }
     }
 }
 
