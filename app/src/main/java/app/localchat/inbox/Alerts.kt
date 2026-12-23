@@ -140,6 +140,10 @@ class Alerts private constructor(val context: Context) {
         if (!onScreen) lines.lastOrNull { it.role == "assistant" }?.let { tell(chat, Spoken.text(it.text)) }
     }
 
+    /** What a chat that runs on this phone has to say while the app is away: its answer, or that it waits for the person. */
+    fun local(chat: Chat, words: String, needsYou: Boolean) =
+        post(CHAT + chat.id, if (needsYou) NEEDS_YOU else REPLIES, if (needsYou) tr("Needs you") else tr("Reply ready"), chat.title.ifBlank { tr("Your chat") }, Spoken.text(words), Opened(chat = chat.id)) {}
+
     private fun tell(ask: Ask) = post(ASK + ask.id, NEEDS_YOU, tr("Needs your approval"), ask.title, ask.text, Opened(inbox = true)) {
         // Before Android 12 a button also works on a locked phone that shows it, and approving there would need no unlocking.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || lockScreen != LockScreen.FULL) {

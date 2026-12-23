@@ -61,6 +61,14 @@ fun rememberAlertSwitch(alerts: Alerts): AlertSwitch {
     }
 }
 
+/** Asks for Android's permission to notify, if that is still open, and then does [next] whatever the answer. */
+@Composable
+fun rememberNotifications(next: () -> Unit): () -> Unit {
+    val alerts = Alerts.of(LocalContext.current)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { next() }
+    return { if (alerts.allowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) next() else ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
+}
+
 /** The phone's notifications: on or off, what the lock screen shows, and what may hold them back. */
 @Composable
 fun AlertsPanel(alerts: Alerts) = Panel(tr("Notifications"), Icons.Outlined.Notifications, tr("News, approvals and replies, from your own server.")) {

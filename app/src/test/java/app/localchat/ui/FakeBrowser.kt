@@ -14,6 +14,10 @@ import org.robolectric.Shadows.shadowOf
 /** Stands in for the browser's process: notes each step it is asked for and answers with [act]. */
 class FakeBrowser(app: Application, private val act: (tool: String, args: JSONObject) -> JSONObject) {
     val steps = mutableListOf<Pair<String, JSONObject>>()
+    private var back: Messenger? = null
+
+    /** What the person does in the live view: stops the model, or takes the page over or gives it back. */
+    fun person(what: Int, on: Boolean = false) = back!!.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(BrowserService.CHAT, "c1"); putBoolean(BrowserService.ON, on) } })
 
     private val door = Messenger(Handler(Looper.getMainLooper()) { message ->
         val data = Bundle(message.data)
@@ -21,6 +25,7 @@ class FakeBrowser(app: Application, private val act: (tool: String, args: JSONOb
             val tool = data.getString(BrowserService.TOOL).orEmpty()
             val args = JSONObject(data.getString(BrowserService.ARGS) ?: "{}")
             steps += tool to args
+            back = message.replyTo
             val result = if (tool.isEmpty()) JSONObject() else act(tool, args)
             message.replyTo.send(Message.obtain(null, BrowserService.ACT).apply {
                 this.data = Bundle().apply {

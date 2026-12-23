@@ -19,6 +19,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.localchat.browser.BrowserService
 import app.localchat.AppViewModel
 import app.localchat.MainActivity
 import app.localchat.chat.hello
@@ -282,6 +283,31 @@ class ScreensTest {
         assertEquals("Trip (browser)", saved.getString("title"))
         assertEquals("Book a table", saved.getJSONArray("messages").getJSONObject(0).getString("text"))
         assertFalse(sent.containsKey("DELETE /api/chats/c1"))
+    }
+
+    @Test fun whoeverTakesThePageOverIsWaitedFor() {
+        answers["GET /api/chats/c1"] = """{"id":"c1","title":"Trip","model":"llama-3"}"""
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"}]}"""
+        answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"t1","type":"function","function":{"name":"browser_click","arguments":"{\"element\":1}"}}]},"finish_reason":"tool_calls"}]}"""
+        lateinit var browser: FakeBrowser
+        browser = FakeBrowser(ApplicationProvider.getApplicationContext()) { tool, _ ->
+            if (tool == "browser_click") browser.person(BrowserService.HOLD, on = true) // while the first click is done
+            else answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"content":"You signed in."},"finish_reason":"stop"}]}"""
+            JSONObject().put("done", "ok").put("page", "Welcome")
+        }
+        launch(chat = "c1")
+        tap(hasContentDescription("Chat options"))
+        tap(hasText("Use the browser in this chat"))
+        tap(hasText("Allow in this chat"))
+        see(hasText("Browser open"))
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Sign in")
+        tap(hasContentDescription("Send"))
+        see(hasText("You have the page…"))
+        assertEquals(listOf("browser_click"), browser.steps.map { it.first }.filter(String::isNotEmpty)) // the second click waits
+        browser.person(BrowserService.HOLD, on = false)
+        see(hasText("You signed in."))
+        assertEquals(listOf("browser_click", "browser_look"), browser.steps.map { it.first }.filter(String::isNotEmpty))
+        assertTrue("took over the page" in sent.getValue("POST /v1/chat/completions"))
     }
 
     @Test fun installsComeFromTheServerAndFailuresSayWhy() {

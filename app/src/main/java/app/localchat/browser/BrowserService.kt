@@ -30,6 +30,7 @@ class BrowserService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         Engine.shutdown()
+        Handed.clear(this)
         stopSelf()
         Handler(Looper.getMainLooper()).post { Process.killProcess(Process.myPid()) }
         return false
@@ -39,12 +40,17 @@ class BrowserService : Service() {
         val chat = data.getString(CHAT).orEmpty()
         when (what) {
             CLOSE -> Engine.close(chat)
+            WORK -> Engine.tabs[chat]?.work(data.getBoolean(ON))
             ACT -> scope.launch {
                 val tool = data.getString(TOOL).orEmpty()
+                app = replyTo
                 val result = runCatching {
                     // No tool just opens the chat's tab, so the live view has a page to show.
                     Engine.tab(this@BrowserService, chat).let { tab ->
-                        if (tool.isEmpty()) JSONObject().put("problems", JSONArray(Engine.problems)) else tab.act(tool, JSONObject(data.getString(ARGS) ?: "{}"))
+                        if (tool.isEmpty()) JSONObject().put("problems", JSONArray(Engine.problems)) else {
+                            tab.begin(data.getString(STEP).orEmpty())
+                            tab.act(tool, JSONObject(data.getString(ARGS) ?: "{}"))
+                        }
                     }
                 }.getOrElse { JSONObject().put("error", it.message ?: tr("The browser could not do that.")) }
                 replyTo?.send(Message.obtain(null, ACT).apply {
@@ -60,10 +66,29 @@ class BrowserService : Service() {
     companion object {
         const val ACT = 1
         const val CLOSE = 2
+
+        /** The model starts or ends its work in a tab ([ON]). */
+        const val WORK = 3
+
+        /** From the live view to the app: the person stopped the model, took a tab over ([ON]) or gave it back. */
+        const val STOP = 4
+        const val HOLD = 5
+        const val ON = "on"
+
+        /** With [ACT]: what is about to be done, in plain words. */
+        const val STEP = "step"
         const val CHAT = "chat"
         const val TOOL = "tool"
         const val ARGS = "args"
         const val REQUEST = "request"
         const val RESULT = "result"
+
+        /** The way back to the app, for what the person does in the live view. */
+        private var app: Messenger? = null
+
+        /** Tells the app of [what] the person did in the tab [chat]. */
+        fun tell(what: Int, chat: String, on: Boolean = false) {
+            runCatching { app?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(CHAT, chat); putBoolean(ON, on) } }) }
+        }
     }
 }

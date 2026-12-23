@@ -37,6 +37,7 @@ import app.localchat.browser.Engine
 import app.localchat.browser.LocalChats
 import app.localchat.browser.PhoneAsk
 import app.localchat.core.tr
+import app.localchat.inbox.rememberNotifications
 import app.localchat.phone.PhoneAskCard
 import app.localchat.projects.chats
 import app.localchat.ui.Dot
@@ -57,6 +58,8 @@ fun BrowserButton(vm: AppViewModel) {
 /** Asks before the open chat may use the browser, and says so when it is already used in as many chats as it can. */
 @Composable
 fun AskBrowser(vm: AppViewModel, close: () -> Unit) {
+    val begin: () -> Unit = { close(); vm.startBrowser() }
+    val notify = rememberNotifications(begin)
     if (vm.local.browsing.size >= Engine.MAX_TABS) {
         val names = vm.chatList.chats.filter { it.id in vm.local.browsing }.joinToString { "“${it.title.ifBlank { tr("New chat") }}”" }
         AlertDialog(
@@ -79,7 +82,7 @@ fun AskBrowser(vm: AppViewModel, close: () -> Unit) {
                     Text(tr("Only this chat gets the browser. Close it when you're done: the conversation is saved, and the pages and sign-ins are forgotten."))
                 }
             },
-            confirmButton = { TextButton(onClick = { close(); vm.startBrowser() }) { Text(tr("Allow in this chat")) } },
+            confirmButton = { TextButton(onClick = { if (vm.session.background) notify() else begin() }) { Text(tr("Allow in this chat")) } },
             dismissButton = { TextButton(onClick = close) { Text(tr("Not now")) } },
         )
     }
