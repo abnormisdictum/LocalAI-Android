@@ -43,6 +43,7 @@ None of these libraries ship a NOTICE file (checked in each published package).
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) (inside sherpa-onnx) | 1.28.2 | MIT | Copyright (c) Microsoft Corporation |
 | Wake phrase: [Zipformer keyword spotter, GigaSpeech, 3.3M](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) | 2024-01-01 | Apache-2.0 | The k2-fsa / icefall authors |
 | Voice detection: [Silero VAD](https://github.com/snakers4/silero-vad) | from sherpa-onnx asr-models | MIT | Copyright (c) 2020-present Silero Team |
+| Telling your voice from others ("Only my voice"): [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM, trained on [VoxCeleb](https://mm.kaist.ac.kr/datasets/voxceleb/) | `voxceleb_resnet34_LM`, from sherpa-onnx speaker-recongition-models | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) (WeSpeaker gives its models the license of their dataset) | The WeSpeaker authors; VoxCeleb by A. Nagrani, J. S. Chung and A. Zisserman |
 | Speech to text: [Moonshine tiny, English](https://github.com/moonshine-ai/moonshine) | 2026-02-27 | MIT | Copyright (c) 2025 Useful Sensors, Inc. (dba Moonshine AI) |
 | Voice: [Kitten TTS nano 0.8](https://github.com/KittenML/KittenTTS) (int8) | 0.8 | Apache-2.0 | KittenML |
 | English pronunciation lexicon (`lexicon-en-us.txt`) | sherpa-onnx tts-models | Apache-2.0 | k2-fsa; word lists from [Misaki](https://github.com/hexgrad/misaki) (Apache-2.0) |
@@ -72,12 +73,13 @@ ONNX Runtime's own third-party notices are its [ThirdPartyNotices.txt](https://g
 
 ## How the license terms are met
 
-- **Copies of the licenses.** Apache-2.0, MIT, BSD and MPL-2.0 ask that their text and copyright lines travel with the app. They are packed into the app and shown on its *Open-source licenses* page (Settings > About), with ONNX Runtime's notices (fetched and pinned at build time) and the browser engine's own notices page (read from the engine inside the app).
+- **Copies of the licenses.** Apache-2.0, MIT, BSD, MPL-2.0 and CC-BY-4.0 ask that their text (or, for CC-BY-4.0, a way to it) and copyright lines travel with the app. They are packed into the app and shown on its *Open-source licenses* page (Settings > About), with ONNX Runtime's notices (fetched and pinned at build time) and the browser engine's own notices page (read from the engine inside the app).
 - **GPL-3.0 "Appropriate Legal Notices".** Settings > About shows the copyright, that the app is under the GPL with no warranty, and the way to the license and the source. It is reachable before connecting too.
 - **GPL-3.0 (this app and uBlock Origin).** The app's complete source is this repository, and each release is built from a tagged commit. uBlock Origin is shipped unchanged; its source is at its repository, tag 1.77.4.
 - **MPL-2.0 (GeckoView, Decentraleyes).** Shipped unchanged, so the source to point to is the upstream source for each listed version.
 - **LGPL-2.1 (parts of GeckoView).** They stay separate shared libraries inside the engine, unchanged; source is Mozilla's.
 - **Apache-2.0 section 4(b).** Nothing from these projects is modified; the app only uses them.
+- **CC-BY-4.0 (WeSpeaker model).** It names the authors, the license and the change: sherpa-onnx added a description of the model (metadata) to the file. The app ships that copy unchanged.
 
 ## License compatibility with GPL-3.0
 
@@ -85,6 +87,7 @@ Everything above can be combined with a GPL-3.0 app:
 
 - Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, the Unicode data license and the Unlicense are permissive and compatible with GPL-3.0.
 - MPL-2.0 allows combination with GPL code (MPL-2.0 section 3.3), unless a file is marked "Incompatible With Secondary Licenses". None of the shipped MPL code is.
+- CC-BY-4.0 is compatible with GPL-3.0. The model is a data file beside the app's code.
 - LGPL-2.1 and GPL-3.0 (uBlock Origin) are compatible with GPL-3.0.
 - The SIL Open Font License fonts inside uBlock Origin are separate files used only by that extension.
 
