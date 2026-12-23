@@ -46,7 +46,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
   - **Read aloud** a reply with the voice you chose for the Talk assistant, or **share** it with another app.
   - Tap or hold your own message for its options. A reply has its buttons underneath it.
 - **Write while it works.** A message sent during a reply waits above the box and reaches the model at its next step. You can change or remove it until then. A message the server doesn't take comes back to the box.
-- **Choose what a chat can use.** The sliders button beside the message box switches tools, add-ons, tool connections, skills and saved agents on or off for that chat, and says whether its words can leave your server.
+- **Choose what a chat can use.** The + button beside the message box opens a page that switches tools, add-ons, tool connections, skills and saved agents on or off for that chat, and says whether its words can leave your server.
 - **Setups** keep a model, thinking effort and tool choices under a name, to start new chats from. They are the same ones as in the web interface.
 - **Goals and loops:** give a chat a goal and it goes on by itself until it is reached, or repeat a message every few minutes or hours. Pause, resume or end them in the chat, beside the helpers at work for it.
 - **Commands:** type `/` for `/goal`, `/loop`, `/compact`, `/clear`, `/skill`, `/agent`, your skills by name and your own commands.
@@ -61,7 +61,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - **Save a chat** to the phone as Markdown.
 
 ### Photos, files and voice notes
-- **The + button** beside the message box adds photos and videos, a new photo from the camera, any file, or a voice note. They wait above the box until you send, and the server saves them in the chat's folder.
+- **The + button** beside the message box adds photos and videos, a new photo from the camera, any file, or a voice note, and opens what the chat can use. What you add waits above the box until you send, and the server saves the files in the chat's folder.
 - **Voice notes** are recorded in the app; the server writes down what you said for the model.
 - **Long pastes** (over 250 characters) become a "Pasted text" card instead of filling the box. Tap it to read and edit it full screen. The model gets it as part of your message.
 - Sent messages show their files, with photos loaded from your server.
@@ -204,7 +204,7 @@ Both are in **More**.
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **A floating dock** for Chat, Create, Library (projects, files, knowledge and skills), Agents (with automations) and More (inbox, connections, add-ons, app settings, and for administrators everything about the server), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room. On a tablet or a phone held sideways the places stand at the side instead, and a tablet shows the list of chats beside the open one.
+- **A floating dock** for Chat, Create, Library (projects, files, knowledge and skills), Agents (with automations) and More (inbox, connections, add-ons, app settings, and for administrators everything about the server), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room. While you type there, that button, the title and the buttons under replies hide; pull the messages down to see the title. On a tablet or a phone held sideways the places stand at the side instead, and a tablet shows the list of chats beside the open one.
 - **Appearance** (More > App settings > Appearance): light, dark or as the phone; the main colour, which can follow your wallpaper (Android 12 and newer) and otherwise is your server's; and the text size in chats. It is kept on the phone only.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.
