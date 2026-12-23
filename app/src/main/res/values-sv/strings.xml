@@ -1,0 +1,14 @@
+<resources>
+    <string name="shortcut_talk">Prata</string>
+    <string name="shortcut_new_chat">Ny chatt</string>
+    <string name="ask_localai">Fråga LocalAI</string>
+    <string name="widget_ask">Fråga LocalAI</string>
+    <string name="widget_automation">Resultat från en automatisering</string>
+    <string name="widget_server">Din server</string>
+    <string name="widget_picture">Skapa en bild</string>
+    <string name="widget_new">Nytt</string>
+    <string name="widget_approve">Godkänn</string>
+    <string name="browser">Webbläsare</string>
+    <string name="talk_assistant">Talk-assistent</string>
+    <string name="talk_thread">Talk-samtal</string>
+</resources>
