@@ -7,13 +7,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Stop
@@ -23,7 +26,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -31,8 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,15 +64,17 @@ import kotlinx.coroutines.delay
 private const val WAVE_BARS = 40
 
 /**
- * The rounded message box: the message it replies to and what waits to be sent above the words, then +
- * to attach, the chat's tools ([onTools]), the microphone to dictate, and the button that sends. While
- * a reply runs a button stops it, and a message sent meanwhile waits for its next step.
+ * The rounded message box, one row until the words need more: + to attach or to open the chat's tools
+ * ([onTools]), the words, the microphone to dictate, and the button that sends. The message it replies
+ * to and what waits to be sent stand above. While a reply runs a button stops it, and a message sent
+ * meanwhile waits for its next step. While [writing] on the keyboard, the words take the microphone's room.
  * [onLive] turns an empty box into a spoken conversation. [trailing] sits to its right (the folded dock in an open chat).
  */
 @Composable
 fun Composer(
     draft: Draft,
     busy: Boolean,
+    writing: Boolean,
     canSend: Boolean,
     canAttach: Boolean,
     error: String?,
@@ -85,7 +87,7 @@ fun Composer(
     onStop: () -> Unit,
     onLive: (() -> Unit)?,
     trailing: @Composable () -> Unit = {},
-) = Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
     val context = LocalContext.current
     val touch = LocalHapticFeedback.current
     var attaching by remember { mutableStateOf(false) }
@@ -107,12 +109,12 @@ fun Composer(
     error?.let { ErrorBanner(it) } ?: notice?.let { NoticeBanner(it) }
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 2.dp,
             modifier = Modifier.weight(1f),
         ) {
-            Column(Modifier.padding(6.dp)) {
+            Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
                 reply?.let { ReplyChip(it, onReply) }
                 if (draft.files.isNotEmpty() || draft.pastes.isNotEmpty()) {
                     DraftChips(draft.files, draft.pastes, draft::remove, { editing = it }, { draft.editPaste(it, "") })
@@ -125,41 +127,49 @@ fun Composer(
                         onDone = { recording.finish()?.let(draft::add); recorder = null },
                     )
                 } else {
-                    TextField(
-                        value = draft.text,
-                        onValueChange = draft::type,
-                        placeholder = { Text(if (canAttach) tr("Message, or / for commands") else tr("Ask anything"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        maxLines = 6,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (dictation.phase != Dictation.Phase.OFF) DictationBar(dictation) else Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (canAttach) {
-                            IconButton(onClick = { attaching = true }) { Icon(Icons.Outlined.Add, tr("Add photos, files or a voice note")) }
-                            IconButton(onClick = onTools) { Icon(Icons.Outlined.Tune, tr("What this chat can use")) }
+                    val dictated = dictation.phase != Dictation.Phase.OFF
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        if (canAttach && !dictated) IconButton(onClick = { attaching = true }) { Icon(Icons.Outlined.Add, tr("Add to your message")) }
+                        Words(draft, if (canAttach) tr("Message, or / for commands") else tr("Ask anything"), Modifier.weight(1f).padding(start = if (canAttach && !dictated) 0.dp else 12.dp))
+                        if (!dictated) {
+                            if (!writing || draft.text.isBlank()) IconButton(onClick = { listen(true) }) { Icon(Icons.Outlined.Mic, tr("Dictate")) }
+                            if (busy) FilledTonalIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, tr("Stop")) }
+                            if (!busy && draft.isEmpty && onLive != null) FilledTonalIconButton(onClick = onLive, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, tr("Talk in this chat")) }
+                            else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = { touch.performHapticFeedback(HapticFeedbackType.Confirm); onSend() }, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, tr("Send")) }
                         }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { listen(true) }) { Icon(Icons.Outlined.Mic, tr("Dictate")) }
-                        if (busy) FilledTonalIconButton(onClick = onStop) { Icon(Icons.Filled.Stop, tr("Stop")) }
-                        if (!busy && draft.isEmpty && onLive != null) FilledTonalIconButton(onClick = onLive, enabled = canSend) { Icon(Icons.Outlined.GraphicEq, tr("Talk in this chat")) }
-                        else if (!busy || (canAttach && !draft.isEmpty)) FilledIconButton(onClick = { touch.performHapticFeedback(HapticFeedbackType.Confirm); onSend() }, enabled = canSend && !draft.isEmpty) { Icon(Icons.AutoMirrored.Filled.Send, tr("Send")) }
                     }
+                    if (dictated) DictationBar(dictation)
                 }
             }
         }
         trailing()
     }
-    if (attaching) AttachMenu(onAdd = draft::add, onVoice = { listen(false) }, onDismiss = { attaching = false })
+    if (attaching) AttachMenu(onAdd = draft::add, onVoice = { listen(false) }, onTools = onTools, onDismiss = { attaching = false })
     editing?.let { index ->
         TextEditor(tr("Pasted text"), draft.pastes[index], onDone = { draft.editPaste(index, it); editing = null }, onDismiss = { editing = null }, monospace = true) {
             IconButton(onClick = { draft.editPaste(index, ""); editing = null }) { Icon(Icons.Outlined.Delete, tr("Remove from the message")) }
         }
     }
+}
+
+/** The words of the [draft], as tall as a button while they fit one line; [hint] shows until there are any. */
+@Composable
+private fun Words(draft: Draft, hint: String, modifier: Modifier) {
+    val style = MaterialTheme.typography.bodyLarge
+    BasicTextField(
+        draft.box,
+        modifier,
+        inputTransformation = draft.chips,
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+        decorator = { words ->
+            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                if (draft.text.isEmpty()) Text(hint, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                words()
+            }
+        },
+    )
 }
 
 /** Dictation under way: the sound as it comes in, and a button that ends it; the last words may still be on their way then. */

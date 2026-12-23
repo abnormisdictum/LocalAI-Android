@@ -64,4 +64,7 @@ class DraftTest {
         draft.giveBack("older", emptyList())
         assertEquals("older\n\nnewer", draft.text)
     }
+
+    /** Makes the box read [new], as the keyboard would. */
+    private fun Draft.type(new: String) = box.edit { replace(0, length, new); with(chips) { transformInput() } }
 }
