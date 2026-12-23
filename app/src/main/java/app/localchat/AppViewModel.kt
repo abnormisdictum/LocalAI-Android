@@ -11,6 +11,7 @@ import app.localchat.agents.Agents
 import app.localchat.automations.Saved
 import app.localchat.browser.BrowserLink
 import app.localchat.browser.LocalChats
+import app.localchat.browser.LocalWork
 import app.localchat.browser.saveClosed
 import app.localchat.chat.Aim
 import app.localchat.chat.Chat
@@ -81,7 +82,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val local: LocalChats = LocalChats(
         session, feedback, viewModelScope, BrowserLink(app), phone, PhoneHands(app),
         onLine = { chat, line -> if (chat == conversation.current?.id) conversation.append(line) },
-        onAsk = { chat -> if (chat != conversation.current?.id) chatList.finishedElsewhere(chat) },
+        onAsk = ::localTurnAsks,
         onTurnEnd = ::localTurnEnded,
     )
     val conversation = Conversation(session, chatList, feedback, viewModelScope, local = local::unsaved, localWork = local::working, usual = { setups.default })
@@ -245,6 +246,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             chat != null && local.isOpen(chat.id) -> {
                 feedback.notice = null
                 local.send(chat.id, draft.take().first)
+                if (session.background) LocalWork.keep(alerts.context)
             }
             ordering || !conversation.accepts -> Unit
             Commands.looksLike(draft.text) -> order(draft.text.trim())
@@ -392,9 +394,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A turn on this phone ended: the side panel marks it when the chat isn't open, and with the app out of sight it is saved at once. */
-    private fun localTurnEnded(chat: String) {
+    private fun localTurnEnded(chat: Chat, words: String?) {
+        if (chat.id != conversation.current?.id) chatList.finishedElsewhere(chat.id)
+        if (!visible) feedback.report {
+            val now = runCatching { saveLocal(chat.id) }
+            if (session.background && words != null && !visible) alerts.local(now.getOrNull() ?: chat, words, needsYou = false)
+            now.getOrThrow()
+        }
+    }
+
+    /** A turn on this phone waits for the person's yes. */
+    private fun localTurnAsks(chat: String) {
         if (chat != conversation.current?.id) chatList.finishedElsewhere(chat)
-        if (!visible) feedback.report { saveLocal(chat) }
+        if (!visible && session.background) alerts.local((listOfNotNull(conversation.current) + chatList.chats).firstOrNull { it.id == chat } ?: return, tr("Waiting for you"), needsYou = true)
     }
 
     /**

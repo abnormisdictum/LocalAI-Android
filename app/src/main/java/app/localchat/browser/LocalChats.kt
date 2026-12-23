@@ -12,6 +12,7 @@ import app.localchat.chat.Chats
 import app.localchat.chat.Completions
 import app.localchat.chat.Line
 import app.localchat.core.BrowserError
+import app.localchat.core.Errors
 import app.localchat.core.Http
 import app.localchat.core.text
 import app.localchat.core.texts
@@ -70,7 +71,8 @@ class Closed(val chat: Chat, val unsaved: List<Line>)
 
 /**
  * The chats that may use this phone or a browser on it, as the person allowed each one. Their turns
- * run here, not on the server: the server's model decides, the phone acts, one turn at a time per chat. Lines go to [onLine] as they come; [onTurnEnd] says when a turn is over. The
+ * run here, not on the server: the server's model decides, the phone acts, one turn at a time per chat. Lines go to [onLine] as they come; [onTurnEnd] says when a turn
+ * is over, with the answer or what went wrong, or null when it was stopped. The
  * conversation is saved to the server by [save], as a new chat (see [Chats.saveLines]), so the chat's
  * id changes then. [onAsk] says when a turn waits for the person to allow something.
  */
@@ -83,7 +85,7 @@ class LocalChats(
     private val hands: PhoneHands,
     private val onLine: (chat: String, Line) -> Unit,
     private val onAsk: (chat: String) -> Unit,
-    private val onTurnEnd: (chat: String) -> Unit,
+    private val onTurnEnd: (chat: Chat, words: String?) -> Unit,
 ) {
     /** Each chat that runs here, by its id now, to its tab. */
     private var tabs by mutableStateOf(emptyMap<String, String>())
@@ -109,8 +111,23 @@ class LocalChats(
     /** Tabs that may send forms without asking, until their browser closes. */
     private var sendsForms by mutableStateOf(emptySet<String>())
 
+    /** Tabs the person took over, until they give them back. */
+    private var held by mutableStateOf(emptyMap<String, CompletableDeferred<Unit>>())
+
     private val sessions = mutableMapOf<String, Running>()
     private val turns = mutableMapOf<String, Job>()
+
+    init {
+        link.onPerson = { what, tab, on -> if (what == BrowserService.STOP) turns[tab]?.cancel() else hold(tab, on) }
+        link.onDied = { held.keys.forEach { hold(it, false) } }
+        LocalWork.onStop = { turns.values.forEach(Job::cancel) }
+    }
+
+    private fun hold(tab: String, on: Boolean) {
+        if (on == tab in held) return
+        held[tab]?.complete(Unit)
+        held = if (on) held + (tab to CompletableDeferred()) else held - tab
+    }
 
     /** Chats that run here. */
     val open: Set<String> get() = tabs.keys
@@ -183,7 +200,10 @@ class LocalChats(
         state.messages.put(Completions.message("user", "$text\n\n(Sent $now)"))
         add(state, Line("user", text))
         running = running + state.tab
+        link.work(state.tab, true)
+        LocalWork.tell(state.tab, state.chat, tr("Thinking"))
         turns[state.tab] = scope.launch {
+            var end: String? = null
             try {
                 val settings = Chats.settings(session.http, state.chat.id)
                 val agent = state.chat.agentId.takeIf(String::isNotEmpty)?.let { Agents.get(session.http, it).instructions }.orEmpty()
@@ -197,22 +217,29 @@ class LocalChats(
                     if (quick) settings.copy(reasoningEffort = "low") else settings,
                     tools = JSONArray((if (browser) BrowserAgent.tools(state.vision) else emptyList()) + PhoneAction.tools(phone)),
                     act = { tool, args -> act(state, tool, args) },
-                    onStep = { steps = steps + (state.tab to it) },
+                    onStep = { doing(state, it) },
                     onWords = { words = if (it.isEmpty()) words - state.tab else words + (state.tab to it) },
                     onLine = { add(state, it) },
                     timed = browser && session.devMode,
                 )
                 words = words - state.tab
                 add(state, Line("assistant", answer))
+                end = answer
             } catch (failure: Exception) {
                 // A half-finished exchange would confuse the model next time: keep only the question.
                 while (state.messages.length() > mark + 1) state.messages.remove(state.messages.length() - 1)
-                if (failure !is CancellationException) feedback.fail(failure)
+                if (failure !is CancellationException) {
+                    feedback.fail(failure)
+                    end = Errors.plain(failure)
+                }
             } finally {
                 steps = steps - state.tab
                 words = words - state.tab
                 running = running - state.tab
-                onTurnEnd(state.chat.id)
+                hold(state.tab, false)
+                link.work(state.tab, false)
+                LocalWork.done(state.tab)
+                onTurnEnd(state.chat, end)
             }
         }
     }
@@ -225,16 +252,34 @@ class LocalChats(
     private suspend fun act(state: Running, tool: String, args: JSONObject): JSONObject {
         PhoneAction.owner(tool)?.let { return use(state, it, tool, args) }
         if (tool !in BrowserAgent.names || state.tab !in browsers) return JSONObject().put("error", "There is no tool $tool.")
+        held[state.tab]?.let { return afterPerson(state, it) }
         val granted = JSONObject().put(Tab.FORMS, state.tab in sendsForms)
-        var result = link.act(state.tab, tool, args.put(Tab.GRANTED, granted))
+        val step = BrowserAgent.doing(tool, args)
+        var result = link.act(state.tab, tool, args.put(Tab.GRANTED, granted), step)
         while (true) {
             val ask = result.optJSONObject(Tab.ASK) ?: return result
             val url = ask.text("url")
             val question = BrowserAsk(ask.getString("host"), ask.text("form").takeIf { url.isEmpty() })
             if (!waiting(state, question, question.answer)) return JSONObject().put("error", "the person said no")
-            result = if (url.isEmpty()) link.act(state.tab, tool, args.put(Tab.GRANTED, granted.put(Tab.FORM, ask.getString("key"))))
-            else link.act(state.tab, "browser_open", JSONObject().put("url", url).put(Tab.GRANTED, JSONObject().put(Tab.HOST, ask.getString("host"))))
+            result = if (url.isEmpty()) link.act(state.tab, tool, args.put(Tab.GRANTED, granted.put(Tab.FORM, ask.getString("key"))), step)
+            else link.act(state.tab, "browser_open", JSONObject().put("url", url).put(Tab.GRANTED, JSONObject().put(Tab.HOST, ask.getString("host"))), step)
         }
+    }
+
+    /** Waits until the person gives the page back, and then shows it to the model instead of doing its step: the page may be another one now. */
+    private suspend fun afterPerson(state: Running, back: CompletableDeferred<Unit>): JSONObject {
+        val before = steps[state.tab].orEmpty()
+        doing(state, tr("You have the page"))
+        back.await()
+        doing(state, before)
+        return link.act(state.tab, "browser_look", JSONObject()).put("done", tr("You used the page")).put(Tab.CHANGED, true)
+            .put("note", "The user took over the page meanwhile, and your step was not done. This is the page now.")
+    }
+
+    /** Notes what [state] is doing, for the chat and the notification. */
+    private fun doing(state: Running, step: String) {
+        steps = steps + (state.tab to step)
+        LocalWork.tell(state.tab, state.chat, step)
     }
 
     /** Shows what the model asks of the phone as a card, and does it as the person then wants it. */
@@ -255,13 +300,13 @@ class LocalChats(
     private suspend fun <T> waiting(state: Running, ask: LocalAsk, answer: CompletableDeferred<T>): T {
         val doing = steps[state.tab]
         asks = asks + (state.tab to ask)
-        steps = steps + (state.tab to tr("Waiting for you"))
+        doing(state, tr("Waiting for you"))
         onAsk(state.chat.id)
         return try {
             answer.await()
         } finally {
             asks = asks - state.tab
-            steps = if (doing == null) steps - state.tab else steps + (state.tab to doing)
+            if (doing == null) steps = steps - state.tab else doing(state, doing)
         }
     }
 
@@ -281,6 +326,7 @@ class LocalChats(
             state.unsaved = state.unsaved.drop(lines.size)
             tabs = tabs - state.chat.id + (saved.id to state.tab)
             state.chat = saved
+            steps[state.tab]?.let { doing(state, it) } // so the notification leads to the chat it is now
             saved
         }
     }

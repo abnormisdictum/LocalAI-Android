@@ -8,10 +8,12 @@ import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import androidx.annotation.UiThread
 import androidx.annotation.WorkerThread
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.graphics.scale
@@ -27,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoDisplay
@@ -51,8 +54,27 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     var loading by mutableStateOf(false)
         private set
 
-    /** What the model did last, in plain words, for the live view. */
+    var canGoBack by mutableStateOf(false)
+        private set
+    var canGoForward by mutableStateOf(false)
+        private set
+
+    /** Whether the page, such as a video, wants the whole screen. */
+    var fullScreen by mutableStateOf(false)
+        private set
+
+    /** What the model does or did last, in plain words, for the live view, and how many steps it took so far. */
     var step by mutableStateOf("")
+        private set
+    var steps by mutableIntStateOf(0)
+        private set
+
+    /** Since when the model works on an answer (by the phone's running clock); null while it doesn't. */
+    var workingSince by mutableStateOf<Long?>(null)
+        private set
+
+    /** Whether the person took over: the model waits until they give the page back. */
+    var held by mutableStateOf(false)
         private set
 
     val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(true).contextId("chat-$chat").build())
@@ -63,6 +85,9 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     }
     private var display: GeckoDisplay? = null
     private var view: GeckoView? = null
+
+    /** What the page asks the person. */
+    val prompts = Prompts { view != null }
 
     /** The helper inside the page, once the page is there to read; and those inside its frames. */
     private var page: WebExtension.Port? = null
@@ -98,7 +123,6 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             override fun onPageStart(session: GeckoSession, url: String) {
                 loading = true
                 leaving = page
-                address = url
             }
 
             // What still loads then, pictures and ads, isn't waited for: see settle.
@@ -111,15 +135,36 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 this@Tab.title = title.orEmpty()
             }
+
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                this@Tab.fullScreen = fullScreen
+            }
+
+            // The page's own process ended, on a fault or for want of memory; the next address starts it again.
+            override fun onCrash(session: GeckoSession) = gone()
+
+            override fun onKill(session: GeckoSession) = gone()
         }
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLocationChange(session: GeckoSession, url: String?, perms: List<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
+                address = url?.takeIf(Address::isWeb).orEmpty()
+            }
+
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                this@Tab.canGoBack = canGoBack
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                this@Tab.canGoForward = canGoForward
+            }
+
             // Only web pages: no file:, intent:, about: or other app addresses.
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
-                if (isWeb(request.uri)) decide(request.uri, byPerson = request.hasUserGesture && !acting) { refused = request.uri } else GeckoResult.deny()
+                if (Address.isWeb(request.uri)) decide(request.uri, byPerson = request.hasUserGesture && !acting) { refused = request.uri } else GeckoResult.deny()
 
             // A page can't show a home address inside itself either.
             override fun onSubframeLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
-                if (isWeb(request.uri)) decide(request.uri) else GeckoResult.allow()
+                if (Address.isWeb(request.uri)) decide(request.uri) else GeckoResult.allow()
 
             // The engine shows a page of its own then, which the helper can't read.
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
@@ -129,10 +174,11 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
 
             // Pop-ups and new windows open in this same tab instead.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-                if (isWeb(uri)) session.loadUri(uri)
+                if (Address.isWeb(uri)) session.loadUri(uri)
                 return null
             }
         }
+        session.promptDelegate = prompts
         session.webExtensionController.setMessageDelegate(helper, object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) = connect(port, port.sender.isTopLevel)
         }, "browser")
@@ -147,7 +193,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
      * follow for the same page, it is described only if this one led elsewhere, which is [CHANGED] then.
      */
     suspend fun act(tool: String, args: JSONObject): JSONObject {
-        if (!session.isOpen) session.open(runtime) // after a page crash
+        reopen()
         args.optJSONObject(GRANTED)?.text(HOST)?.takeIf(String::isNotEmpty)?.let(allowed::add)
         if (tool == "browser_picture") return JSONObject().put("done", tr("Looked at a picture of the page")).put("screenshot", screenshot())
         val before = page
@@ -156,7 +202,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         val done = try {
             runCatching {
                 when (tool) {
-                    "browser_open" -> webAddress(args.text("url")).let { unreachable = false; session.loadUri(it); tr("Opened {}", it.toUri().host) }
+                    "browser_open" -> Address.of(args.text("url")).let { unreachable = false; session.loadUri(it); tr("Opened {}", it.toUri().host) }
                     "browser_back" -> tr("Went back").also { unreachable = false; session.goBack() }
                     "browser_look" -> tr("Looked at the page")
                     else -> ask(helper(args), tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.text("done") }
@@ -166,14 +212,65 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             acting = false
         }
         refused?.let { return waiting(JSONObject().put("url", it).put("host", it.toUri().host)) }
-        step = done.getOrElse { tr("Couldn't do that") }
+        done.onFailure { step = tr("Couldn't do that") }
         val said = JSONObject().putOpt("done", done.getOrNull()).putOpt("error", done.exceptionOrNull()?.message)
+        prompts.unanswered().takeIf(List<String>::isNotEmpty)?.let { said.put("page_asked", JSONArray(it)) }
         if (args.optBoolean(MORE) && done.isSuccess && page != null && page === before && page !== leaving) return said
         return describe(said).put(CHANGED, args.optBoolean(MORE))
     }
 
+    /** The model starts to work on an answer, or is done with it. */
+    fun work(on: Boolean) {
+        workingSince = if (on) SystemClock.elapsedRealtime() else null
+        if (on) steps = 0 else hold(false)
+    }
+
+    /** The model's next step, as it begins. */
+    fun begin(step: String) {
+        if (step.isEmpty()) return
+        this.step = step
+        steps++
+    }
+
+    /** The person takes the page over, or gives it back. */
+    fun hold(on: Boolean) {
+        held = on
+    }
+
+    /** Goes where the person asked, in the address bar; an address at home that they type is allowed. */
+    fun go(text: String) {
+        scope.launch {
+            val uri = runCatching { Address.orSearch(text) }.getOrElse { return@launch }
+            uri.toUri().host?.let { if (HomeNetwork.has(it)) allowed += it }
+            reopen()
+            session.loadUri(uri)
+        }
+    }
+
+    fun reload() {
+        if (session.isOpen) session.reload() else go(address)
+    }
+
+    /** After the page's process ended, a new one. */
+    private fun reopen() {
+        if (session.isOpen) return
+        session.open(runtime)
+        if (view == null && display == null) attachOffscreen()
+    }
+
+    private fun gone() {
+        page = null
+        leaving = null
+        loading = false
+        fullScreen = false
+        frames.clear()
+        numbers = emptyMap()
+        replies.values.forEach { it.second.complete(JSONObject().put("error", "The page stopped working. Open it again.")) }
+    }
+
     /** Shows the page in the live view; the off-screen copy pauses meanwhile. */
     fun show(on: GeckoView) {
+        if (view === on) return
         detachOffscreen()
         view = on.apply { setSession(this@Tab.session) }
     }
@@ -181,12 +278,14 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     /** Back to drawing off screen when the live view closes. */
     fun hide(from: GeckoView) {
         if (view !== from) return
+        prompts.dismiss()
         from.releaseSession()
         view = null
         if (session.isOpen) attachOffscreen()
     }
 
     fun close() {
+        prompts.dismiss()
         scope.cancel()
         view?.releaseSession()
         detachOffscreen()
@@ -197,6 +296,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     /** The result of a step that waits for the person to allow [ask]. */
     private fun waiting(ask: JSONObject): JSONObject {
         step = tr("Waiting for your answer in the chat")
+        steps-- // it is begun again once they answered
         return JSONObject().put(ASK, ask)
     }
 
@@ -249,7 +349,10 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         replies[id] = helper to reply
         helper.postMessage(JSONObject().put("id", id).put("action", action).put("args", args))
         val answer = try {
-            withTimeoutOrNull(10_000) { reply.await() } ?: error("The page doesn't answer.")
+            // A page that asks the person something stands still until they answer.
+            var answer = withTimeoutOrNull(10_000) { reply.await() }
+            while (answer == null && prompts.open != null) answer = withTimeoutOrNull(1_000) { reply.await() }
+            answer ?: error("The page doesn't answer.")
         } finally {
             replies.remove(id)
         }
@@ -344,16 +447,6 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         private fun jpeg(shot: Bitmap): String = ByteArrayOutputStream().use { out ->
             shot.scale(540, 540 * shot.height / shot.width).compress(Bitmap.CompressFormat.JPEG, 70, out)
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-        }
-
-        private fun isWeb(uri: String) = uri.toUri().scheme in setOf("http", "https")
-
-        /**
-         * Adds https:// when the model leaves it out; anything but a web address is refused. A backslash
-         * counts as a slash, as browsers read it, so everyone agrees on which host is meant.
-         */
-        private fun webAddress(text: String) = text.trim().replace('\\', '/').let { if ("://" in it) it else "https://$it" }.also {
-            require(isWeb(it)) { tr("Only web addresses (http or https) can be opened.") }
         }
     }
 }

@@ -22,13 +22,20 @@ import org.json.JSONObject
  * open; letting go of the last one ends that process. Call it from the main thread.
  */
 class BrowserLink(private val context: Context) {
+    /** Hears what the person does in the live view: [BrowserService.STOP] or [BrowserService.HOLD], in which tab, and whether it is on. */
+    var onPerson: (what: Int, tab: String, on: Boolean) -> Unit = { _, _, _ -> }
+
+    /** Hears that the browser's process died. */
+    var onDied: () -> Unit = {}
+
     private var bound = false
     private var service = CompletableDeferred<Messenger>()
     private val waiting = mutableMapOf<Int, CompletableDeferred<JSONObject>>()
     private var lastId = 0
 
     private val replies = Messenger(Handler(Looper.getMainLooper()) { message ->
-        message.data.let { waiting.remove(it.getInt(BrowserService.REQUEST))?.complete(JSONObject(it.getString(BrowserService.RESULT) ?: "{}")) }
+        if (message.what != BrowserService.ACT) onPerson(message.what, message.data.getString(BrowserService.CHAT).orEmpty(), message.data.getBoolean(BrowserService.ON))
+        else message.data.let { waiting.remove(it.getInt(BrowserService.REQUEST))?.complete(JSONObject(it.getString(BrowserService.RESULT) ?: "{}")) }
         true
     })
 
@@ -42,6 +49,7 @@ class BrowserLink(private val context: Context) {
             service = CompletableDeferred()
             waiting.values.forEach { it.complete(JSONObject().put("error", tr("The browser stopped unexpectedly."))) }
             waiting.clear()
+            onDied()
         }
     }
 
@@ -49,7 +57,7 @@ class BrowserLink(private val context: Context) {
     suspend fun open(chat: String) = act(chat, "", JSONObject())
 
     /** Runs one browser tool in the chat's tab and returns its result. */
-    suspend fun act(chat: String, tool: String, args: JSONObject): JSONObject {
+    suspend fun act(chat: String, tool: String, args: JSONObject, step: String = ""): JSONObject {
         if (!bound) bound = context.bindService(Intent(context, BrowserService::class.java), connection, Context.BIND_AUTO_CREATE)
         val target = withTimeout(30_000) { service.await() }
         val id = ++lastId
@@ -58,18 +66,26 @@ class BrowserLink(private val context: Context) {
             data.putString(BrowserService.TOOL, tool)
             data.putString(BrowserService.ARGS, args.toString())
             data.putInt(BrowserService.REQUEST, id)
+            data.putString(BrowserService.STEP, step)
             replyTo = replies
         })
         return try {
-            withTimeout(90_000) { answer.await() }
+            withTimeout(STEP_MS) { answer.await() }
         } finally {
             waiting.remove(id)
         }
     }
 
+    /** Tells the chat's tab that the model starts to work, or is done. */
+    fun work(chat: String, on: Boolean) = tell(message(BrowserService.WORK, chat).apply { data.putBoolean(BrowserService.ON, on) })
+
+    private fun tell(message: Message) {
+        if (service.isCompleted) runCatching { service.getCompleted().send(message) }
+    }
+
     /** Closes the chat's tab; with [last], lets go of the browser so its process ends. */
     fun close(chat: String, last: Boolean) {
-        if (service.isCompleted) runCatching { service.getCompleted().send(message(BrowserService.CLOSE, chat)) }
+        tell(message(BrowserService.CLOSE, chat))
         if (last && bound) {
             context.unbindService(connection)
             bound = false
@@ -78,4 +94,9 @@ class BrowserLink(private val context: Context) {
     }
 
     private fun message(what: Int, chat: String) = Message.obtain(null, what).apply { data = Bundle().apply { putString(BrowserService.CHAT, chat) } }
+
+    private companion object {
+        /** The longest one step may take; the person may have to answer the page meanwhile. */
+        const val STEP_MS = 600_000L
+    }
 }

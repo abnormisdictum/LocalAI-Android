@@ -109,12 +109,15 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **You decide, chat by chat.** Tap the globe at the top of a chat and allow it. It stays off everywhere else.
 - **Always visible.** While the browser is on, a bubble above the message box shows what the assistant is doing ("Opening…", "Clicking…", "Scrolling down…").
 - **Watch it live.** Tap the bubble to see the page. Each click, each field it types into and each scrolled area is outlined in green. You can tap and type in the page yourself, for example to sign in.
+- **A browser for you too.** Type an address or a search (DuckDuckGo), go back and forward, load again, fill the screen with a video, or open the page in your own browser. Lists, calendars, messages, sign-in windows and file fields of a page work as you expect.
+- **Take over at any time.** *Take over* has the assistant wait while you use the page, and *Give back* shows it the page as you left it. *Stop* ends its work.
+- **Carries on without you.** When you leave the app, the assistant finishes its answer under a silent notification that says what it does, and tells you when it is done or needs you. Turn this off under **Settings > Browser**.
 - **It can do real work:** open addresses, read the page, click, fill in whole forms at once and send them, go back, and scroll (up, down, to the top or bottom, to a given item, or inside panels with their own scroll bar).
 - **Reads the page** as text, a part at a time from where it is scrolled to, with what is inside embedded frames. A model that can see images may ask for a picture too.
 - **Made to be quick.** It goes on as soon as a page can be read, without waiting for pictures and ads, and answers appear as they are written. *Quick steps* (**Settings > Browser**, on by default) has the model think less while it browses. In Developer mode every step says how long the model and the browser took.
 - **Passwords stay yours.** What is in a password or payment card field is never given to the model.
 - **Ad blocking built in:** uBlock Origin and Decentraleyes come with the app.
-- **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone and nothing is shared between chats. Up to three chats can use the browser at the same time.
+- **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone (a copy of a file you give a page goes when the browser closes) and nothing is shared between chats. Up to three chats can use the browser at the same time.
 - **Asks first.** It asks you before it opens an address on your home network, and before it sends a form, showing what is filled in. Searches need no question, and you can turn the question about forms off until the browser closes.
 - **Saved when you're done.** Tap × on the bubble to close the browser. The conversation is saved to your server's chat list (as a chat of its own when the one you started from has an agent, files or other things a copy would lose), and the browser is fully unloaded once no chat uses it.
 

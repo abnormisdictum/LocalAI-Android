@@ -95,6 +95,14 @@ class Session(private val settings: Settings) {
         settings.saveQuickSteps(on)
     }
 
+    /** Whether chats that run on this phone go on while the app is away, under a notification. */
+    var background by mutableStateOf(settings.loadBackground()); private set
+
+    fun saveBackground(on: Boolean) {
+        background = on
+        settings.saveBackground(on)
+    }
+
     /** The chat that was open when the app was last used, on this server; null when it was a new chat. */
     val lastChat get() = settings.loadLastChat()
 
