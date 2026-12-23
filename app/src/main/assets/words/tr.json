@@ -2163,5 +2163,14 @@
 "High":"Yüksek",
 "Back without changes":"Değişiklik yapmadan geri dön",
 "%,d characters":"%,d karakter",
-"A description of the voice is kept on your server, not on this phone.":"Sesin bir tanımı bu telefonda değil, sunucunuzda tutulur."
+"A description of the voice is kept on your server, not on this phone.":"Sesin bir tanımı bu telefonda değil, sunucunuzda tutulur.",
+"(model {} s, step {} s)":"(model {} sn, adım {} sn)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"Asistan yanlış şeylere tıklıyorsa hızlı adımları kapat. Ne kadar düşünüleceğini belirleyen bir sohbet kendi ayarını korur.",
+"Think less while browsing":"Gezinirken daha az düşün",
+"How it works":"Nasıl çalışır",
+"Quick steps":"Hızlı adımlar",
+"Looked at a picture of the page":"Sayfanın görüntüsüne baktı",
+"Looking at a picture of the page":"Sayfanın görüntüsüne bakıyor",
+"Filling in the form":"Formu dolduruyor",
+"How the assistant browses in chats":"Asistanın sohbetlerde nasıl gezindiği"
 }

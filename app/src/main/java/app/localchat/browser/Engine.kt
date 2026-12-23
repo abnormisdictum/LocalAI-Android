@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import app.localchat.core.tr
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
@@ -57,11 +60,14 @@ object Engine {
 
     private suspend fun start(context: Context) = runtime ?: GeckoRuntime.create(context.applicationContext, settings()).also { engine ->
         runtime = engine
+        engine.warmUp() // the first page needn't wait for a process to show it
         val extensions = engine.webExtensionController
         helper = runCatching { install(extensions, "agent", "agent@localchat.app") }
             .getOrElse { throw IllegalStateException(ExtensionCheck.reason(context, "Page helper", "agent", it)) }
         // The ad blockers are a bonus: if one can't load, the browser still works without it.
-        problems = blockers.mapNotNull { (name, folder, id) -> runCatching { install(extensions, folder, id) }.exceptionOrNull()?.let { ExtensionCheck.reason(context, name, folder, it) } }
+        problems = coroutineScope {
+            blockers.map { (name, folder, id) -> async { runCatching { install(extensions, folder, id) }.exceptionOrNull()?.let { ExtensionCheck.reason(context, name, folder, it) } } }.awaitAll().filterNotNull()
+        }
     }
 
     /** Installs an extension packed into the app, and lets it work in private tabs (all tabs here are private). */

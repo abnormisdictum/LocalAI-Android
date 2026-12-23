@@ -86,6 +86,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
     val conversation = Conversation(session, chatList, feedback, viewModelScope, local = local::unsaved, localWork = local::working, usual = { setups.default })
 
+    /** What the open chat shows: its lines, and the answer being written on this phone. */
+    val lines get() = conversation.lines + conversation.current?.let { local.writing(it.id) }.orEmpty()
+
     /** Writes what the person says into the message box. */
     val dictation = Dictation(app, session, feedback, viewModelScope, draft::dictate)
 

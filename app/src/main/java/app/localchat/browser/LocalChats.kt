@@ -13,7 +13,6 @@ import app.localchat.chat.Completions
 import app.localchat.chat.Line
 import app.localchat.core.BrowserError
 import app.localchat.core.Http
-import app.localchat.core.objects
 import app.localchat.core.text
 import app.localchat.core.texts
 import app.localchat.core.tr
@@ -98,6 +97,9 @@ class LocalChats(
     /** What each tab is doing right now, while it works. */
     private var steps by mutableStateOf(emptyMap<String, String>())
 
+    /** The answer each tab's chat is writing now, as far as it has come. */
+    private var words by mutableStateOf(emptyMap<String, String>())
+
     /** Tabs whose turn is running. */
     private var running by mutableStateOf(emptySet<String>())
 
@@ -126,6 +128,9 @@ class LocalChats(
 
     /** What [chat] is doing here now; null while it waits. */
     fun step(chat: String) = tabs[chat]?.let(steps::get)
+
+    /** The answer being written in [chat] here, as a line of its own; none while there are no words yet. */
+    fun writing(chat: String): List<Line> = listOfNotNull(tabs[chat]?.let(words::get)?.let { Line("assistant", it) })
 
     fun working(chat: String) = tabs[chat] in running
 
@@ -173,7 +178,9 @@ class LocalChats(
         val state = of(chat) ?: return
         if (state.tab in running) return
         val mark = state.messages.length()
-        state.messages.put(Completions.message("user", text))
+        // The time goes with the message, not into the instructions: those stay the same, so the server needn't read the whole chat again.
+        val now = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)", Locale.ENGLISH))
+        state.messages.put(Completions.message("user", "$text\n\n(Sent $now)"))
         add(state, Line("user", text))
         running = running + state.tab
         turns[state.tab] = scope.launch {
@@ -182,16 +189,20 @@ class LocalChats(
                 val agent = state.chat.agentId.takeIf(String::isNotEmpty)?.let { Agents.get(session.http, it).instructions }.orEmpty()
                 val browser = state.tab in browsers
                 val phone = phones[state.tab].orEmpty() intersect rules.allowed()
-                val now = "It is now ${ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)", Locale.ENGLISH))}."
-                val how = listOf(if (browser) BrowserAgent.instructions else "", if (phone.isEmpty()) "" else PhoneAction.INSTRUCTIONS, now)
+                val how = listOf(if (browser) BrowserAgent.instructions else "", if (phone.isEmpty()) "" else PhoneAction.INSTRUCTIONS)
+                val quick = browser && session.quickSteps && settings.reasoningEffort.isBlank()
                 state.messages.put(0, BrowserAgent.system(how + settings.systemPrompt + agent))
                 val answer = BrowserAgent.turn(
-                    session.http, state.chat.model.ifBlank { session.config.model }, state.messages, settings, state.vision,
-                    tools = JSONArray((if (browser) BrowserAgent.tools.objects() else emptyList()) + PhoneAction.tools(phone)),
+                    session.http, state.chat.model.ifBlank { session.config.model }, state.messages,
+                    if (quick) settings.copy(reasoningEffort = "low") else settings,
+                    tools = JSONArray((if (browser) BrowserAgent.tools(state.vision) else emptyList()) + PhoneAction.tools(phone)),
                     act = { tool, args -> act(state, tool, args) },
                     onStep = { steps = steps + (state.tab to it) },
+                    onWords = { words = if (it.isEmpty()) words - state.tab else words + (state.tab to it) },
                     onLine = { add(state, it) },
+                    timed = browser && session.devMode,
                 )
+                words = words - state.tab
                 add(state, Line("assistant", answer))
             } catch (failure: Exception) {
                 // A half-finished exchange would confuse the model next time: keep only the question.
@@ -199,6 +210,7 @@ class LocalChats(
                 if (failure !is CancellationException) feedback.fail(failure)
             } finally {
                 steps = steps - state.tab
+                words = words - state.tab
                 running = running - state.tab
                 onTurnEnd(state.chat.id)
             }

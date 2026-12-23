@@ -201,11 +201,11 @@ class ScreensTest {
         answers["GET /api/chats/c2"] = """{"id":"c2","title":"Trip (browser)","model":"llama-3"}"""
         answers["GET /api/chats/c2/messages"] = """{"messages":[]}"""
         // The model tries to allow the form itself; then, once it was sent, it answers.
-        answers["POST /v1/chat/completions"] = """{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"t1","type":"function","function":{"name":"browser_click","arguments":"{\"element\":1,\"granted\":{\"forms\":true}}"}}]}}]}"""
+        answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"t1","type":"function","function":{"name":"browser_click","arguments":"{\"element\":1,\"granted\":{\"forms\":true}}"}}]},"finish_reason":"tool_calls"}]}"""
         val browser = FakeBrowser(ApplicationProvider.getApplicationContext()) { _, args ->
             val granted = args.getJSONObject("granted")
             if (granted.optString("form") == "key" || granted.getBoolean("forms")) {
-                answers["POST /v1/chat/completions"] = """{"choices":[{"message":{"role":"assistant","content":"Booked it."}}]}"""
+                answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"content":"Booked it."},"finish_reason":"stop"}]}"""
                 JSONObject().put("done", "Clicked “Book”")
             } else JSONObject("""{"ask":{"host":"restaurant.example","form":"Guests: 2","key":"key"}}""")
         }

@@ -2163,5 +2163,14 @@
 "High":"Alto",
 "Back without changes":"Volver sin cambios",
 "%,d characters":"%,d caracteres",
-"A description of the voice is kept on your server, not on this phone.":"Una descripción de la voz se guarda en tu servidor, no en este teléfono."
+"A description of the voice is kept on your server, not on this phone.":"Una descripción de la voz se guarda en tu servidor, no en este teléfono.",
+"(model {} s, step {} s)":"(modelo {} s, paso {} s)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"Desactiva los pasos rápidos si el asistente pulsa lo que no debe. Un chat que fija cuánto pensar conserva su propio ajuste.",
+"Think less while browsing":"Pensar menos al navegar",
+"How it works":"Cómo funciona",
+"Quick steps":"Pasos rápidos",
+"Looked at a picture of the page":"Miró una imagen de la página",
+"Looking at a picture of the page":"Mirando una imagen de la página",
+"Filling in the form":"Rellenando el formulario",
+"How the assistant browses in chats":"Cómo navega el asistente en los chats"
 }

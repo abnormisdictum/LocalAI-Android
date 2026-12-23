@@ -2163,5 +2163,14 @@
 "High":"높음",
 "Back without changes":"변경 없이 뒤로",
 "%,d characters":"%,d자",
-"A description of the voice is kept on your server, not on this phone.":"목소리에 대한 설명은 이 휴대전화가 아니라 내 서버에 보관돼요."
+"A description of the voice is kept on your server, not on this phone.":"목소리에 대한 설명은 이 휴대전화가 아니라 내 서버에 보관돼요.",
+"(model {} s, step {} s)":"(모델 {}초, 단계 {}초)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"어시스턴트가 엉뚱한 것을 누르면 빠른 단계를 끄세요. 생각하는 정도를 따로 정한 채팅은 그 설정을 유지합니다.",
+"Think less while browsing":"탐색하는 동안 덜 생각하기",
+"How it works":"작동 방식",
+"Quick steps":"빠른 단계",
+"Looked at a picture of the page":"페이지 화면을 봤습니다",
+"Looking at a picture of the page":"페이지 화면을 보는 중",
+"Filling in the form":"양식을 채우는 중",
+"How the assistant browses in chats":"채팅에서 어시스턴트가 탐색하는 방식"
 }

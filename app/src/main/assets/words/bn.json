@@ -2163,5 +2163,14 @@
 "High":"বেশি",
 "Back without changes":"পরিবর্তন ছাড়া ফিরে যান",
 "%,d characters":"%,d অক্ষর",
-"A description of the voice is kept on your server, not on this phone.":"কণ্ঠের একটি বিবরণ আপনার সার্ভারে রাখা হয়, এই ফোনে নয়।"
+"A description of the voice is kept on your server, not on this phone.":"কণ্ঠের একটি বিবরণ আপনার সার্ভারে রাখা হয়, এই ফোনে নয়।",
+"(model {} s, step {} s)":"(মডেল {} সে, ধাপ {} সে)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"সহকারী ভুল জায়গায় ক্লিক করলে দ্রুত ধাপ বন্ধ করুন। যে চ্যাটে কতটা ভাবতে হবে ঠিক করা আছে, সেটি নিজের সেটিং রাখে।",
+"Think less while browsing":"ব্রাউজ করার সময় কম ভাবা",
+"How it works":"যেভাবে কাজ করে",
+"Quick steps":"দ্রুত ধাপ",
+"Looked at a picture of the page":"পৃষ্ঠার ছবি দেখেছে",
+"Looking at a picture of the page":"পৃষ্ঠার ছবি দেখছে",
+"Filling in the form":"ফর্ম পূরণ করছে",
+"How the assistant browses in chats":"চ্যাটে সহকারী যেভাবে ব্রাউজ করে"
 }

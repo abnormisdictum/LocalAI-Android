@@ -2163,5 +2163,14 @@
 "High":"高",
 "Back without changes":"不更改并返回",
 "%,d characters":"%,d 个字符",
-"A description of the voice is kept on your server, not on this phone.":"声音的描述保存在你的服务器上，不在这部手机上。"
+"A description of the voice is kept on your server, not on this phone.":"声音的描述保存在你的服务器上，不在这部手机上。",
+"(model {} s, step {} s)":"（模型 {} 秒，步骤 {} 秒）",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"如果助手点错了东西，请关闭快速步骤。自行设定思考程度的聊天会保留自己的设置。",
+"Think less while browsing":"浏览时少思考",
+"How it works":"工作方式",
+"Quick steps":"快速步骤",
+"Looked at a picture of the page":"查看了页面图片",
+"Looking at a picture of the page":"正在查看页面图片",
+"Filling in the form":"正在填写表单",
+"How the assistant browses in chats":"助手在聊天中如何浏览"
 }

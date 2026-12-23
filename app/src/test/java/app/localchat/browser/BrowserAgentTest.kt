@@ -10,8 +10,10 @@ import app.localchat.core.Http
 import app.localchat.core.ServerConfig
 import app.localchat.core.objects
 import com.sun.net.httpserver.HttpServer
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +29,7 @@ class BrowserAgentTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/v1/chat/completions") { exchange ->
             requests += JSONObject(exchange.requestBody.readBytes().decodeToString())
-            val body = """{"choices":[{"message":${replies.removeFirst()}}]}""".toByteArray()
+            val body = replies.removeFirst().toByteArray()
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
@@ -38,27 +40,31 @@ class BrowserAgentTest {
     @After fun stop() = server.stop(0)
 
     @Test fun runsBrowserStepsUntilTheModelAnswers() = runBlocking {
-        replies += """{"role":"assistant","content":null,"tool_calls":[{"id":"t1","type":"function","function":{"name":"browser_open","arguments":"{\"url\":\"example.com\"}"}}]}"""
-        replies += """{"role":"assistant","content":"Done, the page says hello."}"""
+        replies += stream("""{"role":"assistant","reasoning":"Let me "}""", """{"reasoning":"look"}""", call(0, "browser_open", """{"url":"""), """{"tool_calls":[{"index":0,"function":{"arguments":"\"example.com\"}"}}]}""")
+        replies += stream("""{"content":"Done, the "}""", """{"content":"page says hello."}""")
         val messages = BrowserAgent.start(listOf(Line("user", "Earlier"), Line("tool", "skipped"), Line("assistant", "Sure")))
         messages.put(Completions.message("user", "Open example.com"))
         val steps = mutableListOf<String>()
         val lines = mutableListOf<Line>()
+        val words = mutableListOf<String>()
         val answer = BrowserAgent.turn(
-            http, "llama", messages, ChatSettings(temperature = 0.2, reasoningEffort = "low"), vision = true,
+            http, "llama", messages, ChatSettings(temperature = 0.2, reasoningEffort = "low"), JSONArray(BrowserAgent.tools(vision = true)),
             act = { tool, args -> JSONObject().put("done", "Opened ${args.getString("url")}").put("title", tool).put("screenshot", "AAAA") },
-            onStep = steps::add, onLine = lines::add,
+            onStep = steps::add, onWords = words::add, onLine = lines::add,
         )
         assertEquals("Done, the page says hello.", answer)
         assertEquals(listOf("Opening example.com"), steps)
         assertEquals(listOf(Line("tool", "Browser: Opened example.com")), lines)
-        assertEquals(6, requests.first().getJSONArray("tools").length())
+        assertEquals("Done, the page says hello.", words.last())
+        assertTrue(requests.first().getBoolean("stream"))
+        assertEquals(8, requests.first().getJSONArray("tools").length())
         assertEquals(0.2, requests.first().getDouble("temperature"), 0.0)
         assertEquals("low", requests.first().getString("reasoning_effort"))
         assertFalse(requests.first().has("top_p"))
         // system, user, assistant, user: the tool line from the earlier chat is left out.
         assertEquals(4, requests.first().getJSONArray("messages").length())
         val second = requests.last().getJSONArray("messages")
+        assertEquals("Let me look", second.getJSONObject(4).getString("reasoning")) // the server gets the model's thoughts back
         val toolResult = second.getJSONObject(5)
         assertEquals("tool", toolResult.getString("role"))
         assertEquals("t1", toolResult.getString("tool_call_id"))
@@ -66,10 +72,52 @@ class BrowserAgentTest {
         assertTrue(second.getJSONObject(6).get("content") is JSONArray) // the picture, for a model that can see
     }
 
+    /** A streamed reply made of [deltas]. */
+    private fun stream(vararg deltas: String) =
+        deltas.joinToString("") { """data: {"choices":[{"delta":$it}]}""" + "\n\n" } + """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n"
+
+    private fun call(index: Int, name: String, arguments: String) =
+        """{"tool_calls":[{"index":$index,"id":"t${index + 1}","type":"function","function":{"name":"$name","arguments":${JSONObject.quote(arguments)}}}]}"""
+
+    @Test fun stepsForAPageThatIsGoneAreNotDone() = runBlocking {
+        replies += stream("""{"content":"I'll sign up."}""", call(0, "browser_type", """{"element":1,"text":"Sam","more":false}"""), call(1, "browser_click", """{"element":2}"""), call(2, "browser_click", """{"element":3}"""))
+        replies += stream("""{"content":"Done."}""")
+        val messages = BrowserAgent.start(emptyList()).put(Completions.message("user", "Sign up"))
+        val done = mutableListOf<Pair<Int, Boolean>>()
+        val lines = mutableListOf<Line>()
+        BrowserAgent.turn(
+            http, "llama", messages, ChatSettings(), JSONArray(BrowserAgent.tools(vision = false)),
+            act = { _, args ->
+                done += args.getInt("element") to args.getBoolean(Tab.MORE)
+                JSONObject().put("done", "ok").apply { if (args.getInt("element") == 2) put(Tab.CHANGED, true).put("page", "The next page") }
+            },
+            onStep = {}, onWords = {}, onLine = lines::add,
+        )
+        assertEquals(listOf(1 to true, 2 to true), done) // the app says whether more follows, not the model
+        assertEquals(listOf("assistant", "tool", "tool"), lines.map(Line::role))
+        val seen = requests.last().getJSONArray("messages").objects().filter { it.getString("role") == "tool" }.map { it.getString("content") }
+        assertEquals(3, seen.size)
+        assertTrue("The next page" in seen[1]) // still in full, though a refused step came after it
+        assertTrue("Not done" in seen[2])
+    }
+
+    @Test fun anAnswerThatBreaksOffIsAFailure() = runBlocking {
+        replies += """data: {"choices":[{"delta":{"content":"The price is"}}]}""" + "\n\n"
+        val answer = runCatching { Completions.stream(http, Completions.request("llama", JSONArray())).toList() }
+        assertTrue(answer.exceptionOrNull() is IOException)
+    }
+
+    @Test fun picturesAreOnlyForModelsThatSee() {
+        val names = BrowserAgent.tools(vision = false).map { it.getJSONObject("function").getString("name") }
+        assertFalse("browser_picture" in names)
+        assertEquals(names.toSet() + "browser_picture", BrowserAgent.names)
+    }
+
     @Test fun keepsOnlyTheNewestPageInFull() {
         val picture = { JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "image_url"))) }
-        val page = { done: String -> Completions.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("text", "long page text").toString()) }
-        val messages = JSONArray().put(page("Opened a.b")).put(picture()).put(page("Clicked “Go”")).put(picture())
+        val page = { done: String -> Completions.message("tool", JSONObject().put("done", done).put("url", "https://a.b/").put("page", "long page text").toString()) }
+        val refused = Completions.message("tool", """{"error":"Not done"}""")
+        val messages = JSONArray().put(page("Opened a.b")).put(picture()).put(page("Clicked “Go”")).put(picture()).put(refused)
         BrowserAgent.compact(messages)
         assertTrue(messages.getJSONObject(1).get("content") is String)
         assertTrue(messages.getJSONObject(3).get("content") is JSONArray)
@@ -82,7 +130,7 @@ class BrowserAgentTest {
     }
 
     @Test fun scrollCanTargetAnAreaOrElement() {
-        val scroll = BrowserAgent.tools.objects().map { it.getJSONObject("function") }.first { it.getString("name") == "browser_scroll" }
+        val scroll = BrowserAgent.tools(vision = false).map { it.getJSONObject("function") }.first { it.getString("name") == "browser_scroll" }
         val parameters = scroll.getJSONObject("parameters")
         assertTrue(parameters.getJSONObject("properties").has("element"))
         assertEquals(0, parameters.getJSONArray("required").length())
