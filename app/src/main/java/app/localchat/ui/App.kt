@@ -1,6 +1,14 @@
 package app.localchat.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -115,10 +123,34 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         LaunchedEffect(vm.goTo) { vm.goTo?.let { if (connected) walk(trail.to(it)); vm.goTo = null } }
         // Another server, key or proxy: every screen reads afresh, nothing of the last one is shown.
         key(vm.session.config.baseUrl, vm.session.config.apiKey, vm.session.config.headers) {
-            if (connected) Screen(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else WelcomeScreen(vm)
+            if (connected) Screens(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else WelcomeScreen(vm)
         }
     }
 }
+
+/**
+ * The page at the end of [trail], moving in as it opens: a page further on slides over the one before,
+ * Back slides it away again, and the places of the dock fade into each other.
+ */
+@Composable
+private fun Screens(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) = AnimatedContent(
+    trail,
+    transitionSpec = {
+        val from = initialState.pages.size
+        val to = targetState.pages.size
+        val aside = { width: Int -> width / 8 }
+        when {
+            initialState.here.place in Trail.DOCK && targetState.here.place in Trail.DOCK -> ContentTransform(fadeIn(), ExitTransition.KeepUntilTransitionsFinished, to.toFloat(), null)
+            to >= from -> ContentTransform(fadeIn() + slideInHorizontally(initialOffsetX = aside), ExitTransition.KeepUntilTransitionsFinished, to.toFloat(), null)
+            else -> ContentTransform(EnterTransition.None, fadeOut() + slideOutHorizontally(targetOffsetX = aside), to.toFloat(), null)
+        }
+    },
+    contentKey = { if (it.here.place == Place.CHAT || it.overChat) "" else it.here.write() },
+    label = "page",
+) { Screen(vm, it, pages, go, back) }
+
+/** Whether a file stands over the chat it was opened from. */
+private val Trail.overChat get() = here.place == Place.FILE && back()?.here?.place == Place.CHAT
 
 /** The page at the end of [trail]; [back] leads to the one before it. The [pages] on the way stay as they were, for coming back to. */
 @Composable
@@ -126,11 +158,10 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
     val http = vm.session.http
     val here = trail.here
     val dock: @Composable () -> Unit = { Dock(when (here.place) { Place.INBOX -> Place.MORE; Place.AUTOMATIONS -> Place.AGENTS; else -> here.place }, vm.inbox.mail.count, go) }
-    val overChat = here.place == Place.FILE && trail.back()?.here?.place == Place.CHAT
-    if (here.place == Place.CHAT || overChat) return Box {
+    if (here.place == Place.CHAT || trail.overChat) return Box {
         // The chat stays under a file opened from it, so it is where it was when the file is closed.
-        Box(if (overChat) Modifier.clearAndSetSemantics {} else Modifier) { ChatScreen(vm, go) }
-        if (overChat) key(here) { FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = false) }, onBack = back) }
+        Box(if (trail.overChat) Modifier.clearAndSetSemantics {} else Modifier) { ChatScreen(vm, go) }
+        if (trail.overChat) key(here) { FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = false) }, onBack = back) }
     }
     pages.SaveableStateProvider(here.write()) {
         when (here.place) {

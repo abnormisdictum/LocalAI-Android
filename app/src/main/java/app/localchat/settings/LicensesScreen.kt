@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -28,7 +27,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -40,7 +38,10 @@ import app.localchat.ui.Hint
 import app.localchat.ui.ListHeader
 import app.localchat.ui.ListPadding
 import app.localchat.ui.PanelRow
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
+import app.localchat.ui.group
+import app.localchat.ui.tile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,7 +63,7 @@ fun LicensesScreen(onBack: () -> Unit) {
                 item { Hint(tr("This app is built with the work of these projects. Tap one to read its license. Every text here is inside the app.")) }
                 Notices.all.groupBy { it.group }.forEach { (group, notices) ->
                     item(group) { ListHeader(tr(group)) }
-                    items(notices, key = { it.name }) { NoticeRow(it) { open = it.name } }
+                    group(notices, key = { it.name }) { NoticeRow(it) { open = it.name } }
                 }
             }
         }
@@ -74,8 +75,8 @@ fun LicensesScreen(onBack: () -> Unit) {
 private fun NoticeRow(notice: Notice, onClick: () -> Unit) = ListItem(
     supportingContent = { Text(notice.author) },
     trailingContent = { LicenseChip(notice.license) },
-    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = Modifier.padding(vertical = 3.dp).clip(MaterialTheme.shapes.large).clickable(onClick = onClick),
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    modifier = Modifier.tile().clickable(onClick = onClick),
 ) { Text(notice.name) }
 
 @Composable
@@ -95,7 +96,7 @@ private fun NoticePage(notice: Notice, onMore: () -> Unit, onBack: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Plate {
                 SelectionContainer {
                     Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Fact(tr("License"), notice.license)

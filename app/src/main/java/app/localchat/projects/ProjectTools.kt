@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -36,6 +35,7 @@ import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListPadding
 import app.localchat.ui.Panel
+import app.localchat.ui.group
 
 /**
  * A project's two tool lists, as on the web: what it attaches (always on in its chats and agents) and
@@ -107,7 +107,7 @@ private fun AddTool(kind: ToolKind, choices: List<ToolChoice>, onAdd: (String) -
         item { Text(tr("Add to {}", kind.title.lowercase()), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp)) }
         item { FilterField(query, { query = it }, tr("Find or type a name")) }
         if (choices.isEmpty()) item { Hint(tr("Nothing installed to pick from. Type a name instead.")) }
-        items(found, key = { it.value }) { choice ->
+        group(found, key = { it.value }) { choice ->
             Item(choice.label, Icons.Outlined.Add, listOfNotNull(choice.value.takeIf { it != choice.label }, tr("Off now").takeUnless { choice.usable }).joinToString(" · "), onClick = { onAdd(choice.value) })
         }
         if (typed.isNotEmpty() && choices.none { it.value == typed }) item {

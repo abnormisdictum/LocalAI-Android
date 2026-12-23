@@ -1,8 +1,6 @@
 package app.localchat.create
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -24,8 +22,6 @@ import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.outlined.ZoomOutMap
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -53,9 +49,11 @@ import app.localchat.core.Place
 import app.localchat.core.all
 import app.localchat.core.tr
 import app.localchat.server.Models
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.LocalAccess
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import app.localchat.ui.Stack
 import app.localchat.ui.Status
@@ -125,7 +123,7 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            going.forEach { making -> Item(making.order.title(), making.order.craft.icon, tr("Being made"), onClick = { go(making(making.order)) }) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) } }
+            Group(going) { making -> Item(making.order.title(), making.order.craft.icon, tr("Being made"), onClick = { go(making(making.order)) }) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) } }
             Status(work)
             val made = work.data.orEmpty()
             if (made.isNotEmpty()) {
@@ -145,13 +143,7 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
 private const val SHOWN = 12
 
 @Composable
-private fun MakerTile(title: String, line: String, icon: ImageVector, ready: Boolean, modifier: Modifier, onClick: () -> Unit) = Card(
-    onClick = onClick,
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = if (ready) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent),
-    border = if (ready) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = modifier,
-) {
+private fun MakerTile(title: String, line: String, icon: ImageVector, ready: Boolean, modifier: Modifier, onClick: () -> Unit) = Plate(modifier, color = if (ready) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent, onClick = onClick) {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(icon, null, tint = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         Text(title, style = MaterialTheme.typography.titleSmall)

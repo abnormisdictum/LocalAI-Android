@@ -45,6 +45,7 @@ import app.localchat.phone.Shared
 import app.localchat.ui.Buttons
 import app.localchat.ui.DeleteButton
 import app.localchat.ui.Field
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -134,7 +135,7 @@ private fun Placements(http: Http) {
         if (remote.data == null) return@Stack
         val (places, models) = remote.data?.first ?: return@Stack Alone()
         Hint(tr("A model without a rule runs where there is room."))
-        places.forEach { place ->
+        Group(places) { place ->
             Item(place.model, Icons.Outlined.Memory, place.shown, onClick = { editing = place }) { DeleteButton(tr("the rule for {}", place.model)) { remote.act { Cluster.unplace(http, place.model) } } }
         }
         val rest = models - places.map(Placement::model).toSet()
@@ -175,7 +176,7 @@ private fun Shared(http: Http) {
             else -> Item(tr("Pair a device"), Icons.Outlined.QrCode2, tr("Shows a QR code for 10 minutes"), onClick = { naming = true })
         }
         ListHeader(when (sharing.devices.size) { 0 -> tr("No paired devices"); 1 -> tr("1 paired device"); else -> tr("{} paired devices", sharing.devices.size) })
-        sharing.devices.forEach { device ->
+        Group(sharing.devices) { device ->
             Item(device.name, if (device.kind == "remote") Icons.Outlined.Dns else Icons.Outlined.Devices, listOf(if (device.online) tr("Connected") else tr("Not connected"), device.owner).filter(String::isNotEmpty).joinToString(" · ")) {
                 DeleteButton(device.name) { remote.act { Cluster.unpair(http, device) } }
             }

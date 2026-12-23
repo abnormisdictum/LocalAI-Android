@@ -80,6 +80,7 @@ import app.localchat.ui.Confirm
 import app.localchat.ui.DeleteButton
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -91,6 +92,7 @@ import app.localchat.ui.PanelRow
 import app.localchat.ui.Section
 import app.localchat.ui.SideButton
 import app.localchat.ui.SwitchRow
+import app.localchat.ui.group
 import app.localchat.ui.rememberCopy
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.flow.filter
@@ -120,7 +122,7 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
         tabs()
         LazyColumn(state = place, contentPadding = ListPadding) {
             if (runs) {
-                items(data?.runs.orEmpty(), key = { (_, run) -> run.id }) { (automation, run) ->
+                group(data?.runs.orEmpty(), key = { (_, run) -> run.id }) { (automation, run) ->
                     RunItem(run, automation.name) { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else if (run.chat.isNotEmpty()) vm.openChat(run.chat) else go(Page(Place.AUTOMATION, automation.key)) }
                 }
                 if (data?.runs?.isEmpty() == true) item { Nothing(tr("Nothing has run yet. Each time an automation runs, it shows here with what came of it.")) }
@@ -132,7 +134,7 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
                     AskCard(ask, "", onYes = { answer(true) }, onNo = { answer(false) }, onReply = {})
                 }
             }
-            items(data?.all.orEmpty(), key = Automation::key) { automation ->
+            group(data?.all.orEmpty(), key = Automation::key) { automation ->
                 Item(automation.name, automation.icon, automation.line(agents), onClick = { go(Page(Place.AUTOMATION, automation.key)) }, trailing = {
                     // Without a trigger there is nothing to turn on: only a hand starts it.
                     if (automation.start != Start.HAND) Switch(automation.on, onCheckedChange = { on -> remote.act { Automations.turn(http, automation, on) } }, Modifier.semantics { contentDescription = automation.name })
@@ -243,7 +245,7 @@ fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () 
             }
             item { ListHeader(tr("Runs")) }
             val runs = remote.data?.first?.second.orEmpty()
-            items(runs, key = Run::id) { run -> RunItem(run, run.label, onClick = { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else vm.openChat(run.chat) }.takeIf { run.steps || run.chat.isNotEmpty() }) }
+            item { Group(runs) { run -> RunItem(run, run.label, onClick = { if (run.steps) go(Page(Place.RUN, run.id, automation.key)) else vm.openChat(run.chat) }.takeIf { run.steps || run.chat.isNotEmpty() }) } }
             if (runs.isEmpty()) item { Hint(tr("It hasn't run yet.")) }
         }
     }

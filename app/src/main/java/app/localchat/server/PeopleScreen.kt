@@ -2,7 +2,6 @@ package app.localchat.server
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -63,6 +62,7 @@ import app.localchat.ui.Stack
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
+import app.localchat.ui.group
 import app.localchat.ui.rememberCopy
 import app.localchat.ui.rememberRemote
 import app.localchat.ui.rememberShare
@@ -80,7 +80,7 @@ fun PeopleScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         Tabs(tab, tr("People {}", people.size), tr("Invites {}", invites.size)) { tab = it }
         LazyColumn(contentPadding = ListPadding) {
             if (tab == 0) {
-                items(people.sortedByDescending(Person::waits), key = Person::id) { person ->
+                group(people.sortedByDescending(Person::waits), key = Person::id) { person ->
                     Item(person.name, Icons.Outlined.Person, listOf(about(person), tr("that is you").takeIf { person.id == me.data }.orEmpty()).filter(String::isNotEmpty).joinToString(" · "), onClick = { onOpen(Page(Place.PERSON, person.id)) }) {
                         if (person.waits) TextButton(onClick = { remote.act { People.let(http, person.id, true) } }) { Text(tr("Approve")) }
                         else Text(if (person.off) tr("Off") else if (person.admin) tr("Admin") else "", style = MaterialTheme.typography.labelMedium)
@@ -90,7 +90,7 @@ fun PeopleScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
                 item { Hint(tr("Sharing folders and add-on data stays on the web page: LocalAI refuses it from apps.")) }
             } else {
                 if (invites.isEmpty() && remote.data != null) item { Hint(tr("No invitation is open.")) }
-                items(invites, key = Invite::id) { InviteItem(it) { remote.act { People.cancel(http, it) } } }
+                group(invites, key = Invite::id) { InviteItem(it) { remote.act { People.cancel(http, it) } } }
             }
         }
     }

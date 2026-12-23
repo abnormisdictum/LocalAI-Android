@@ -104,7 +104,7 @@ import kotlin.concurrent.thread
  */
 @Composable
 fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose: () -> Unit) =
-    ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.background) {
         val context = LocalContext.current
         val search = rememberTextFieldState()
         var filter by rememberSaveable { mutableStateOf("") }

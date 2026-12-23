@@ -17,7 +17,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.core.content.edit
@@ -52,6 +51,7 @@ import app.localchat.ui.AppTheme
 import app.localchat.ui.Item
 import app.localchat.ui.ListPadding
 import app.localchat.ui.Section
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -204,7 +204,7 @@ class AutomationWidgetActivity : ComponentActivity() {
                     val automations = rememberRemote { Automations.list(http) }
                     Section(tr("Which automation?"), ::finish, automations) {
                         LazyColumn(contentPadding = ListPadding) {
-                            items(automations.data.orEmpty()) { automation ->
+                            group(automations.data.orEmpty()) { automation ->
                                 Item(automation.name, Icons.Outlined.Bolt, automation.summary, onClick = {
                                     AutomationWidget.chosen(this@AutomationWidgetActivity).edit { putString("$id", automation.key) }
                                     Widget.refresh(this@AutomationWidgetActivity)

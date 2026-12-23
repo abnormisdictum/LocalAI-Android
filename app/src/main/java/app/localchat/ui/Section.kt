@@ -41,16 +41,17 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.PriorityHigh
+import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -58,7 +59,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -74,7 +74,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -86,18 +90,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,9 +118,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
- * The frame every screen shares: a large title that shrinks on scroll, a back arrow or the [dock],
- * actions, an optional floating [button], progress and errors. The arrow and Android's Back both do
- * [onBack], after asking when there are [edited] fields that weren't saved.
+ * The frame every screen shares: a short header with its title, a back arrow or the [dock], actions,
+ * an optional floating [button], progress and errors. Pulling the page down loads its [remote] again.
+ * The arrow and Android's Back both do [onBack], after asking when there are [edited] fields that
+ * weren't saved.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,7 +135,6 @@ fun Section(
     button: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var leaving by remember { mutableStateOf(false) }
     val back = onBack?.let { { if (edited) leaving = true else it() } }
     BackHandler(enabled = back != null) { back?.invoke() }
@@ -137,23 +144,45 @@ fun Section(
         floatingActionButton = button,
         bottomBar = { dock?.let { Box(Modifier.navigationBarsPadding()) { it() } } },
         topBar = {
-            LargeTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            TopAppBar(
+                title = {
+                    // The main places have a larger title than the pages below them.
+                    val style = if (back == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+                    Text(title, Modifier.semantics { heading() }, style = style, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 navigationIcon = { back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } } },
                 actions = actions,
-                scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            remote?.let { Status(it) }
-            content()
+        // Fields being filled in are not swept away by a careless pull.
+        Pulled(remote, enabled = !edited, Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize()) {
+                remote?.let { Problem(it) }
+                content()
+            }
         }
+    }
+}
+
+/** A page whose [remote] is loaded again when it is pulled down, while that is [enabled]; other work of the remote shows as a line at the top that moves nothing. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Pulled(remote: Remote<*>?, enabled: Boolean, modifier: Modifier, page: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val touch = LocalHapticFeedback.current
+    val state = rememberPullToRefreshState()
+    var pulled by remember { mutableStateOf(false) }
+    val reload = {
+        touch.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        scope.launch { pulled = true; remote?.reload()?.join(); pulled = false }
+        Unit
+    }
+    Box(modifier.pullToRefresh(pulled, state, enabled = enabled && remote != null, onRefresh = reload)) {
+        page()
+        if (remote?.busy == true && !pulled) LinearProgressIndicator(Modifier.fillMaxWidth())
+        PullToRefreshDefaults.Indicator(state, pulled, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -169,8 +198,11 @@ val ListPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom =
 @Composable
 fun Status(remote: Remote<*>) {
     if (remote.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    remote.error?.let { ErrorBanner(it, onAction = { remote.reload(); Unit }.takeIf { remote.data == null }) }
+    Problem(remote)
 }
+
+@Composable
+private fun Problem(remote: Remote<*>) = remote.error?.let { ErrorBanner(it, onAction = { remote.reload(); Unit }.takeIf { remote.data == null }) } ?: Unit
 
 /** An error, in the theme's error colours with its icon; [onAction] adds a button, named [action]. */
 @Composable
@@ -202,7 +234,7 @@ fun NoticeBanner(text: String, action: String = "", onAction: (() -> Unit)? = nu
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
 
-/** One entry of a list, on a soft rounded tile: an icon in a tinted circle, a title, an optional detail line and trailing controls. */
+/** One entry of a list: an icon in a [tint]ed circle, a title, an optional detail line and trailing controls. In a [Group] it shares the card with its neighbours. */
 @Composable
 fun Item(
     title: String,
@@ -211,15 +243,16 @@ fun Item(
     onClick: (() -> Unit)? = null,
     onHold: (() -> Unit)? = null,
     picked: Boolean = false,
+    tint: Tint = meaning(icon),
     trailing: @Composable () -> Unit = {},
 ) = ListItem(
     supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
-    leadingContent = { Badge(if (picked) Icons.Outlined.Check else icon) },
+    leadingContent = { Badge(if (picked) Icons.Outlined.Check else icon, tint) },
     trailingContent = trailing,
-    colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
+    verticalAlignment = Alignment.CenterVertically,
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     modifier = Modifier
-        .padding(vertical = 3.dp)
-        .clip(MaterialTheme.shapes.large)
+        .tile(if (picked) MaterialTheme.colorScheme.secondaryContainer else Color.Unspecified)
         .then(onClick?.let { Modifier.combinedClickable(onLongClickLabel = tr("Choose several").takeIf { onHold != null }, onLongClick = onHold, onClick = it) } ?: Modifier)
         .then(if (picked) Modifier.semantics { selected = true } else Modifier),
 ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -229,11 +262,7 @@ fun Item(
 fun Panel(title: String, icon: ImageVector, summary: String = "", startOpen: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(title) { mutableStateOf(startOpen) }
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-    ) {
+    Plate(Modifier.fillMaxWidth().animateContentSize()) {
         ListItem(
             leadingContent = { Badge(icon) },
             supportingContent = summary.takeIf { it.isNotBlank() }?.let { { Text(it) } },
@@ -252,7 +281,7 @@ fun PanelRow(title: String, detail: String, icon: ImageVector? = null, onClick: 
     supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it) } },
     trailingContent = { if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) else trailing() },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    modifier = Modifier.clip(MaterialTheme.shapes.medium).then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
+    modifier = Modifier.tile().then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier),
 ) { Text(title) }
 
 /** A row that is a switch as a whole: tapping it anywhere sets it, and a screen reader reads its [title] with it. One that isn't [free] can't be moved. */
@@ -267,12 +296,27 @@ fun SwitchRow(title: String, detail: String, icon: ImageVector? = null, on: Bool
 
 /** Makes a whole row a switch that is [on]; one that isn't [free] can't be moved. */
 @Composable
-fun Modifier.toggle(on: Boolean, free: Boolean = true, onSet: (Boolean) -> Unit) = clip(MaterialTheme.shapes.medium).toggleable(on, enabled = free, role = Role.Switch, onValueChange = onSet)
+fun Modifier.toggle(on: Boolean, free: Boolean = true, onSet: (Boolean) -> Unit): Modifier {
+    val touch = LocalHapticFeedback.current
+    return tile().toggleable(on, enabled = free, role = Role.Switch) {
+        touch.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        onSet(it)
+    }
+}
 
-/** An icon on a soft circle of the theme's secondary colour. */
+/** An icon on a soft circle of its [tint]. */
 @Composable
-fun Badge(icon: ImageVector) = Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-    Icon(icon, null, Modifier.padding(8.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+fun Badge(icon: ImageVector, tint: Tint = meaning(icon)) {
+    val (behind, front) = tint.pair(dark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    Icon(icon, null, Modifier.background(behind, CircleShape).padding(8.dp).size(24.dp), tint = front)
+}
+
+/** The colour of an icon that says how something is. */
+private fun meaning(icon: ImageVector) = when (icon) {
+    Icons.Outlined.ErrorOutline, Icons.Outlined.ReportProblem -> Tint.RED
+    Icons.Outlined.PriorityHigh -> Tint.CLAY
+    Icons.Outlined.CheckCircle -> Tint.GREEN
+    else -> Tint.STONE
 }
 
 /** What an empty list shows: a large icon and a hint. */
@@ -319,8 +363,8 @@ fun FilterField(value: String, onChange: (String) -> Unit, label: String, modifi
 fun ListHeader(text: String) = Text(
     text,
     style = MaterialTheme.typography.titleSmall,
-    color = MaterialTheme.colorScheme.primary,
-    modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 6.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
 )
 
 /** A dialog asking for one line of text, such as a new name; with [suggest], a button fills it in. */

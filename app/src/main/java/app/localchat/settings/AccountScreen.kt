@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -53,6 +52,7 @@ import app.localchat.ui.Panel
 import app.localchat.ui.PanelRow
 import app.localchat.ui.SecretField
 import app.localchat.ui.Section
+import app.localchat.ui.group
 import app.localchat.ui.rememberCopy
 import app.localchat.ui.rememberRemote
 
@@ -112,7 +112,7 @@ fun ApiKeysScreen(http: Http, onBack: () -> Unit) {
     }) {
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.Key, tr("No API keys yet. A key lets another app or script use LocalAI as you."))
         LazyColumn(contentPadding = ListPadding) {
-            items(remote.data.orEmpty(), key = { it.id }) { key -> KeyItem(key) { remote.act { Account.revokeKey(http, key) } } }
+            group(remote.data.orEmpty(), key = { it.id }) { key -> KeyItem(key) { remote.act { Account.revokeKey(http, key) } } }
         }
     }
     if (making) NewKeyDialog(onDismiss = { making = false }) { name, expiry ->

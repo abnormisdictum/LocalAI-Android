@@ -70,7 +70,6 @@ import app.localchat.chat.PendingFile
 import app.localchat.chat.fileIcon
 import app.localchat.chat.pending
 import app.localchat.core.Http
-import app.localchat.core.number
 import app.localchat.core.start
 import app.localchat.core.text
 import app.localchat.core.tr
@@ -90,6 +89,7 @@ import app.localchat.ui.ListPadding
 import app.localchat.ui.Remote
 import app.localchat.ui.Section
 import app.localchat.ui.Status
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -236,9 +236,9 @@ private fun Folder(http: Http, folder: String, listing: Remote<Listing>, place: 
         }
     }
     LazyColumn(state = place, contentPadding = ListPadding) {
-        items(here.own, key = { it.path }) { row(it) }
+        group(here.own, key = { it.path }) { row(it) }
         if (here.managed.isNotEmpty()) item { ListHeader(tr("Managed by LocalAI")) }
-        items(here.managed, key = { it.path }) { row(it) }
+        group(here.managed, key = { it.path }) { row(it) }
     }
 }
 
@@ -369,7 +369,7 @@ private fun Walk(http: Http, start: String, title: (String) -> String, onDismiss
                 Status(listing)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     if (at != Files.HOME) item { Item(tr("Up to {}", Files.name(Files.parent(at))), Icons.Outlined.ArrowUpward, onClick = { at = Files.parent(at) }) }
-                    items(listing.data?.let { it.own + it.managed }.orEmpty().filter(offered), key = { it.path }) { entry -> Item(entry.name, icon(entry), onClick = { if (entry.folder) at = entry.path else onFile(entry.path) }) }
+                    group(listing.data?.let { it.own + it.managed }.orEmpty().filter(offered), key = { it.path }) { entry -> Item(entry.name, icon(entry), onClick = { if (entry.folder) at = entry.path else onFile(entry.path) }) }
                 }
             }
         },
@@ -431,7 +431,7 @@ private fun Found(http: Http, words: String, folder: String, onFolder: (String) 
     val hits = found ?: return
     LazyColumn(contentPadding = ListPadding) {
         if (hits.hits.isEmpty() && !remote.busy) item { Hint(tr("Nothing found for “{}”.", words)) }
-        items(hits.hits) { hit ->
+        group(hits.hits) { hit ->
             Item(Files.name(hit.path), if (hit.folder) Icons.Outlined.Folder else icon(hit.path), listOf(Files.name(Files.parent(hit.path)), hit.place, hit.snippet).filter(String::isNotEmpty).joinToString(" · "), onClick = { if (hit.folder) onFolder(hit.path) else onFile(hit.path) })
         }
         if (hits.reading > 0) item { Hint(tr("Your server is still reading {} documents. Search again in a moment to find more.", hits.reading)) }
@@ -450,7 +450,7 @@ private fun SharedFolders(http: Http) {
     val folders = remote.data ?: return
     LazyColumn(contentPadding = ListPadding) {
         item { Hint(if (folders.isEmpty()) tr("Nobody shares a folder with you.") else tr("Your chats can use the files in these folders. LocalAI doesn't let apps look inside them.")) }
-        items(folders, key = { it.id }) { folder ->
+        group(folders, key = { it.id }) { folder ->
             Item(folder.name, Icons.Outlined.FolderShared, listOfNotNull(folder.owner.takeIf(String::isNotEmpty)?.let { tr("From {}", it) }, if (folder.canWrite) tr("Can edit") else tr("View only")).joinToString(" · "))
         }
         item { TextButton(onClick = { http.webPage("/app/files")?.let(browser::openUri) }) { Text(tr("Share a folder on LocalAI's web page")) } }
@@ -478,7 +478,7 @@ private fun Trash(http: Http, changed: Int, onRestored: () -> Unit) {
     if (trash.items.isEmpty()) return EmptyState(Icons.Outlined.Delete, tr("The Trash is empty."))
     LazyColumn(contentPadding = ListPadding) {
         item { TextButton(onClick = { remote.act { doomed = Doomed(null, "", Files.weigh(http, null)) } }) { Text(tr("Empty the Trash")) } }
-        items(trash.items, key = { it.rev }) { item ->
+        group(trash.items, key = { it.rev }) { item ->
             Item(names(item.paths).ifEmpty { item.title }, item.paths.firstOrNull()?.let(::icon) ?: Icons.Outlined.Delete, origin(item)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { undoing.undo(item.rev).invokeOnCompletion { onRestored() } }) { Text(tr("Restore")) }
@@ -511,7 +511,7 @@ fun History(http: Http, path: String, changed: Int = 0, onUndone: () -> Unit = {
     val changes = remote.data ?: return
     if (changes.isEmpty()) return EmptyState(Icons.Outlined.History, tr("No changes yet."))
     LazyColumn(contentPadding = ListPadding) {
-        items(changes, key = { it.rev }) { change ->
+        group(changes, key = { it.rev }) { change ->
             Item(what(change), Icons.Outlined.History, listOf(who(change.kind), ago(change.at)).filter(String::isNotEmpty).joinToString(" · ")) {
                 if (change.kind != "undo") TextButton(onClick = { undoing.undo(change.rev).invokeOnCompletion { onUndone() } }) { Text(tr("Undo")) }
             }

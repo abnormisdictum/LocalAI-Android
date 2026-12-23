@@ -39,6 +39,7 @@ import app.localchat.skills.Skill
 import app.localchat.skills.SkillItem
 import app.localchat.skills.Skills
 import app.localchat.ui.ActionButton
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -68,7 +69,7 @@ fun ProjectFiles(http: Http, project: Project, onOpen: (folder: Boolean, path: S
     Status(files)
     val all = files.data?.let { it.own + it.managed }.orEmpty()
     if (files.data != null && all.isEmpty()) Hint(tr("No files yet."))
-    all.forEach { Item(it.name, if (it.folder) Icons.Outlined.Folder else Icons.Outlined.Description, ago(it.modified), onClick = { onOpen(it.folder, it.path) }) }
+    Group(all) { Item(it.name, if (it.folder) Icons.Outlined.Folder else Icons.Outlined.Description, ago(it.modified), onClick = { onOpen(it.folder, it.path) }) }
 }
 
 /** The skills that only this project's chats and agents have. */
@@ -79,7 +80,7 @@ fun ProjectSkills(http: Http, project: Project, onNew: () -> Unit, onOpen: (Skil
     if (project.skillsBlocked) NoticeBanner(tr("These skills are off while someone else may change the project's folder."))
     Status(skills)
     if (skills.data?.isEmpty() == true) Hint(tr("No skills of its own yet."))
-    skills.data.orEmpty().forEach { skill -> SkillItem(skill) { onOpen(skill) } }
+    Group(skills.data.orEmpty()) { skill -> SkillItem(skill) { onOpen(skill) } }
 }
 
 /** What runs by itself with this project's agents, and what its chats repeat; [onNew] gets the agent a new automation starts with. */
@@ -94,12 +95,12 @@ fun ProjectAutomations(http: Http, project: Project, onNew: (ProjectAgent) -> Un
     if (project.archived) Hint(tr("The project is archived, so nothing here runs."))
     else if (agents.isEmpty()) Hint(tr("Make an agent in this project first: an automation needs one."))
     if (all.automations.isEmpty() && all.loops.isEmpty()) Hint(tr("Nothing runs by itself here yet."))
-    all.automations.forEach {
+    Group(all.automations) {
         val how = if (!it.on) tr("Off") else moment(it.next).let { next -> if (next.isEmpty()) tr("On") else tr("Next: {}", next) }
         Item(it.name, if (it.steps) Icons.Outlined.AccountTree else Icons.Outlined.Bolt, listOf(how, it.agent).filter(String::isNotBlank).joinToString(" · "), onClick = { onOpen(it.key) }.takeIf { _ -> may })
     }
     if (all.loops.isNotEmpty()) ListHeader(tr("Repeated in chats"))
-    all.loops.forEach { Item(it.prompt, Icons.Outlined.Loop, listOf(it.chatTitle, it.state).filter(String::isNotBlank).joinToString(" · "), onClick = { onChat(it.chat) }) }
+    Group(all.loops) { Item(it.prompt, Icons.Outlined.Loop, listOf(it.chatTitle, it.state).filter(String::isNotBlank).joinToString(" · "), onClick = { onChat(it.chat) }) }
 }
 
 /** The chat apps where an agent of this project answers. They are connected on LocalAI's web page. */
@@ -110,7 +111,7 @@ fun ProjectConnections(http: Http, project: Project) {
     TabHead(tr("Chat apps where an agent of this project answers."))
     Status(apps)
     if (apps.data?.isEmpty() == true) Hint(tr("No chat app is connected to this project's agents."))
-    apps.data.orEmpty().forEach { Item(it.name.ifBlank { it.kind }, if (it.on) Icons.Outlined.Sms else Icons.Outlined.SmsFailed, listOf(if (it.on) tr("On") else tr("Off"), it.kind, it.agent).filter(String::isNotBlank).distinct().joinToString(" · ")) }
+    Group(apps.data.orEmpty()) { Item(it.name.ifBlank { it.kind }, if (it.on) Icons.Outlined.Sms else Icons.Outlined.SmsFailed, listOf(if (it.on) tr("On") else tr("Off"), it.kind, it.agent).filter(String::isNotBlank).distinct().joinToString(" · ")) }
     http.webPage(Http.path("/app/projects", project.id) + "?tab=connections")?.let { page -> TextButton(onClick = { browser.openUri(page) }) { Text(tr("Connect one on the web page")) } }
 }
 

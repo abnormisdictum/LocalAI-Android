@@ -1,12 +1,10 @@
 package app.localchat.connections
 
 import android.os.Build
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -86,6 +84,7 @@ import app.localchat.ui.SideButton
 import app.localchat.ui.Stack
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tray
+import app.localchat.ui.group
 import app.localchat.ui.rememberCopy
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.flow.filter
@@ -115,11 +114,11 @@ fun ConnectionsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         val kinds = data?.kinds?.kinds.orEmpty()
         val (accounts, apps) = data?.all.orEmpty().partition { connection -> kinds.find { it.id == connection.kind }?.account ?: (connection.agent.isEmpty()) }
         if (data != null && data.all.isNullOrEmpty() && data.tools.isEmpty()) EmptyState(Icons.Outlined.Hub, tr("Nothing is connected yet. Connect a chat app to reach your agents from it, an account they may use, or a tool server."))
-        else LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        else LazyColumn(contentPadding = ListPadding) {
             fun rows(title: String, list: List<Connection>) {
                 if (list.isEmpty()) return
                 item(key = title) { ListHeader(title) }
-                items(list, key = Connection::id) { each ->
+                group(list, key = Connection::id) { each ->
                     Item(each.name, if (each in accounts) Icons.Outlined.AccountCircle else Icons.Outlined.Sms, each.detail(kinds.find { it.id == each.kind }, data?.agents.orEmpty()), onClick = { onOpen(Page(Place.CONNECTION, each.id)) }) {
                         if (each.login in SIGN_IN) http.webPage(WEB)?.let { TextButton(onClick = { open.openUri(it) }) { Text(tr("Sign in")) } } else Text(each.state, style = MaterialTheme.typography.labelMedium)
                     }
@@ -131,7 +130,7 @@ fun ConnectionsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
                 NoticeBanner(if (data.writers == 1) tr("1 person wrote to a bot and isn't allowed yet.") else tr("{} people wrote to a bot. They are not allowed yet.", data.writers), tr("Review")) { onOpen(Page(Place.SENDERS, data.writersOf)) }
             }
             if (data?.tools?.isNotEmpty() == true) item(key = "tools") { ListHeader(tr("Tool servers")) }
-            items(data?.tools.orEmpty(), key = { "tool " + it.id }) { server ->
+            group(data?.tools.orEmpty(), key = { "tool " + it.id }) { server ->
                 Item(server.name, if (server.transport == "http") Icons.Outlined.Language else Icons.Outlined.Terminal, server.url.ifBlank { server.command }, onClick = { editing = server }) {
                     if (server.login in SIGN_IN) http.webPage("/app/mcp-connectors")?.let { TextButton(onClick = { open.openUri(it) }) { Text(tr("Sign in")) } }
                     Switch(server.enabled, onCheckedChange = { on -> remote.act { Connectors.turn(http, server, on) } }, Modifier.semantics { contentDescription = tr("Use {}", server.name) })
@@ -153,9 +152,9 @@ private val NO_KINDS = ConnectionKinds(emptyList(), emptyList())
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewConnection(kinds: List<ConnectionKind>, onDismiss: () -> Unit, onServer: () -> Unit, onKind: (ConnectionKind) -> Unit) = ModalBottomSheet(onDismissRequest = onDismiss) {
-    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         item { Text(tr("New connection"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) }
-        items(kinds, key = ConnectionKind::id) { Item(it.title, if (it.account) Icons.Outlined.AccountCircle else Icons.Outlined.Sms, it.about, onClick = { onKind(it) }) }
+        group(kinds, key = ConnectionKind::id) { Item(it.title, if (it.account) Icons.Outlined.AccountCircle else Icons.Outlined.Sms, it.about, onClick = { onKind(it) }) }
         item { Item(tr("Tool server"), Icons.Outlined.Extension, tr("An MCP server that gives chats and agents more tools."), onClick = onServer) }
         if (kinds.isEmpty()) item { Hint(tr("Chat apps and accounts appear here once an administrator adds their add-ons.")) }
     }

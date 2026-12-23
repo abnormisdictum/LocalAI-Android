@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -88,6 +87,7 @@ import app.localchat.ui.SideButton
 import app.localchat.ui.Stack
 import app.localchat.ui.Status
 import app.localchat.ui.Tray
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 import app.localchat.ui.rememberShare
 import java.io.File
@@ -278,7 +278,7 @@ fun PickCollection(http: Http, onDismiss: () -> Unit, onPick: (String) -> Unit) 
             Column {
                 Status(collections)
                 if (collections.data?.isEmpty() == true) Hint(tr("There is no collection yet. Make one in Library, Knowledge."))
-                LazyColumn(Modifier.heightIn(max = 360.dp)) { items(collections.data.orEmpty()) { name -> Item(name, Icons.AutoMirrored.Outlined.MenuBook, onClick = { onPick(name) }) } }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) { group(collections.data.orEmpty()) { name -> Item(name, Icons.AutoMirrored.Outlined.MenuBook, onClick = { onPick(name) }) } }
             }
         },
         confirmButton = {},

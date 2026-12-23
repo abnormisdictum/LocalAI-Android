@@ -26,6 +26,7 @@ import app.localchat.core.models
 import app.localchat.core.tr
 import app.localchat.ui.ActionButton
 import app.localchat.ui.Field
+import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
@@ -68,7 +69,7 @@ fun RouterScreen(http: Http, onBack: () -> Unit) {
             }
             if (data.routers.isNotEmpty()) Trying(http, data.routers.map(Router::name))
             if (data.choices.isNotEmpty()) ListHeader(tr("Last choices"))
-            data.choices.forEach { Item(it.model, Icons.AutoMirrored.Outlined.AltRoute, listOf(about(it), moment(it.at)).filter(String::isNotEmpty).joinToString(" · ")) }
+            Group(data.choices) { Item(it.model, Icons.AutoMirrored.Outlined.AltRoute, listOf(about(it), moment(it.at)).filter(String::isNotEmpty).joinToString(" · ")) }
         }
     }
 }

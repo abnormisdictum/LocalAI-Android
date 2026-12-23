@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +77,7 @@ import app.localchat.ui.Section
 import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tabs
+import app.localchat.ui.group
 import app.localchat.ui.rememberRemote
 
 /** What the Agents place shows. */
@@ -107,7 +107,7 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
         tabs()
         if (remote.data?.isEmpty() == true) EmptyState(Icons.Outlined.SmartToy, tr("Agents are assistants with their own instructions, tools and knowledge. Make one with New agent."))
         LazyColumn(contentPadding = ListPadding) {
-            items(remote.data.orEmpty(), key = { it.id }) { agent ->
+            group(remote.data.orEmpty(), key = { it.id }) { agent ->
                 Item(agent.name, Icons.Outlined.SmartToy, listOfNotNull(from(agent), agent.description.ifBlank { agent.model }).joinToString(" · "), onClick = { vm.conversation.newChat(agent); go(Trail.HOME) }, trailing = {
                     if (!agent.shared) FilledTonalIconButton(onClick = { go(Page(Place.AGENT, agent.id)) }) { Icon(Icons.Outlined.Settings, tr("Settings for {}", agent.name)) }
                 })
@@ -136,7 +136,7 @@ private fun StartSheet(http: Http, onBlank: () -> Unit, onTemplate: (AgentTempla
             item { Item(tr("Start from scratch"), Icons.Outlined.Add, tr("Write its instructions yourself."), onClick = onBlank) }
             item { Status(templates) }
             if (templates.data.orEmpty().isNotEmpty()) item { ListHeader(tr("Or start from a template")) }
-            items(templates.data.orEmpty(), key = { it.id }) { template ->
+            group(templates.data.orEmpty(), key = { it.id }) { template ->
                 Item(template.name, Icons.Outlined.AutoAwesome, template.description, onClick = { onTemplate(template) })
             }
         }

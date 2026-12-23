@@ -38,8 +38,6 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -85,6 +83,7 @@ import app.localchat.ui.EmptyState
 import app.localchat.ui.Hint
 import app.localchat.ui.ListPadding
 import app.localchat.ui.Markdown
+import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import app.localchat.ui.SettingSlider
 import app.localchat.ui.Status
@@ -303,7 +302,7 @@ private fun DocumentPart(block: Block) = when (block.type) {
 }
 
 @Composable
-private fun SlideCard(slide: Slide) = Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth()) {
+private fun SlideCard(slide: Slide) = Plate(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Hint(tr("Slide {}", slide.number))
         if (slide.title.isNotEmpty()) Text(slide.title, style = MaterialTheme.typography.titleMedium)
