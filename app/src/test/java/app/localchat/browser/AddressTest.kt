@@ -11,13 +11,13 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class AddressTest {
     @Test fun addressesAreCompletedAndOtherWordsAreSearched() {
-        assertEquals("https://example.com/a?b=c", Address.orSearch(" example.com/a?b=c "))
-        assertEquals("http://192.168.1.20:8123", Address.orSearch("192.168.1.20:8123"))
-        assertEquals("http://[::1]:8080/", Address.orSearch("[::1]:8080/"))
-        assertEquals("http://nas/files", Address.orSearch("http://nas/files"))
-        assertEquals("https://duckduckgo.com/?q=weather+in+Oslo", Address.orSearch("weather in Oslo"))
-        assertEquals("https://duckduckgo.com/?q=1.5+%26+2", Address.orSearch("1.5 & 2"))
-        assertEquals("https://duckduckgo.com/?q=3.14", Address.orSearch("3.14"))
+        assertEquals("https://example.com/a?b=c", Address.orSearch(" example.com/a?b=c ", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://192.168.1.20:8123", Address.orSearch("192.168.1.20:8123", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://[::1]:8080/", Address.orSearch("[::1]:8080/", SearchEngine.DUCKDUCKGO))
+        assertEquals("http://nas/files", Address.orSearch("http://nas/files", SearchEngine.DUCKDUCKGO))
+        assertEquals("https://duckduckgo.com/?q=weather+in+Oslo", Address.orSearch("weather in Oslo", SearchEngine.DUCKDUCKGO))
+        assertEquals("https://duckduckgo.com/?q=1.5+%26+2", Address.orSearch("1.5 & 2", SearchEngine.DUCKDUCKGO))
+        assertEquals("https://duckduckgo.com/?q=3.14", Address.orSearch("3.14", SearchEngine.DUCKDUCKGO))
     }
 
     @Test fun onlyWebAddressesOpen() {

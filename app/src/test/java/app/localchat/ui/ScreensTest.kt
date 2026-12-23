@@ -1,5 +1,6 @@
 package app.localchat.ui
 
+import android.app.Application
 import android.content.Context
 import android.graphics.Insets
 import android.view.WindowInsets
@@ -24,9 +25,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import app.localchat.browser.BrowserService
 import app.localchat.AppViewModel
 import app.localchat.MainActivity
+import app.localchat.browser.BrowserService
+import app.localchat.browser.Pages
 import app.localchat.chat.hello
 import app.localchat.core.Page
 import app.localchat.core.Place
@@ -40,6 +42,7 @@ import app.localchat.settings.Settings
 import app.localchat.settings.Shade
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -388,6 +391,40 @@ class ScreensTest {
         see(hasText("You signed in."))
         assertEquals(listOf("browser_click", "browser_look"), browser.steps.map { it.first }.filter(String::isNotEmpty))
         assertTrue("took over the page" in sent.getValue("POST /v1/chat/completions"))
+    }
+
+    @Test fun aFileFromAPageGoesToTheServerOnceThePersonSaysSo() {
+        answers["GET /api/chats/c1"] = """{"id":"c1","title":"Bills","model":"llama-3"}"""
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Bills","model":"llama-3"}]}"""
+        answers["GET /api/chats/files"] = """{"entries":[],"max_file_size":1000}"""
+        answers["PUT /api/chats/files/content"] = """{"path":"/Browser/bill (2).txt","name":"bill (2).txt","kind":"file"}"""
+        answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"t1","type":"function","function":{"name":"browser_click","arguments":"{\"element\":1}"}}]},"finish_reason":"tool_calls"}]}"""
+        val copy = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "browser/x/bill.txt").apply { parentFile!!.mkdirs(); writeText("December: 81 euros") }
+        lateinit var browser: FakeBrowser
+        browser = FakeBrowser(ApplicationProvider.getApplicationContext()) { tool, _ ->
+            if (tool == Pages.KEEP) {
+                answers["POST /v1/chat/completions"] = """data: {"choices":[{"delta":{"content":"It was 81 euros."},"finish_reason":"stop"}]}"""
+                JSONObject().put("path", copy.path)
+            } else {
+                browser.person(BrowserService.FILE, details = JSONObject("""{"name":"bill.txt","size":18,"host":"energy.example"}"""))
+                JSONObject().put("done", "Clicked “Bill”").put("page", "Your bills")
+            }
+        }
+        launch(chat = "c1")
+        tap(hasContentDescription("Chat options"))
+        tap(hasText("Use the browser in this chat"))
+        tap(hasText("Allow in this chat"))
+        see(hasText("Browser open"))
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Get my bill")
+        tap(hasContentDescription("Send"))
+        see(hasText("Save this file?"))
+        assertFalse(sent.containsKey("PUT /api/chats/files/content"))
+        tap(hasText("Save"))
+        see(hasText("It was 81 euros."))
+        assertEquals("December: 81 euros", sent.getValue("PUT /api/chats/files/content"))
+        val asked = sent.getValue("POST /v1/chat/completions")
+        assertTrue("December: 81 euros" in asked && "bill (2).txt" in asked)
+        assertFalse(copy.exists()) // nothing stays on the phone
     }
 
     @Test fun installsComeFromTheServerAndFailuresSayWhy() {

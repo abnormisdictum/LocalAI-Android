@@ -17,15 +17,15 @@ import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 
 /**
- * Firefox's engine, started once in the browser's own process, with one sealed-off tab per chat.
+ * Firefox's engine, started once in the browser's own process, with sealed-off pages for each chat.
  * Everything here runs on that process's main thread, as GeckoView requires.
  */
 object Engine {
     /** How many chats may have a browser open at once; each tab costs memory. */
     const val MAX_TABS = 3
 
-    /** Open tabs by chat id; the live view watches this. */
-    val tabs = mutableStateMapOf<String, Tab>()
+    /** Each chat's pages, by its id; the live view watches this. */
+    val tabs = mutableStateMapOf<String, Pages>()
 
     /** The packed ad blockers: name, assets folder and extension id. */
     private val blockers = listOf(
@@ -40,19 +40,19 @@ object Engine {
     var problems = emptyList<String>()
         private set
 
-    /** The chat's tab, opened (and the engine started) on first use. */
-    suspend fun tab(context: Context, chat: String): Tab = tabs[chat] ?: run {
+    /** The chat's pages, opened (and the engine started) on first use. */
+    suspend fun pages(context: Context, chat: String): Pages = tabs[chat] ?: run {
         check(tabs.size < MAX_TABS) { tr("The browser is already open in {} chats. Close one of them first.", MAX_TABS) }
         val engine = start(context)
-        Tab(context, engine, chat, helper!!).also { tabs[chat] = it }
+        Pages(context, engine, chat, helper!!).also { tabs[chat] = it }
     }
 
-    /** Closes one chat's tab; its cookies and pages are gone with it. */
+    /** Closes one chat's pages; its cookies are gone with it. */
     fun close(chat: String) = tabs.remove(chat)?.close()
 
-    /** Closes every tab and stops the engine; what pages were given goes too. */
+    /** Closes every page and stops the engine; what pages were given goes too. */
     fun shutdown() {
-        tabs.values.forEach(Tab::close)
+        tabs.values.forEach(Pages::close)
         tabs.clear()
         runtime?.shutdown()
         runtime = null

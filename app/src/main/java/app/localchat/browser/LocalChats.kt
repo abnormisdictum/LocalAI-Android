@@ -14,15 +14,19 @@ import app.localchat.chat.Line
 import app.localchat.core.BrowserError
 import app.localchat.core.Errors
 import app.localchat.core.Http
+import app.localchat.core.Upload
 import app.localchat.core.text
 import app.localchat.core.texts
 import app.localchat.core.tr
+import app.localchat.files.FileWords
+import app.localchat.files.Files
 import app.localchat.phone.Deed
 import app.localchat.phone.PhoneAction
 import app.localchat.phone.PhoneHands
 import app.localchat.phone.PhoneRules
 import app.localchat.phone.PhoneTool
 import app.localchat.server.Models
+import java.io.File
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -30,7 +34,9 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.drop
@@ -64,6 +70,11 @@ class BrowserAsk(val host: String, val form: String?) : LocalAsk {
 /** The model wants [action] done on the phone. The answer is the action as the person wants it, or null for no. */
 class PhoneAsk(val action: PhoneAction) : LocalAsk {
     val answer = CompletableDeferred<PhoneAction?>()
+}
+
+/** A page offers the file [name] of [size] bytes (0 when it doesn't say), from [host], to be kept on the person's server. */
+class FileAsk(val name: String, val size: Long, val host: String) : LocalAsk {
+    val answer = CompletableDeferred<Boolean>()
 }
 
 /** A chat that stopped running here, with what was said that the server doesn't have yet. */
@@ -114,11 +125,23 @@ class LocalChats(
     /** Tabs the person took over, until they give them back. */
     private var held by mutableStateOf(emptyMap<String, CompletableDeferred<Unit>>())
 
+    /** What each tab's pages offer to keep, until the person answers; and what came of it, until the model hears. */
+    private var files by mutableStateOf(emptyMap<String, FileAsk>())
+    private val kept = mutableMapOf<String, Deferred<JSONObject>>()
+
     private val sessions = mutableMapOf<String, Running>()
     private val turns = mutableMapOf<String, Job>()
 
     init {
-        link.onPerson = { what, tab, on -> if (what == BrowserService.STOP) turns[tab]?.cancel() else hold(tab, on) }
+        link.search = session::search
+        link.onNews = { what, tab, on, details ->
+            when (what) {
+                BrowserService.STOP -> turns[tab]?.cancel()
+                BrowserService.HOLD -> hold(tab, on)
+                BrowserService.FILE -> offered(tab, FileAsk(details.text("name"), details.optLong("size"), details.text("host")))
+                BrowserService.KEEP -> files[tab]?.answer?.complete(on)
+            }
+        }
         link.onDied = { held.keys.forEach { hold(it, false) } }
         LocalWork.onStop = { turns.values.forEach(Job::cancel) }
     }
@@ -152,7 +175,7 @@ class LocalChats(
     fun working(chat: String) = tabs[chat] in running
 
     /** What [chat] waits for the person to allow, if anything. */
-    fun ask(chat: String) = tabs[chat]?.let(asks::get)
+    fun ask(chat: String) = tabs[chat]?.let { asks[it] ?: files[it] }
 
     fun asksForForms(chat: String) = tabs[chat] !in sendsForms
 
@@ -197,7 +220,9 @@ class LocalChats(
         val mark = state.messages.length()
         // The time goes with the message, not into the instructions: those stay the same, so the server needn't read the whole chat again.
         val now = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)", Locale.ENGLISH))
-        state.messages.put(Completions.message("user", "$text\n\n(Sent $now)"))
+        // A file the person kept while no answer was being written.
+        val file = kept[state.tab]?.takeIf { it.isCompleted && !it.isCancelled }?.let { kept.remove(state.tab)?.getCompleted() }
+        state.messages.put(Completions.message("user", "$text\n\n(Sent $now)" + file?.let { "\n\n(Meanwhile a page offered a file: ${BrowserAgent.forModel(it)})" }.orEmpty()))
         add(state, Line("user", text))
         running = running + state.tab
         link.work(state.tab, true)
@@ -257,13 +282,65 @@ class LocalChats(
         val step = BrowserAgent.doing(tool, args)
         var result = link.act(state.tab, tool, args.put(Tab.GRANTED, granted), step)
         while (true) {
-            val ask = result.optJSONObject(Tab.ASK) ?: return result
+            val ask = result.optJSONObject(Tab.ASK) ?: return withFile(state, result)
             val url = ask.text("url")
             val question = BrowserAsk(ask.getString("host"), ask.text("form").takeIf { url.isEmpty() })
             if (!waiting(state, question, question.answer)) return JSONObject().put("error", "the person said no")
             result = if (url.isEmpty()) link.act(state.tab, tool, args.put(Tab.GRANTED, granted.put(Tab.FORM, ask.getString("key"))), step)
             else link.act(state.tab, "browser_open", JSONObject().put("url", url).put(Tab.GRANTED, JSONObject().put(Tab.HOST, ask.getString("host"))), step)
         }
+    }
+
+    /** Adds to [result] what came of a file that a page offered, once the person answered. */
+    private suspend fun withFile(state: Running, result: JSONObject): JSONObject {
+        val file = kept[state.tab] ?: return result
+        val before = steps[state.tab].orEmpty()
+        doing(state, tr("Waiting for you"))
+        val came = file.await()
+        kept -= state.tab
+        doing(state, before)
+        came.remove("screenshot")?.let { result.put("screenshot", it) }
+        return result.put("file", came)
+    }
+
+    /** A page in [tab] offers a file: the person is asked in the chat, whether or not an answer is being written. */
+    private fun offered(tab: String, ask: FileAsk) {
+        val state = sessions[tab] ?: return
+        files = files + (tab to ask)
+        kept[tab] = scope.async {
+            try {
+                val wanted = ask.answer.await()
+                files = files - tab
+                keep(state, ask, wanted)
+            } finally {
+                files = files - tab
+            }
+        }
+        onAsk(state.chat.id)
+    }
+
+    /** Puts the file on the server, when it is [wanted]; what came of it, with what the file says. */
+    private suspend fun keep(state: Running, ask: FileAsk, wanted: Boolean): JSONObject = try {
+        val limit = if (wanted) Files.list(session.http, Files.HOME).limit else 0
+        check(limit == 0L || ask.size <= limit) { tr("It is larger than your server takes ({} MB).", limit shr 20) }
+        val fetched = link.act(state.tab, Pages.KEEP, JSONObject().put("keep", wanted).put("limit", limit))
+        fetched.text("error").takeIf(String::isNotEmpty)?.let { error(it) }
+        if (!wanted) JSONObject().put("name", ask.name).put("error", "The user doesn't want to keep it.") else File(fetched.getString("path")).let { copy ->
+            try {
+                val path = Files.upload(session.http, FOLDER, Upload(copy.name, Files.mime(copy.name), copy.length(), copy::inputStream), limit, replace = false)
+                if (state.tab !in running) feedback.notice = tr("Saved “{}” in the folder “Browser” on your server.", Files.name(path))
+                val words = FileWords.of(session.http, path, copy)
+                JSONObject().put("saved_as", path).put("text", words.ifEmpty { "(Its text can't be read here.)" })
+                    .apply { if (words.isEmpty() && state.vision) FileWords.picture(copy).takeIf(String::isNotEmpty)?.let { put("screenshot", it) } }
+            } finally {
+                Handed.done(copy)
+            }
+        }
+    } catch (stopped: CancellationException) {
+        throw stopped
+    } catch (failure: Exception) {
+        feedback.fail(failure)
+        JSONObject().put("name", ask.name).put("error", failure.message ?: "It couldn't be kept.")
     }
 
     /** Waits until the person gives the page back, and then shows it to the model instead of doing its step: the page may be another one now. */
@@ -343,6 +420,7 @@ class LocalChats(
         if (tab !in browsers) return
         browsers = browsers - tab
         sendsForms = sendsForms - tab
+        kept.remove(tab)?.cancel()
         link.close(tab, last = browsers.isEmpty())
     }
 
@@ -365,6 +443,11 @@ class LocalChats(
     private fun add(state: Running, line: Line) {
         state.unsaved += line
         onLine(state.chat.id, line)
+    }
+
+    private companion object {
+        /** Where kept files go on the server. */
+        const val FOLDER = "/Browser"
     }
 }
 

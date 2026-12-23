@@ -245,8 +245,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when {
             chat != null && local.isOpen(chat.id) -> {
                 feedback.notice = null
-                local.send(chat.id, draft.take().first)
-                if (session.background) LocalWork.keep(alerts.context)
+                ask(chat, draft.take().first)
             }
             ordering || !conversation.accepts -> Unit
             Commands.looksLike(draft.text) -> order(draft.text.trim())
@@ -343,11 +342,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * first, so the conversation has somewhere to be saved. Ad blockers that failed are mentioned,
      * with the reason in developer mode.
      */
-    fun startBrowser() = conversation.attempt {
+    fun startBrowser() = conversation.attempt { openBrowser() }
+
+    private suspend fun openBrowser() {
         val problems = local.start(conversation.ensureChat(), conversation.lines)
         if (problems.isNotEmpty()) {
             feedback.notice = listOfNotNull(tr("Ad blocking is partly off in this browser: some blockers couldn't load."), problems.joinToString("\n").takeIf { session.devMode }).joinToString("\n")
         }
+    }
+
+    /** Starts a chat with the browser and asks [words] in it, as the person chose when they shared a page. */
+    fun browse(words: String) {
+        startChat()
+        conversation.attempt {
+            openBrowser()
+            conversation.current?.let { ask(it, words) }
+        }
+    }
+
+    /** Has the chat [chat], which runs on this phone, answer [words]. */
+    private fun ask(chat: Chat, words: String) {
+        local.send(chat.id, words)
+        if (session.background) LocalWork.keep(alerts.context)
     }
 
     /** Saves what was said in the open chat to the server, then closes its browser. If saving fails, it stays open. */

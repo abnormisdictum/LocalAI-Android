@@ -169,11 +169,14 @@ object Files {
 
     /**
      * Puts [file] into [folder], when it isn't over the server's [limit]. When its name is taken, it takes
-     * the other's place ([replace]), or both stay and the new one gets another name.
+     * the other's place ([replace]), or both stay and the new one gets another name. Gives its path.
      */
-    suspend fun upload(http: Http, folder: String, file: Upload, limit: Long, replace: Boolean) {
+    suspend fun upload(http: Http, folder: String, file: Upload, limit: Long, replace: Boolean): String {
         check(limit == 0L || file.size <= limit) { tr("It is larger than your server takes ({} MB).", limit shr 20) }
-        http.call("PUT", at("/content", inside(folder, file.name)) + if (replace) "&overwrite=1" else "", Body.File(file), patience = Http.LONG) {}
+        val path = inside(folder, file.name)
+        return http.call("PUT", at("/content", path) + if (replace) "&overwrite=1" else "", Body.File(file), patience = Http.LONG) { answer ->
+            runCatching { JSONObject(answer.bufferedReader().readText()).getString("path") }.getOrDefault(path)
+        }
     }
 
     suspend fun makeFolder(http: Http, path: String) = http.post("$BASE/folders", JSONObject().put("path", path))

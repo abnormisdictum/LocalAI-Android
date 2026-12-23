@@ -17,7 +17,7 @@ class FakeBrowser(app: Application, private val act: (tool: String, args: JSONOb
     private var back: Messenger? = null
 
     /** What the person does in the live view: stops the model, or takes the page over or gives it back. */
-    fun person(what: Int, on: Boolean = false) = back!!.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(BrowserService.CHAT, "c1"); putBoolean(BrowserService.ON, on) } })
+    fun person(what: Int, on: Boolean = false, details: JSONObject = JSONObject()) = back!!.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(BrowserService.CHAT, "c1"); putBoolean(BrowserService.ON, on); putString(BrowserService.ARGS, details.toString()) } })
 
     private val door = Messenger(Handler(Looper.getMainLooper()) { message ->
         val data = Bundle(message.data)
