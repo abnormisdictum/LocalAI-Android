@@ -34,6 +34,10 @@ class RepliesTest {
         assertEquals(listOf(Line("reasoning", "hmm", seq = 4)), r.steps)
     }
 
+    @Test fun theMarkerThatEndsATalkIsLeftOut() {
+        assertEquals(Line("assistant", "Bye!", seq = 4), reply(Line("assistant", "<think>[[end]]?</think>Bye! [[end]]", seq = 4)).answer)
+    }
+
     @Test fun eachTurnKeepsItsOwnAnswer() {
         // Turn 2 is one LocalAI started by itself (an agent's result): its answer is shown, not folded.
         val turns = Replies.group(listOf(Line("user", "a", turn = 1), Line("assistant", "Asked the agent", turn = 1), Line("tool", "t: x\n", turn = 2), Line("assistant", "Here it is", turn = 2)), auto)

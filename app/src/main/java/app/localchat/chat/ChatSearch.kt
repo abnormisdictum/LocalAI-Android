@@ -3,6 +3,7 @@ package app.localchat.chat
 import app.localchat.core.Http
 import app.localchat.core.objects
 import app.localchat.core.text
+import app.localchat.talk.Spoken
 import org.json.JSONObject
 
 /** A chat that matches a search: the line at [seq] (0 when only its title does), a [snippet] of it with the matching parts at [marks], and who wrote it when. */
@@ -22,7 +23,7 @@ object ChatSearch {
 
     fun parse(json: JSONObject) = ChatHits(
         json.objects("hits").map { hit ->
-            val snippet = hit.text("snippet")
+            val snippet = Spoken.shown(hit.text("snippet"))
             ChatHit(
                 Chats.chat(hit.getJSONObject("chat")), hit.optLong("seq"), snippet,
                 // The server counts in UTF-16 units, as Kotlin's strings do; one past the end would crash the drawing of it.

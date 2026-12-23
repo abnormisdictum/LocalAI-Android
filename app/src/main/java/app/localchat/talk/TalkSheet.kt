@@ -174,15 +174,16 @@ private fun Listening(talk: Talk) = Column(Modifier.fillMaxWidth().padding(top =
 /** The person's words as a bubble, then the reply, with what the talk is doing: large until there are words, a line under them after. */
 @Composable
 private fun Answer(talk: Talk) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val reply = Spoken.shown(talk.reply)
     if (talk.heard.isNotEmpty()) Surface(shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.align(Alignment.End).padding(start = 48.dp)) {
         Text(talk.heard, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }
-    if (talk.reply.isNotEmpty()) Text(
-        talk.reply,
+    if (reply.isNotEmpty()) Text(
+        reply,
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState(), reverseScrolling = true),
     )
-    talk.doing?.let { if (talk.reply.isEmpty() && it.waits) Waiting(it, talk) else DoingRow(it, talk) }
+    talk.doing?.let { if (reply.isEmpty() && it.waits) Waiting(it, talk) else DoingRow(it, talk) }
     talk.asks.forEach { ask ->
         AskCard(ask, talk.connection.webPage(Page(Place.CHAT, talk.thread?.id.orEmpty()).web.orEmpty()).orEmpty(), onYes = { talk.decide(ask, yes = true) }, onNo = { talk.decide(ask, yes = false) }, onReply = { talk.decide(ask, it) })
     }

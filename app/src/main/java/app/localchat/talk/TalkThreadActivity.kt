@@ -131,7 +131,7 @@ private fun Said(text: String) = Row(Modifier.fillMaxWidth(), horizontalArrangem
     }
 }
 
-/** What the assistant answered, without its thinking. */
+/** What the assistant answered, without its thinking and the end marker. */
 @Composable
 private fun Answered(text: String, settings: TalkSettings) =
-    Markdown(Thinking.split(text, settings.thinkTags).filterNot { it.thinking }.joinToString("\n\n") { it.text })
+    Markdown(Spoken.shown(Thinking.split(text, settings.thinkTags).filterNot { it.thinking }.joinToString("\n\n") { it.text }))
