@@ -21,6 +21,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.localchat.AppViewModel
 import app.localchat.MainActivity
+import app.localchat.chat.hello
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.ServerConfig
@@ -160,6 +161,38 @@ class ScreensTest {
         assertTrue(shown(hasText("Save")))
     }
 
+    @Test fun aNewChatGreetsAndOffersTheLastChats() {
+        answers["GET /api/auth/status"] = """{"authEnabled":true,"user":{"role":"admin","name":"Sam Field"}}"""
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"},{"id":"c2","title":"Bread","model":"llama-3"}]}"""
+        launch()
+        see(hasText(", Sam", substring = true))
+        see(hasText("Bread"))
+        tap(hasText("Trip"))
+        see(hasText("Hi there"))
+        assertFalse(shown(hasText("Go on where you were")))
+        assertTrue(shown(hasText("Trip")))
+    }
+
+    @Test fun theRestOfAReplysButtonsAreBehindMore() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"assistant","text":"Hello Sam"}]}"""
+        launch(chat = "c1")
+        see(hasText("Hello Sam"))
+        assertFalse(shown(hasText("Fork from here")))
+        tap(hasContentDescription("More"))
+        see(hasText("Fork from here"))
+        assertTrue(shown(hasText("Share")))
+        tap(hasText("Reply to this"))
+        see(hasText("Hello Sam"))
+        assertFalse(shown(hasText("Fork from here")))
+    }
+
+    @Test fun theGreetingFollowsTheClock() {
+        assertEquals("Good morning, Sam", hello(5, "Sam"))
+        assertEquals("Good afternoon", hello(12, ""))
+        assertEquals("Good evening, Sam", hello(18, "Sam"))
+        assertEquals("Good evening", hello(4, ""))
+    }
+
     @Test fun theBrowserAsksBeforeItSendsAFormAndLeavesTheChatAsItWas() {
         answers["GET /api/chats/c1"] = """{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1","settings":{"system_prompt":"Be brief"}}"""
         answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3","agent_id":"a1"}]}"""
@@ -178,7 +211,8 @@ class ScreensTest {
         }
         launch(chat = "c1")
         see(hasText("Hi there"))
-        tap(hasContentDescription("Use the browser in this chat"))
+        tap(hasContentDescription("Chat options"))
+        tap(hasText("Use the browser in this chat"))
         tap(hasText("Allow in this chat"))
         see(hasText("Browser open"))
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Book a table")

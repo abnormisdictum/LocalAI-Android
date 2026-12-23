@@ -31,6 +31,7 @@ suspend fun Http.access(): Access {
         granted = user?.switchedOn("permissions").orEmpty(),
         off = features.keys().asSequence().filterNot { features.optBoolean(it, true) }.toSet(),
         signedIn = accounts && user != null,
+        name = user?.text("name").orEmpty(),
     )
 }
 

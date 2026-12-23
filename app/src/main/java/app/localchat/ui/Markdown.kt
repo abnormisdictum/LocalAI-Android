@@ -1,5 +1,6 @@
 package app.localchat.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -170,12 +172,13 @@ private fun Quote(quote: BlockQuote) = Row(Modifier.height(IntrinsicSize.Min)) {
 private fun Table(table: TableBlock) = Box(Modifier.horizontalScroll(rememberScrollState())) {
     val rows = children(table).flatMap(::children).map { children(it).toList() }.toList()
     val line = MaterialTheme.colorScheme.outlineVariant
-    Grid(rows.first().size, Modifier.border(1.dp, line, MaterialTheme.shapes.small), line = { HorizontalDivider(color = line) }) {
+    Grid(rows.first().size, Modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow).border(1.dp, line, MaterialTheme.shapes.medium), line = { HorizontalDivider(color = line) }) {
         rows.flatten().forEach { cell ->
+            val head = (cell as? TableCell)?.isHeader == true
             Text(
                 inline(cell),
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                fontWeight = if ((cell as? TableCell)?.isHeader == true) FontWeight.Bold else null,
+                (if (head) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier).padding(horizontal = 12.dp, vertical = 8.dp),
+                fontWeight = if (head) FontWeight.Bold else null,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -187,8 +190,8 @@ private fun Table(table: TableBlock) = Box(Modifier.horizontalScroll(rememberScr
 private fun Grid(columns: Int, modifier: Modifier, line: @Composable () -> Unit, cells: @Composable () -> Unit) = SubcomposeLayout(modifier) { _ ->
     val rows = subcompose("cells", cells).chunked(columns)
     val widths = List(columns) { at -> rows.maxOf { it[at].maxIntrinsicWidth(Constraints.Infinity) }.coerceAtMost(240.dp.roundToPx()) }
-    val placed = rows.map { row -> row.mapIndexed { at, cell -> cell.measure(Constraints.fixedWidth(widths[at])) } }
-    val heights = placed.map { row -> row.maxOf { it.height } }
+    val heights = rows.map { row -> row.withIndex().maxOf { (at, cell) -> cell.maxIntrinsicHeight(widths[at]) } }
+    val placed = rows.mapIndexed { index, row -> row.mapIndexed { at, cell -> cell.measure(Constraints.fixed(widths[at], heights[index])) } }
     val lines = subcompose("lines") { repeat(rows.size - 1) { line() } }.map { it.measure(Constraints.fixedWidth(widths.sum())) }
     layout(widths.sum(), heights.sum() + lines.sumOf { it.height }) {
         var y = 0

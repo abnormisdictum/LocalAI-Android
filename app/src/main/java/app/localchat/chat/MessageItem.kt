@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StopCircle
@@ -48,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -147,7 +149,7 @@ private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean,
     actions?.let { ReplyActions(reply.text.trim(), it) }
 }
 
-/** Small buttons under a reply: copy its answer, hear it, write it again, fork from here, reply to it, share it. */
+/** Small buttons under a reply: copy its answer, hear it, write it again; the rest is behind ⋯: reply to it, fork from here, share it. */
 @Composable
 private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier.offset(x = (-12).dp)) {
     val copy = rememberCopy()
@@ -156,25 +158,32 @@ private fun ReplyActions(answer: String, actions: MessageActions) = Row(Modifier
     if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, tr("Copy"), Modifier.size(20.dp), tint = tint) }
     actions.readAloud?.takeIf { answer.isNotEmpty() }?.let { IconButton(onClick = it) { Icon(if (actions.reading) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (actions.reading) tr("Stop reading aloud") else tr("Read aloud"), Modifier.size(20.dp), tint = if (actions.reading) MaterialTheme.colorScheme.primary else tint) } }
     actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, tr("Write this reply again"), Modifier.size(20.dp), tint = tint) } }
-    actions.fork?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.CallSplit, tr("Fork from here"), Modifier.size(20.dp), tint = tint) } }
-    actions.reply?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Outlined.Reply, tr("Reply to this"), Modifier.size(20.dp), tint = tint) } }
-    if (answer.isNotEmpty()) IconButton(onClick = { share(answer) }) { Icon(Icons.Outlined.Share, tr("Share"), Modifier.size(20.dp), tint = tint) }
+    if (answer.isEmpty() && actions.reply == null && actions.fork == null) return@Row
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, tr("More"), Modifier.size(20.dp), tint = tint) }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            actions.reply?.let { DropdownMenuItem({ Text(tr("Reply to this")) }, { menu = false; it() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Reply, null) }) }
+            actions.fork?.let { DropdownMenuItem({ Text(tr("Fork from here")) }, { menu = false; it() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, null) }) }
+            if (answer.isNotEmpty()) DropdownMenuItem({ Text(tr("Share")) }, { menu = false; share(answer) }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
+        }
+    }
 }
 
-/** Every step of a reply under one heading, folded until tapped; while [live], the heading follows the latest step. */
+/** Every step of a reply under one quiet heading, folded until tapped, when they show on a card; while [live], the heading follows the latest step. */
 @Composable
 private fun Steps(steps: List<Line>, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val raw = LocalDevMode.current
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+    Surface(shape = MaterialTheme.shapes.medium, color = if (open) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent, modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) tr("Fold the steps") else tr("Show the steps")) { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) tr("Fold the steps") else tr("Show the steps")) { open = !open }.padding(horizontal = if (open) 14.dp else 0.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (live) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Lightbulb, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f, fill = false)) {
                     Text(if (live) Replies.working(steps) else Replies.heading(steps), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     steps.lastOrNull()?.takeIf { live && !open }?.let { Faint(Replies.latest(it, raw), TextOverflow.StartEllipsis) }
                 }
