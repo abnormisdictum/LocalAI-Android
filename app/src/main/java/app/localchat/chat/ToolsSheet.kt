@@ -33,11 +33,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -64,6 +62,7 @@ import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Hint
 import app.localchat.ui.PanelRow
 import app.localchat.ui.Status
+import app.localchat.ui.Tabs
 import app.localchat.ui.rememberRemote
 import app.localchat.ui.toggle
 
@@ -88,11 +87,7 @@ fun ToolsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Text(tr("This chat can use"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (vm.setups.available && box.rows.isNotEmpty()) TextButton(onClick = { naming = true }) { Text(tr("Save as setup")) }
         }
-        PrimaryTabRow(tab, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-            listOf(tr("Tools"), tr("Skills") + count(skills.count { it.on }), tr("Helpers") + count(agents.size.takeIf { helpers?.on == true } ?: 0), tr("Phone") + count(phone.size)).forEachIndexed { index, title ->
-                Tab(tab == index, onClick = { tab = index }, text = { Text(title) })
-            }
-        }
+        Tabs(tab, tr("Tools"), tr("Skills") + count(skills.count { it.on }), tr("Helpers") + count(agents.size.takeIf { helpers?.on == true } ?: 0), tr("Phone") + count(phone.size)) { tab = it }
         Status(box)
         if (tab == 2) Status(saved)
         LazyColumn(Modifier.navigationBarsPadding().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

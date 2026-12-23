@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material.icons.Icons
@@ -29,6 +28,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.localchat.core.tr
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
@@ -167,19 +168,34 @@ private fun Quote(quote: BlockQuote) = Row(Modifier.height(IntrinsicSize.Min)) {
 /** A table that scrolls sideways; header cells are bold. */
 @Composable
 private fun Table(table: TableBlock) = Box(Modifier.horizontalScroll(rememberScrollState())) {
-    Column(Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)) {
-        children(table).flatMap(::children).forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row {
-                children(row).forEach { cell ->
-                    Text(
-                        inline(cell),
-                        fontWeight = if ((cell as? TableCell)?.isHeader == true) FontWeight.Bold else null,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.widthIn(min = 96.dp, max = 240.dp).padding(8.dp),
-                    )
-                }
-            }
+    val rows = children(table).flatMap(::children).map { children(it).toList() }.toList()
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Grid(rows.first().size, Modifier.border(1.dp, line, MaterialTheme.shapes.small), line = { HorizontalDivider(color = line) }) {
+        rows.flatten().forEach { cell ->
+            Text(
+                inline(cell),
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                fontWeight = if ((cell as? TableCell)?.isHeader == true) FontWeight.Bold else null,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** [cells], given row by row, in [columns] that are each as wide as their widest cell up to a limit, with a [line] between rows. */
+@Composable
+private fun Grid(columns: Int, modifier: Modifier, line: @Composable () -> Unit, cells: @Composable () -> Unit) = SubcomposeLayout(modifier) { _ ->
+    val rows = subcompose("cells", cells).chunked(columns)
+    val widths = List(columns) { at -> rows.maxOf { it[at].maxIntrinsicWidth(Constraints.Infinity) }.coerceAtMost(240.dp.roundToPx()) }
+    val placed = rows.map { row -> row.mapIndexed { at, cell -> cell.measure(Constraints.fixedWidth(widths[at])) } }
+    val heights = placed.map { row -> row.maxOf { it.height } }
+    val lines = subcompose("lines") { repeat(rows.size - 1) { line() } }.map { it.measure(Constraints.fixedWidth(widths.sum())) }
+    layout(widths.sum(), heights.sum() + lines.sumOf { it.height }) {
+        var y = 0
+        placed.forEachIndexed { index, row ->
+            row.foldIndexed(0) { at, x, cell -> cell.placeRelative(x, y); x + widths[at] }
+            y += heights[index]
+            lines.getOrNull(index)?.let { it.placeRelative(0, y); y += it.height }
         }
     }
 }

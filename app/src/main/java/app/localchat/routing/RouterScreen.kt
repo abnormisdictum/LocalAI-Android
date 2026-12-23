@@ -2,9 +2,9 @@ package app.localchat.routing
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
@@ -68,7 +68,7 @@ fun RouterScreen(http: Http, onBack: () -> Unit) {
             }
             if (data.routers.isNotEmpty()) Trying(http, data.routers.map(Router::name))
             if (data.choices.isNotEmpty()) ListHeader(tr("Last choices"))
-            data.choices.forEach { Item(it.model, Icons.Outlined.AltRoute, listOf(about(it), moment(it.at)).filter(String::isNotEmpty).joinToString(" · ")) }
+            data.choices.forEach { Item(it.model, Icons.AutoMirrored.Outlined.AltRoute, listOf(about(it), moment(it.at)).filter(String::isNotEmpty).joinToString(" · ")) }
         }
     }
 }
@@ -86,7 +86,7 @@ private fun Trying(http: Http, routers: List<String>) = Tray(tr("Try it")) {
     Status(remote)
     if (routers.size > 1) OneOf(routers.map { it to it }, router, { router = it; choice = null })
     Field(message, { message = it; choice = null }, tr("Message"), Icons.Outlined.Edit)
-    SideButton(tr("Which model?"), Icons.Outlined.AltRoute, enabled = message.isNotBlank() && !remote.busy) { remote.act { choice = Routers.ask(http, router, message) } }
+    SideButton(tr("Which model?"), Icons.AutoMirrored.Outlined.AltRoute, enabled = message.isNotBlank() && !remote.busy) { remote.act { choice = Routers.ask(http, router, message) } }
     choice?.let { PanelRow(it.model.ifEmpty { tr("None") }, about(it), Icons.Outlined.Memory) }
 }
 

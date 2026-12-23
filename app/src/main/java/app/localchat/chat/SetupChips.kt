@@ -34,6 +34,7 @@ import app.localchat.AppViewModel
 import app.localchat.core.tr
 import app.localchat.ui.AskText
 import app.localchat.ui.Confirm
+import app.localchat.ui.DeleteItem
 
 /**
  * The person's setups on a new chat: a tap starts from one. The picked one opens a menu: start without
@@ -66,7 +67,7 @@ fun SetupChips(vm: AppViewModel, onNew: () -> Unit) {
                         leadingIcon = { Icon(if (usual) Icons.Outlined.Star else Icons.Outlined.StarOutline, null) },
                     )
                     DropdownMenuItem({ Text(tr("Rename")) }, { menu = false; dialog = "rename" }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) })
-                    DropdownMenuItem({ Text(tr("Delete")) }, { menu = false; dialog = "delete" }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
+                    DeleteItem { menu = false; dialog = "delete" }
                 }
             }
         }

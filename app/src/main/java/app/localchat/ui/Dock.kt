@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Apps
@@ -26,13 +28,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.localchat.core.Page
@@ -88,9 +95,12 @@ fun FoldedDock(current: Place, news: Int, open: Boolean, onOpen: (Boolean) -> Un
 /** The news of the place that has any: they are in the inbox, behind More. */
 private fun Int.at(place: Destination) = if (place.place == Place.MORE) this else 0
 
-/** [icon] with the number of [news] at its corner, when there are any. */
+/** [icon] with the number of [news] at its corner, when there are any. The number grows with the phone's text only as far as the button has room. */
 @Composable
-private fun Marked(news: Int, icon: @Composable () -> Unit) = BadgedBox(badge = { if (news > 0) CountBadge(news) }) { icon() }
+private fun Marked(news: Int, icon: @Composable () -> Unit) = BadgedBox(badge = {
+    val density = LocalDensity.current
+    if (news > 0) CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.2f))) { CountBadge(news) }
+}) { icon() }
 
 @Composable
 private fun DockButton(open: Boolean, news: Int, onClick: () -> Unit) = Surface(
@@ -125,13 +135,14 @@ private fun DockItem(place: Destination, selected: Boolean, news: Int, modifier:
     val tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(20.dp)) // rounder corners would cut into a long name
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .selectable(selected, onClick = onClick, role = Role.Tab)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Marked(news) { Icon(place.icon, null, tint = tint) }
-        Text(place.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        val style = MaterialTheme.typography.labelSmall
+        Text(place.label, Modifier.padding(horizontal = 4.dp), style = style, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize))
     }
 }

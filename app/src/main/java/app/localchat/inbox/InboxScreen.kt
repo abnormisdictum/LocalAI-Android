@@ -58,6 +58,7 @@ import app.localchat.files.what
 import app.localchat.projects.ago
 import app.localchat.ui.Badge
 import app.localchat.ui.Confirm
+import app.localchat.ui.DeleteItem
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Hint
@@ -173,7 +174,7 @@ private fun NewsItem(news: News, onOpen: () -> Unit, onRead: () -> Unit, onDelet
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Options for {}", news.title)) }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     if (!news.read) DropdownMenuItem({ Text(tr("Mark read")) }, onClick = { menu = false; onRead() }, leadingIcon = { Icon(Icons.Outlined.MarkEmailRead, null) })
-                    DropdownMenuItem({ Text(tr("Delete")) }, onClick = { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
+                    DeleteItem { menu = false; onDelete() }
                 }
             }
         },

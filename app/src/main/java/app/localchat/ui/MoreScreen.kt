@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
@@ -73,7 +73,7 @@ fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Pa
         Entry(Place.OVERVIEW, tr("Your server"), tr("Whether anything needs you, and how full it is."), Icons.Outlined.MonitorHeart, onOpen)
         Entry(Place.UPDATES, tr("Updates"), tr("New versions, engines and storage."), Icons.Outlined.SystemUpdateAlt, onOpen)
         Entry(Place.MODELS, tr("Models"), tr("Load, install and remove models."), Icons.Outlined.Memory, onOpen)
-        Entry(Place.ROUTER, tr("Model router"), tr("Picks a model for each message."), Icons.Outlined.AltRoute, onOpen)
+        Entry(Place.ROUTER, tr("Model router"), tr("Picks a model for each message."), Icons.AutoMirrored.Outlined.AltRoute, onOpen)
         Entry(Place.PRIVACY, tr("Privacy filter"), tr("Hides private words before a model sees them."), Icons.Outlined.VisibilityOff, onOpen)
         if (access.signedIn) Entry(Place.PEOPLE, tr("People"), tr("Accounts, invitations and what each may use."), Icons.Outlined.Group, onOpen)
         Entry(Place.USAGE, tr("Usage and activity"), tr("Tokens, requests and logs."), Icons.Outlined.QueryStats, onOpen)

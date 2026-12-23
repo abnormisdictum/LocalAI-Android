@@ -3,7 +3,7 @@ package app.localchat.phone
 import android.content.Context
 import android.content.Intent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -43,5 +43,5 @@ object Pins {
 @Composable
 fun PinButton(name: String, page: Page? = null, agent: String = "") {
     val context = LocalContext.current
-    if (remember { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }) IconButton(onClick = { Pins.pin(context, name, page, agent) }) { Icon(Icons.Outlined.AddToHomeScreen, tr("Add to home screen")) }
+    if (remember { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }) IconButton(onClick = { Pins.pin(context, name, page, agent) }) { Icon(Icons.AutoMirrored.Outlined.AddToHomeScreen, tr("Add to home screen")) }
 }

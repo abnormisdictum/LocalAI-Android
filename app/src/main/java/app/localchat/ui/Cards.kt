@@ -1,9 +1,9 @@
 package app.localchat.ui
 
 import android.text.format.Formatter
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +27,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -40,13 +43,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.localchat.core.number
 import app.localchat.core.text
+import app.localchat.core.tr
 import app.localchat.create.icon
 import kotlinx.coroutines.delay
 
@@ -135,11 +141,25 @@ fun Figures(vararg figures: Pair<String, String>) = Row(Modifier.fillMaxWidth())
     }
 }
 
-/** The parts of a screen, of which one ([at]) is shown. */
+/** The parts of a screen, of which one ([at]) is shown. They share the width when every name fits on one line, and scroll sideways otherwise. */
 @Composable
-fun Tabs(at: Int, vararg titles: String, onPick: (Int) -> Unit) = PrimaryTabRow(at, containerColor = MaterialTheme.colorScheme.background) {
-    titles.forEachIndexed { index, title -> Tab(at == index, onClick = { onPick(index) }, text = { Text(title) }) }
+fun Tabs(at: Int, vararg titles: String, onPick: (Int) -> Unit) = BoxWithConstraints {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleSmall
+    val widest = with(LocalDensity.current) { titles.maxOf { measurer.measure(it, style).size.width }.toDp() } + 32.dp // a tab's own side padding
+    val tabs = @Composable { titles.forEachIndexed { index, title -> Tab(at == index, onClick = { onPick(index) }, text = { Text(title, maxLines = 1) }) } }
+    if (widest * titles.size <= maxWidth) PrimaryTabRow(at, containerColor = Color.Transparent, tabs = tabs)
+    else PrimaryScrollableTabRow(at, containerColor = Color.Transparent, edgePadding = 12.dp, tabs = tabs)
 }
+
+/** The choice in a menu that deletes something, in the theme's alert colour. */
+@Composable
+fun DeleteItem(label: String = tr("Delete"), onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(label) },
+    leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+    colors = MaterialTheme.colorScheme.error.let { MenuDefaults.itemColors(textColor = it, leadingIconColor = it) },
+    onClick = onClick,
+)
 
 /** Does [work] now and every [pace] milliseconds after it, while the screen is looked at. */
 @Composable

@@ -85,6 +85,7 @@ import app.localchat.talk.talkThreads
 import app.localchat.ui.AskText
 import app.localchat.ui.BrandLogo
 import app.localchat.ui.Confirm
+import app.localchat.ui.DeleteItem
 import app.localchat.ui.Dot
 import app.localchat.ui.Item
 import java.net.URI
@@ -181,7 +182,7 @@ private fun SearchField(state: TextFieldState) = BasicTextField(
     lineLimits = TextFieldLineLimits.SingleLine,
     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(44.dp).semantics { contentDescription = tr("Search chats") },
+    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(48.dp).semantics { contentDescription = tr("Search chats") },
     decorator = { field -> SearchDecoration(state, field) },
 )
 
@@ -189,7 +190,7 @@ private fun SearchField(state: TextFieldState) = BasicTextField(
 @Composable
 private fun SearchDecoration(state: TextFieldState, field: @Composable () -> Unit) =
     Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp),
+        Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -198,7 +199,7 @@ private fun SearchDecoration(state: TextFieldState, field: @Composable () -> Uni
             if (state.text.isEmpty()) Text(tr("Search chats"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             field()
         }
-        if (state.text.isNotEmpty()) Icon(Icons.Outlined.Close, tr("Clear search"), Modifier.size(18.dp).clickable { state.clearText() }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.text.isNotEmpty()) IconButton(onClick = { state.clearText() }) { Icon(Icons.Outlined.Close, tr("Clear search"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 
 /** A small heading over a group of chats. */
@@ -239,15 +240,11 @@ private fun ChatRow(chat: Chat, vm: AppViewModel, takeout: Takeout, project: Str
                 unread -> Dot(NEW_REPLY, pulsing = false, label = tr("New reply"))
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(tr("Rename")) }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; dialog = "rename" })
             DropdownMenuItem(text = { Text(tr("Duplicate")) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menu = false; vm.duplicate(chat) })
             DropdownMenuItem(text = { Text(tr("Save to this phone")) }, leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) }, onClick = { menu = false; takeout.save(Chats.parcel(chat)) })
-            DropdownMenuItem(
-                text = { Text(tr("Delete"), color = MaterialTheme.colorScheme.error) },
-                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                onClick = { menu = false; dialog = "delete" },
-            )
+            DeleteItem { menu = false; dialog = "delete" }
         }
     }
     val close = { dialog = "" }
@@ -278,7 +275,7 @@ fun ProjectLabel(name: String, modifier: Modifier = Modifier) = Row(modifier, ve
 }
 
 /** The green of a finished reply not yet seen; it reads well on light and dark panels. */
-private val NEW_REPLY = Color(0xFF34A853)
+private val NEW_REPLY = Color(0xFF2A8F46)
 
 @Composable
 private fun EmptyChats() = Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

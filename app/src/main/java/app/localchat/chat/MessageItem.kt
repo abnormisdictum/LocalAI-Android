@@ -120,6 +120,7 @@ private fun UserBubble(line: Line, http: Http, actions: MessageActions?, onFile:
     Surface(
         shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.widthIn(max = 300.dp).combinedClickable(enabled = actions != null, onLongClick = { menu = true }, onClickLabel = tr("Message options")) { menu = true },
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
