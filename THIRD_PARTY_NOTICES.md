@@ -21,6 +21,9 @@ This app is not made by, affiliated with or endorsed by the LocalAI project. "Lo
 | [JSpecify](https://github.com/jspecify/jspecify) annotations | 1.0.0 | Apache-2.0 | The JSpecify Authors |
 | [ZXing](https://github.com/zxing/zxing) core (draws QR codes) | 3.6.0 | Apache-2.0 | ZXing authors |
 | [commonmark-java](https://github.com/commonmark/commonmark-java), with its GFM tables and strikethrough extensions | 0.33.0 | BSD-2-Clause | Copyright (c) 2015, Atlassian Pty Ltd; Copyright (c) 2015, Robin Stocker |
+| [LaTeX for Compose](https://github.com/huarangmeng/latex) (latex-renderer, draws formulas) | 1.9.1 | MIT | Copyright (c) 2026 huarangmeng |
+| [KaTeX fonts](https://github.com/KaTeX/KaTeX) (in latex-fonts-katex) | 0.16.11 | MIT | Copyright (c) 2013-2020 Khan Academy and other contributors; Copyright (c) 2018 Khan Academy |
+| [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform) (components-resources, loads those fonts) | 1.12.2 | Apache-2.0 | JetBrains s.r.o. and respective authors and developers |
 
 None of these libraries ship a NOTICE file (checked in each published package).
 

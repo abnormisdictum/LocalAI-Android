@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -38,9 +40,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.localchat.core.tr
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
@@ -67,8 +71,8 @@ import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 
-/** CommonMark with GitHub's tables and strikethrough. */
-private val parser = Parser.builder().extensions(listOf(TablesExtension.create(), StrikethroughExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS).build()
+/** CommonMark with GitHub's tables and strikethrough, and LaTeX formulas. */
+internal val markdown: Parser = Parser.builder().extensions(listOf(TablesExtension.create(), StrikethroughExtension.create(), Maths)).includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build()
 
 /**
  * Draws Markdown with Material components. Links and images are shown as text only:
@@ -77,7 +81,7 @@ private val parser = Parser.builder().extensions(listOf(TablesExtension.create()
  */
 @Composable
 fun Markdown(text: String, modifier: Modifier = Modifier) {
-    val pieces = remember(text) { children(parser.parse(text)).map { Piece(source(text, it), it) }.toList() }
+    val pieces = remember(text) { children(markdown.parse(text)).map { Piece(source(text, it), it) }.toList() }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) { pieces.forEach { Whole(it) } }
 }
 
@@ -105,10 +109,11 @@ private fun Blocks(parent: Node) = children(parent).forEach { Block(it) }
 private fun Block(node: Node) {
     val type = MaterialTheme.typography
     when (node) {
-        is Heading -> Text(inline(node), style = listOf(type.headlineSmall, type.titleLarge, type.titleMedium).getOrElse(node.level - 1) { type.titleSmall })
-        is Paragraph -> Text(inline(node), style = body())
+        is Heading -> Words(node, listOf(type.headlineSmall, type.titleLarge, type.titleMedium).getOrElse(node.level - 1) { type.titleSmall })
+        is Paragraph -> Words(node, body())
         is BulletList, is OrderedList -> ListBlock(node)
-        is FencedCodeBlock -> CodeBlock(node.literal, node.info)
+        is FencedCodeBlock -> Maths.tex(node)?.let { Formula(it, body()) } ?: CodeBlock(node.literal, node.info)
+        is MathBlock -> MathLines(node)
         is IndentedCodeBlock -> CodeBlock(node.literal, "")
         is BlockQuote -> Quote(node)
         is ThematicBreak -> HorizontalDivider()
@@ -116,6 +121,13 @@ private fun Block(node: Node) {
         is HtmlBlock -> Text(node.literal.trim(), style = body())
         else -> Blocks(node)
     }
+}
+
+/** A formula on lines of its own, then any words that follow its end; as written until it is complete. */
+@Composable
+private fun MathLines(node: MathBlock) {
+    Maths.tex(node)?.let { Formula(it, body()) } ?: Text(node.written, style = body())
+    if (node.firstChild != null) Words(node, body())
 }
 
 @Composable
@@ -175,21 +187,24 @@ private fun Table(table: TableBlock) = Box(Modifier.horizontalScroll(rememberScr
     Grid(rows.first().size, Modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow).border(1.dp, line, MaterialTheme.shapes.medium), line = { HorizontalDivider(color = line) }) {
         rows.flatten().forEach { cell ->
             val head = (cell as? TableCell)?.isHeader == true
-            Text(
-                inline(cell),
+            Words(
+                cell,
+                MaterialTheme.typography.bodyMedium.let { if (head) it.copy(fontWeight = FontWeight.Bold) else it },
                 (if (head) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier).padding(horizontal = 12.dp, vertical = 8.dp),
-                fontWeight = if (head) FontWeight.Bold else null,
-                style = MaterialTheme.typography.bodyMedium,
+                CELL - 24.dp,
             )
         }
     }
 }
 
+/** The widest a table column gets. */
+private val CELL = 240.dp
+
 /** [cells], given row by row, in [columns] that are each as wide as their widest cell up to a limit, with a [line] between rows. */
 @Composable
 private fun Grid(columns: Int, modifier: Modifier, line: @Composable () -> Unit, cells: @Composable () -> Unit) = SubcomposeLayout(modifier) { _ ->
     val rows = subcompose("cells", cells).chunked(columns)
-    val widths = List(columns) { at -> rows.maxOf { it[at].maxIntrinsicWidth(Constraints.Infinity) }.coerceAtMost(240.dp.roundToPx()) }
+    val widths = List(columns) { at -> rows.maxOf { it[at].maxIntrinsicWidth(Constraints.Infinity) }.coerceAtMost(CELL.roundToPx()) }
     val heights = rows.map { row -> row.withIndex().maxOf { (at, cell) -> cell.maxIntrinsicHeight(widths[at]) } }
     val placed = rows.mapIndexed { index, row -> row.mapIndexed { at, cell -> cell.measure(Constraints.fixed(widths[at], heights[index])) } }
     val lines = subcompose("lines") { repeat(rows.size - 1) { line() } }.map { it.measure(Constraints.fixedWidth(widths.sum())) }
@@ -201,6 +216,16 @@ private fun Grid(columns: Int, modifier: Modifier, line: @Composable () -> Unit,
             lines.getOrNull(index)?.let { it.placeRelative(0, y); y += it.height }
         }
     }
+}
+
+/** A block's own words, with its formulas between them; none is wider than [limit]. */
+@Composable
+private fun Words(node: Node, style: TextStyle, modifier: Modifier = Modifier, limit: Dp = LocalConfiguration.current.screenWidthDp.dp.coerceAtMost(PAGE_WIDTH) - 100.dp) {
+    val text = inline(node)
+    val formulas = inlineFormulas(remember(node) { Maths.among(node) }, style, limit)
+    // A line grows for a tall formula instead of letting it cover the lines around it.
+    val roomy = if (formulas.isEmpty()) style else style.copy(lineHeightStyle = (style.lineHeightStyle ?: LineHeightStyle.Default).copy(mode = LineHeightStyle.Mode.PerLine))
+    Text(text, modifier, style = roomy, inlineContent = formulas)
 }
 
 /** The inline content of a block (emphasis, code, links...) as styled text. */
@@ -219,6 +244,7 @@ private fun AnnotatedString.Builder.appendInline(node: Node, code: SpanStyle, li
         is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendInline(child, code, link) }
         is Strikethrough -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { appendInline(child, code, link) }
         is org.commonmark.node.Link -> withStyle(link) { appendInline(child, code, link) }
+        is MathInline -> appendInlineContent(child.written, child.written)
         is SoftLineBreak -> append(" ")
         is HardLineBreak -> append("\n")
         is HtmlInline -> append(child.literal)

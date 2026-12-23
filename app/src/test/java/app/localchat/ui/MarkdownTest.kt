@@ -3,6 +3,7 @@ package app.localchat.ui
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -31,6 +32,15 @@ class MarkdownTest {
             assertEquals(1, second.map { it.positionInRoot.x }.toSet().size)
             assertTrue(second[0].positionInRoot.x > cell("Saturday").run { positionInRoot.x + size.width })
             assertTrue(second[3].size.height > second[2].size.height) // long words wrap instead of widening the table for ever
+        }
+    }
+
+    @Test fun formulasAreDrawnAndTallOnesGetTheirRoom() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            app.onActivity { (it as ComponentActivity).setContent { AppTheme { Markdown("Plain words\n\nSee \$x^2\$\n\nTall \$\\begin{pmatrix} 1 \\\\ 2 \\\\ 3 \\end{pmatrix}\$\n\n\$\$\\frac{1}{2}\$\$") } } }
+            listOf("x squared", "fraction: 1 over 2").forEach { rule.onNode(hasContentDescription(it)).assertExists() }
+            assertEquals(cell("Plain").size.height, cell("See").size.height)
+            assertTrue(cell("Tall").size.height > 1.5 * cell("Plain").size.height)
         }
     }
 
