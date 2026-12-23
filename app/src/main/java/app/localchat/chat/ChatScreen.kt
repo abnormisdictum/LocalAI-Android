@@ -1,7 +1,12 @@
 package app.localchat.chat
 
 import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -269,10 +275,12 @@ private class ChatRow(val turn: Turn, val asks: List<Ask>)
 
 /**
  * The chat's rows from its [turns] and [asks]. A reply that has not written anything yet still shows,
- * as a Thinking heading, while [busy].
+ * so the [ThinkingBar] has a place, while [busy]. An answer the server has saved is an earlier one:
+ * LocalAI sometimes goes on by itself.
  */
 private fun rows(turns: List<Turn>, asks: List<Ask>, busy: Boolean): List<ChatRow> {
-    val shown = if (busy && turns.lastOrNull() !is Turn.Answered) turns + Turn.Answered(emptyList()) else turns
+    val writing = (turns.lastOrNull() as? Turn.Answered)?.takeUnless { (it.answer?.seq ?: 0) > 0 }
+    val shown = if (busy && writing == null) turns + Turn.Answered(emptyList()) else turns
     val at = shown.map { turn -> seqs(turn) }
     val placed = asks.groupBy { ask -> at.indexOfLast { ask.seq > 0 && ask.seq in it }.takeIf { it >= 0 } ?: shown.lastIndex }
     return shown.mapIndexed { index, turn -> ChatRow(turn, placed[index].orEmpty()) }
@@ -317,13 +325,13 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     LaunchedEffect(list, chat) { snapshotFlow { list.isScrollInProgress }.filterNot { it }.drop(1).collect { if (!list.canScrollForward) following = true } }
     val written = lines.lastOrNull()?.takeIf { it.role == "user" && it.seq == 0L }
     LaunchedEffect(written) { if (written != null) following = true }
-    // Also when the space at the bottom changes (the browser bubble appears), so the newest line stays in view.
+    // Also when the space around them changes (the browser bubble appears, the title slides back), so the newest line stays in view.
     // A chat opened at a found message stays there until the person writes.
     val found = vm.conversation.found
     val background = vm.conversation.helpers.isNotEmpty() || vm.conversation.now?.loops.orEmpty().isNotEmpty()
     val localAsk = vm.conversation.current?.id?.takeIf { vm.local.ask(it) != null }
     val end = if (background || localAsk != null) rows.size else maxOf(rows.lastIndex, 0)
-    LaunchedEffect(following, shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, localAsk, padding.calculateBottomPadding()) {
+    LaunchedEffect(following, shown.size, lines.size, lines.lastOrNull()?.text?.length, rows.lastOrNull()?.asks?.size, background, localAsk, padding.calculateTopPadding(), padding.calculateBottomPadding()) {
         if (following) list.scrollToItem(end, Int.MAX_VALUE)
     }
     LaunchedEffect(found, rows.isEmpty()) {
@@ -331,16 +339,19 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         if (found > 0) rows.indexOfLast { row -> seqs(row.turn).any { it in 1..found } }.takeIf { it >= 0 }?.let { list.scrollToItem(it) }
     }
     val scope = rememberCoroutineScope()
+    // The reply whose steps are open, by its place; a new turn folds them, to show what the model does now.
+    var opened by rememberSaveable(chat) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(busy) { if (busy) opened = null }
     LazyColumn(
         modifier = Modifier.nestedScroll(scrolledUp),
         state = list,
-        contentPadding = PaddingValues(start = side, end = side, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
+        contentPadding = PaddingValues(start = side, end = side, top = padding.calculateTopPadding() + THINKING_BAR, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(rows) { index, row ->
-            val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
+            val actions = actionsFor(vm, shown, index, opened == index, onThinking = { opened = index.takeIf { opened != index } }, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MessageItem(row.turn, vm.session.http, actions, live = busy && index == shown.lastIndex, buttons = buttons, onFile = { vm.goTo = Page(Place.FILE, it) })
+                MessageItem(row.turn, vm.session.http, actions, buttons = buttons, onFile = { vm.goTo = Page(Place.FILE, it) })
                 row.asks.forEach { ask ->
                     AskCard(
                         ask, page,
@@ -354,6 +365,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         localAsk?.let { chat -> item(key = "local") { LocalAskCard(chat, vm.local) } }
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
+    key(chat) { Thinking(shown, busy, opened, padding) { opened = it } }
     if (!following && list.canScrollForward) Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding() + 12.dp), contentAlignment = Alignment.BottomCenter) {
         ElevatedAssistChip(onClick = { following = true }, label = { Text(tr("Newest")) }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(AssistChipDefaults.IconSize)) })
     }
@@ -366,12 +378,30 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
 }
 
 /**
+ * The [ThinkingBar] over the messages: for the reply at [opened] with its steps open, otherwise folded
+ * for the reply being written while [busy]. It fades away once neither is there.
+ */
+@Composable
+private fun Thinking(turns: List<Turn>, busy: Boolean, opened: Int?, padding: PaddingValues, onOpen: (Int?) -> Unit) = BoxWithConstraints(Modifier.padding(top = padding.calculateTopPadding())) {
+    val room = maxHeight - padding.calculateBottomPadding()
+    val writing = turns.lastIndex.takeIf { busy && (turns[it] as? Turn.Answered)?.run { answer == null || steps.isNotEmpty() } == true }
+    BackHandler(opened != null) { onOpen(null) }
+    AnimatedContent(opened ?: writing, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "thinking") { at ->
+        (at?.let(turns::getOrNull) as? Turn.Answered)?.let { reply ->
+            // Half of the messages stay in view; with little room, as much as there is.
+            ThinkingBar(reply, live = busy && at == turns.lastIndex, open = at == opened, room = (room / 2 - THINKING_BAR).coerceAtLeast(120.dp).coerceAtMost((room - THINKING_BAR).coerceAtLeast(0.dp))) { onOpen(at.takeIf { _ -> it }) }
+        }
+    }
+}
+
+/**
  * What one message or reply offers. Everyone can copy; editing, writing again and forking need it to be
  * saved on the server and no reply running; replying needs it saved. A reply forks from its last saved
  * line. Chats that run on this phone keep their new lines here until they are saved, so they offer copy only.
- * [onShow] scrolls to a turn, for a quote to show where it came from.
+ * [onShow] scrolls to a turn, for a quote to show where it came from; [onThinking] opens or folds a
+ * reply's steps, [thinkingOpen] while they show.
  */
-private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: (Line) -> Unit, onShow: (Int) -> Unit): MessageActions? {
+private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, thinkingOpen: Boolean, onThinking: () -> Unit, onEdit: (Line) -> Unit, onShow: (Int) -> Unit): MessageActions? {
     if (vm.conversation.busy && index == shown.lastIndex) return null // still being written
     val turn = shown[index]
     val line = savedLine(turn)
@@ -389,6 +419,8 @@ private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, onEdit: 
         fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
         reply = replyTo(shown, index)?.let { reply -> { vm.conversation.replying = reply } }.takeIf { saved },
         showQuoted = quoted?.let { quote -> shown.take(index).indexOfLast { Quotes.matches(quote, words(it)) } }?.takeIf { it >= 0 }?.let { at -> { onShow(at) } },
+        thinking = onThinking.takeIf { turn is Turn.Answered && turn.steps.isNotEmpty() },
+        thinkingOpen = thinkingOpen,
     )
 }
 

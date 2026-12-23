@@ -566,8 +566,10 @@ class Conversation(
     private suspend fun catchUp(chat: Chat) = safely {
         coroutineScope {
             val look = async { Standing.look(session.http, chat.id) }
-            lines = Chats.lines(session.http, chat.id) + local(chat.id)
+            val read = Chats.lines(session.http, chat.id)
             val fresh = look.await()
+            // Together, so a reply that ended never shows as one still being written.
+            lines = read + local(chat.id)
             turn = fresh.now.chat.running
             show(chat, fresh)
         }

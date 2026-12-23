@@ -142,8 +142,8 @@ object Replies {
             .joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { tr("Steps") }
     }
 
-    /** The heading while the reply is being written, such as "Thinking… · 1 tool so far". */
-    fun working(steps: List<Line>) = listOfNotNull(tr("Thinking…"), tools(steps)?.let { tr("{} so far", it) }).joinToString(" · ")
+    /** What thinking took, in a word for a small button: "14s", or the heading when it took no time worth showing. */
+    fun thought(steps: List<Line>) = steps.sumOf { it.ms }.takeIf { it >= 1000 }?.let(::duration) ?: heading(steps)
 
     /** The latest step in one line: the tool being used, or the newest words. */
     fun latest(step: Line, raw: Boolean) =

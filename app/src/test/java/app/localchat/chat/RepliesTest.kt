@@ -64,7 +64,11 @@ class RepliesTest {
         assertEquals("Thought for 9s · used 2 tools", Replies.heading(listOf(Line("reasoning", "a", ms = 4_000), Line("tool", "t"), Line("reasoning", "b", ms = 5_200), Line("tool", "t"))))
         assertEquals("Used 1 tool", Replies.heading(listOf(Line("assistant", "x"), Line("tool", "t"))))
         assertEquals("Thought", Replies.heading(listOf(Line("reasoning", "untimed"))))
-        assertEquals("Thinking… · 1 tool so far", Replies.working(listOf(Line("tool", "t"))))
+    }
+
+    @Test fun theSmallButtonSaysHowLongOrWhat() {
+        assertEquals("9s", Replies.thought(listOf(Line("reasoning", "a", ms = 4_000), Line("tool", "t"), Line("reasoning", "b", ms = 5_200))))
+        assertEquals("Used 1 tool", Replies.thought(listOf(Line("tool", "t"))))
         assertEquals("1m 20s", Replies.duration(80_000))
     }
 

@@ -270,6 +270,52 @@ class ScreensTest {
         see(hasText("This chat can use"))
     }
 
+    @Test fun thinkingFloatsOverTheChatAndLeavesASmallButton() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"}]}"""
+        val app = launch(chat = "c1")
+        see(hasText("Hi there"))
+        assertFalse(shown(hasText("Thinking…")))
+        events += """{"kind":"turn_start"}"""
+        events += """{"kind":"reasoning","text":"They say hi","turn":2}"""
+        see(hasText("Thinking…"))
+        see(hasText("They say hi"))
+        val place = rule.onNode(hasText("Hi there")).fetchSemanticsNode().positionInRoot
+        tap(hasText("Thinking…"))
+        see(hasText("Thinking"))
+        assertEquals(place, rule.onNode(hasText("Hi there")).fetchSemanticsNode().positionInRoot)
+        tap(hasText("Thinking…"))
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"reasoning","text":"They say hi","turn":2,"dur_ms":14000},{"seq":3,"role":"assistant","text":"Hello Sam","turn":2}]}"""
+        events += """{"kind":"text","text":"Hello Sam","turn":2}"""
+        events += """{"kind":"turn_end"}"""
+        see(hasText("14s"))
+        rule.waitUntil(WAIT) { !shown(hasText("Thought", substring = true)) }
+        tap(hasText("14s"))
+        see(hasText("Thought for 14s"))
+        see(hasText("They say hi"))
+        app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(WAIT) { !shown(hasText("They say hi")) }
+        assertTrue(shown(hasText("Hello Sam")))
+    }
+
+    @Test fun aTurnTheServerStartsShowsItsOwnThinking() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"reasoning","text":"They say hi","turn":2,"dur_ms":14000},{"seq":3,"role":"assistant","text":"Hello Sam","turn":2}]}"""
+        launch(chat = "c1")
+        see(hasText("14s"))
+        events += """{"kind":"turn_start"}"""
+        see(hasText("Thinking…"))
+        assertFalse(shown(hasText("Thought for 14s")))
+        assertTrue(shown(hasText("14s")))
+    }
+
+    @Test fun aReplyThatStoppedAtItsStepsKeepsTheWayToThem() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"tool","text":"web_search: weather\nSunny","turn":2}]}"""
+        launch(chat = "c1")
+        tap(hasText("Used 1 tool"))
+        see(hasText("Web search"))
+        tap(hasText("Used 1 tool"))
+        rule.waitUntil(WAIT) { !shown(hasText("Web search")) }
+    }
+
     @Test fun theGreetingFollowsTheClock() {
         assertEquals("Good morning, Sam", hello(5, "Sam"))
         assertEquals("Good afternoon", hello(12, ""))
@@ -422,6 +468,20 @@ class ScreensTest {
         see(hasText("Part 59", substring = true))
         rule.waitForIdle()
         assertFalse(shown(hasText("Newest")))
+    }
+
+    @Test fun theNewestWordsStayInViewWhenTheKeyboardCloses() {
+        answers["GET /api/chats/c1/messages"] = (1..60).joinToString(",", """{"messages":[""", "]}") { """{"seq":$it,"role":"${if (it % 2 == 1) "user" else "assistant"}","text":"Line $it"}""" }
+        launch(chat = "c1")
+        see(hasText("Line 60"))
+        val end = { rule.onAllNodes(hasScrollToIndexAction()).onFirst().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() >= it.maxValue() } }
+        rule.waitUntil(WAIT) { end() }
+        keyboard(true)
+        rule.waitUntil(WAIT) { !shown(hasContentDescription("Copy")) }
+        keyboard(false)
+        rule.waitUntil(WAIT) { rule.onNode(hasText("Trip")).isDisplayed() }
+        rule.waitForIdle()
+        assertTrue(end())
     }
 
     @Test fun codeHasItsOwnCopyButton() {

@@ -35,7 +35,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - Conversations live on your server, so they are the same on the phone and in LocalAI's web interface.
 - Replies stream in as they are written and are shown as rich text: headings, lists, tables, code blocks, quotes, bold, italics and strikethrough.
 - **Replies keep coming through a bad connection.** If the phone loses the stream (switching networks, the screen locking), the app picks it up where it stopped instead of showing an error.
-- **Thinking, folded away.** When a model thinks before it answers, the thinking sits in a card you can tap open. Common thinking tags are recognised automatically, and in Developer mode you can set your own. These are kept on the phone only.
+- **Thinking, out of the way.** While a model works, one bar floats over the top of the chat and says what it is doing; tap it for every step. Afterwards a small light bulb under the reply, with the time it took, opens the same steps. Common thinking tags are recognised automatically, and in Developer mode you can set your own. These are kept on the phone only.
 - Tool use shows as small chips in the conversation, so you can see what happened at a glance.
 - **Message controls**, like the web interface:
   - **Stop** a reply while it's being written.
