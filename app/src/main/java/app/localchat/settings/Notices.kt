@@ -105,6 +105,11 @@ object Notices {
             "github.com/snakers4/silero-vad", "Copyright (c) 2020-present Silero Team.", listOf("MIT"),
         ),
         Notice(
+            "WeSpeaker ResNet34-LM", TALK, "CC-BY-4.0", "The WeSpeaker authors, trained on VoxCeleb", "voxceleb_resnet34_LM",
+            "github.com/wenet-e2e/wespeaker", "The WeSpeaker authors. Trained on VoxCeleb by A. Nagrani, J. S. Chung and A. Zisserman.", listOf("CC-BY-4.0"),
+            "Tells your voice from others for “Only my voice”. The copy from sherpa-onnx, which added a description of the model to the file.",
+        ),
+        Notice(
             "Moonshine tiny (English)", TALK, "MIT", "Moonshine AI", "2026-02-27",
             "github.com/moonshine-ai/moonshine", "Copyright (c) 2025 Useful Sensors, Inc. (dba Moonshine AI).", listOf("MIT"),
         ),
