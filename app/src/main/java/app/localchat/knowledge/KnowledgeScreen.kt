@@ -44,11 +44,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,6 +78,7 @@ import app.localchat.ui.ActionButton
 import app.localchat.ui.AskText
 import app.localchat.ui.Confirm
 import app.localchat.ui.DeleteButton
+import app.localchat.ui.DeleteItem
 import app.localchat.ui.EmptyState
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Field
@@ -92,6 +91,7 @@ import app.localchat.ui.LocalAccess
 import app.localchat.ui.Remote
 import app.localchat.ui.Section
 import app.localchat.ui.Status
+import app.localchat.ui.Tabs
 import app.localchat.ui.rememberRemote
 
 /** An open collection: its address, the name to show, and whether you may change it (viewers of a shared one may not). */
@@ -169,7 +169,7 @@ private fun CollectionMenu(name: String, onReset: () -> Unit, onDelete: () -> Un
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, tr("More for {}", name)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(tr("Empty collection")) }, leadingIcon = { Icon(Icons.Outlined.CleaningServices, null) }, onClick = { menu = false; asking = "empty" })
-            DropdownMenuItem(text = { Text(tr("Delete collection")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; asking = "delete" })
+            DeleteItem(tr("Delete collection")) { menu = false; asking = "delete" }
         }
     }
     asking?.let { what ->
@@ -200,11 +200,7 @@ fun CollectionScreen(http: Http, page: Page, uploads: Uploads, onBack: () -> Uni
             ActionButton(tr("Add files"), Icons.Outlined.UploadFile) { picker.launch(arrayOf("*/*")) }
         }
     }) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            listOf(tr("Documents") to Icons.Outlined.Description, tr("Web pages") to Icons.Outlined.Language, tr("Search") to Icons.Outlined.Search).forEachIndexed { index, (label, icon) ->
-                Tab(tab == index, onClick = { tab = index }, text = { Text(label) }, icon = { Icon(icon, null) })
-            }
-        }
+        Tabs(tab, tr("Documents"), tr("Web pages"), tr("Search")) { tab = it }
         when (tab) {
             0 -> {
                 uploads.adding[opened.name]?.let { AddingFiles(it) { file -> uploads.dismiss(opened.name, file) } }

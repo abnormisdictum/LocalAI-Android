@@ -45,8 +45,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +88,7 @@ import app.localchat.ui.Markdown
 import app.localchat.ui.Section
 import app.localchat.ui.SettingSlider
 import app.localchat.ui.Status
+import app.localchat.ui.Tabs
 import app.localchat.ui.rememberRemote
 import java.io.File
 import kotlin.concurrent.thread
@@ -111,9 +110,7 @@ fun FileScreen(http: Http, path: String, onAsk: (String) -> Unit, onBack: () -> 
         },
         button = { if (tab == 0) ActionButton(tr("Ask about this file"), Icons.AutoMirrored.Outlined.Chat) { onAsk(path) } },
     ) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            listOf(tr("Preview"), tr("History")).forEachIndexed { index, label -> Tab(tab == index, onClick = { tab = index }, text = { Text(label) }) }
-        }
+        Tabs(tab, tr("Preview"), tr("History")) { tab = it }
         TakeoutStatus(takeout)
         if (tab == 0) key(path, version) { Preview(http, path) } else History(http, path, onUndone = { version++ })
     }

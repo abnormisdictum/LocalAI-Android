@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Eject
@@ -128,8 +128,8 @@ private fun Routing(http: Http, details: ModelDetails, act: (suspend () -> Unit)
     var backing by rememberSaveable { mutableStateOf(false) }
     val target = details.config.text("alias")
     if (target.isNotEmpty()) return@Tray Hint(tr("This is another name for {}.", target))
-    details.chains.forEach { chain -> PanelRow(chain.name, tr("Uses {}", chain.targets.joinToString(" → ")), Icons.Outlined.AltRoute) { if (chain.active == name) Text(tr("In use"), style = MaterialTheme.typography.labelMedium) } }
-    PanelRow(tr("If it fails"), tr("Make a model that uses this one, then another"), Icons.Outlined.AltRoute, onClick = { backing = true })
+    details.chains.forEach { chain -> PanelRow(chain.name, tr("Uses {}", chain.targets.joinToString(" → ")), Icons.AutoMirrored.Outlined.AltRoute) { if (chain.active == name) Text(tr("In use"), style = MaterialTheme.typography.labelMedium) } }
+    PanelRow(tr("If it fails"), tr("Make a model that uses this one, then another"), Icons.AutoMirrored.Outlined.AltRoute, onClick = { backing = true })
     PanelRow(tr("Other names"), details.names.joinToString(", ").ifEmpty { tr("None. Apps can ask for it by another name.") }, Icons.Outlined.Badge, onClick = { naming = true })
     if (naming) AskText(tr("Another name for {}", name), tr("Name"), Icons.Outlined.Badge, onDone = { naming = false; act { ModelDetails.call(http, name, it) } }, onDismiss = { naming = false }, action = tr("Add"))
     if (backing) BackUp(http, name, { backing = false }) { chain, targets -> backing = false; act { ModelDetails.chain(http, chain, targets) } }

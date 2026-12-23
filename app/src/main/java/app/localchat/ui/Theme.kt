@@ -1,12 +1,17 @@
 package app.localchat.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 
 // Material 3 colour roles in a warm, quiet palette with a green accent.
@@ -35,12 +40,15 @@ private val Light = lightColorScheme(
     surfaceContainer = Color(0xFFEEEAE1),
     surfaceContainerHigh = Color(0xFFFFFFFF),
     surfaceContainerHighest = Color(0xFFE6E2D9),
-    outline = Color(0xFFB7B1A5),
+    outline = Color(0xFF8D877B),
     outlineVariant = Color(0xFFDDD8CC),
     error = Color(0xFFB3261E),
     onError = Color.White,
     errorContainer = Color(0xFFF9DEDC),
     onErrorContainer = Color(0xFF410E0B),
+    inverseSurface = Color(0xFF34312A),
+    inverseOnSurface = Color(0xFFF5F1E8),
+    inversePrimary = Color(0xFF8CC2B1),
 )
 
 private val Dark = darkColorScheme(
@@ -73,14 +81,31 @@ private val Dark = darkColorScheme(
     onError = Color(0xFF601410),
     errorContainer = Color(0xFF8C1D18),
     onErrorContainer = Color(0xFFF9DEDC),
+    inverseSurface = Color(0xFFECE8DF),
+    inverseOnSurface = Color(0xFF34312A),
+    inversePrimary = Color(0xFF3D6B5E),
 )
 
-/** The app's colours; an accent colour set on the server ("#rrggbb") replaces the main one, as in the web interface. */
+/** Menus and text fields, the smallest shapes, are as round as the rest of the app. */
+private val Rounded = Shapes(extraSmall = RoundedCornerShape(12.dp))
+
+/**
+ * The app's colours, those of the phone's light or [dark] look; an accent colour set on the server
+ * ("#rrggbb") replaces the main one, as in the web interface.
+ */
 @Composable
-fun AppTheme(accentLight: String = "", accentDark: String = "", content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun AppTheme(accentLight: String = "", accentDark: String = "", dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = remember(accentLight, accentDark, dark) { colours(colour(accentLight), colour(accentDark), dark) }, shapes = Rounded, content = content)
+
+/** The light or [dark] colours with the server's accents; what is shown inverted takes the other look's accent. */
+internal fun colours(accentLight: Color?, accentDark: Color?, dark: Boolean): ColorScheme {
     val base = if (dark) Dark else Light
-    val accent = (if (dark) accentDark else accentLight).takeIf(String::isNotEmpty)?.let { runCatching { Color(it.toColorInt()) }.getOrNull() }
-    val scheme = accent?.let { base.copy(primary = it, onPrimary = if (it.luminance() > 0.5f) Color.Black else Color.White) } ?: base
-    MaterialTheme(colorScheme = scheme, content = content)
+    val (own, other) = if (dark) accentDark to accentLight else accentLight to accentDark
+    return base.copy(
+        primary = own ?: base.primary,
+        onPrimary = own?.let { if (it.luminance() > 0.5f) Color.Black else Color.White } ?: base.onPrimary,
+        inversePrimary = other ?: base.inversePrimary,
+    )
 }
+
+private fun colour(hex: String): Color? = runCatching { Color(hex.toColorInt()) }.getOrNull()

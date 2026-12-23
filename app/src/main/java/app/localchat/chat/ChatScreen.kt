@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.ArrowDownward
@@ -56,7 +58,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -142,7 +148,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                 }
             },
             bottomBar = {
-                Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+                Column(Modifier.pageBelow(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
                     BrowserBubble(vm)
                     WaitingMessages(vm.conversation)
                     if (typing) Commands.rows(vm.draft.text, vm.commands.names).takeIf { it.isNotEmpty() }?.let { found -> CommandList(found) { vm.draft.write(it.insert) } }
@@ -171,6 +177,12 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
         if (tools) ToolsSheet(vm) { tools = false }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
     }
+}
+
+/** The page's [colour] behind what stands at the bottom of a chat, so messages fade out just above it instead of showing through. */
+private fun Modifier.pageBelow(colour: Color) = drawBehind {
+    val fade = 12.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(colour.copy(alpha = 0f), colour), startY = -fade, endY = 0f), Offset(0f, -fade), Size(size.width, size.height + fade))
 }
 
 /**
@@ -335,7 +347,7 @@ private fun replyTo(shown: List<Turn>, index: Int): Reply? {
 private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     val agent = vm.conversation.agent?.name
     val browser = vm.conversation.current?.id in vm.local.browsing
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when {
             browser -> Icon(Icons.Outlined.Language, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
             agent != null -> Icon(Icons.Outlined.SmartToy, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
@@ -344,8 +356,10 @@ private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit) 
         Text(
             if (browser) tr("What should I do on the web?") else agent?.let { tr("What should {} do?", it) } ?: tr("How can I help you today?"),
             style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(horizontal = 32.dp),
             fontFamily = FontFamily.Serif,
             color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
         )
         if (vm.conversation.current == null && !browser && !vm.projects.off && vm.conversation.agent?.fenced != true) StartIn(vm)
         if (vm.conversation.current == null && agent == null && vm.setups.available) SetupChips(vm, onNew = onTools)

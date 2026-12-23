@@ -16,5 +16,5 @@ fun TalkTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val connection = remember { TalkStore.of(context).load().connection }
     val branding by produceState(Branding(), connection) { if (connection.baseUrl.isNotBlank()) value = Http(connection).branding() ?: Branding() }
-    AppTheme(branding.accentLight, branding.accentDark, content)
+    AppTheme(branding.accentLight, branding.accentDark, content = content)
 }

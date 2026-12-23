@@ -35,9 +35,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,6 +77,7 @@ import app.localchat.ui.Panel
 import app.localchat.ui.Section
 import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
+import app.localchat.ui.Tabs
 import app.localchat.ui.rememberRemote
 
 /** What the Agents place shows. */
@@ -99,9 +98,7 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
     var tab by rememberSaveable { mutableStateOf(if (automations) AgentTab.AUTOMATIONS else AgentTab.AGENTS) }
     var starting by remember { mutableStateOf(false) }
     val tabs: @Composable () -> Unit = {
-        if (LocalAccess.current.can("triggers")) PrimaryTabRow(tab.ordinal, containerColor = MaterialTheme.colorScheme.background) {
-            AgentTab.entries.forEach { each -> Tab(tab == each, onClick = { tab = each }, text = { Text(each.label) }) }
-        }
+        if (LocalAccess.current.can("triggers")) Tabs(tab.ordinal, *AgentTab.entries.map { it.label }.toTypedArray()) { tab = AgentTab.entries[it] }
     }
     if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), dock, tabs, go)
     Section(tr("Agents"), remote = remote, dock = dock, button = {

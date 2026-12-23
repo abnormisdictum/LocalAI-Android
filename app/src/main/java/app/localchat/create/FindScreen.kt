@@ -25,8 +25,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +51,6 @@ import app.localchat.core.Http
 import app.localchat.core.Page
 import app.localchat.core.all
 import app.localchat.core.optional
-import app.localchat.core.text
 import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.Look
@@ -70,6 +67,7 @@ import app.localchat.ui.SideButton
 import app.localchat.ui.Stack
 import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
+import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
 import app.localchat.ui.rememberRemote
 import java.util.Base64
@@ -90,7 +88,7 @@ fun FindScreen(vm: AppViewModel, page: Page, onBack: () -> Unit) {
     val having = { flag: String -> models.data.orEmpty().filter { flag in it.capabilities }.map { it.id } }
     val tabs = listOf(tr("Things"), tr("Depth")) + if (access.can(Sense.FACE.feature)) listOf(tr("Faces")) else emptyList()
     Section(tr("Find in a picture"), onBack, models) {
-        PrimaryTabRow(selectedTabIndex = tab) { tabs.forEachIndexed { index, label -> Tab(tab == index, onClick = { tab = index }, text = { Text(label) }) } }
+        Tabs(tab, *tabs.toTypedArray()) { tab = it }
         Stack {
             Tray { Source(http, Role.PICTURE, picture, needed = true) { picture = it } }
             val address = picture ?: return@Stack

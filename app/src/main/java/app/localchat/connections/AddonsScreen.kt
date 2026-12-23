@@ -1,7 +1,6 @@
 package app.localchat.connections
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,8 +19,6 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +38,6 @@ import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.optional
 import app.localchat.core.start
-import app.localchat.core.text
 import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.ui.Buttons
@@ -58,6 +54,7 @@ import app.localchat.ui.SideButton
 import app.localchat.ui.Stack
 import app.localchat.ui.Status
 import app.localchat.ui.SwitchRow
+import app.localchat.ui.Tabs
 import app.localchat.ui.Tray
 import app.localchat.ui.rememberRemote
 import java.time.LocalDate
@@ -82,9 +79,7 @@ fun AddonsScreen(http: Http, onOpen: (Page) -> Unit, onBack: () -> Unit) {
         all to (all.find { it.id == Addons.CALENDAR && it.state == "running" }?.let { calendar -> optional(emptyList()) { Addons.events(http, calendar, days = 1) } } ?: emptyList())
     }
     Section(tr("Add-ons"), onBack, remote) {
-        if (admin) PrimaryTabRow(tab, containerColor = MaterialTheme.colorScheme.background) {
-            listOf(tr("Mine"), tr("Find"), tr("Updates")).forEachIndexed { at, title -> Tab(tab == at, onClick = { tab = at }, text = { Text(title) }) }
-        }
+        if (admin) Tabs(tab, tr("Mine"), tr("Find"), tr("Updates")) { tab = it }
         val mine = remote.data?.first.orEmpty()
         when (tab) {
             1 -> FindAddons(http, mine.map(Addon::id).toSet())

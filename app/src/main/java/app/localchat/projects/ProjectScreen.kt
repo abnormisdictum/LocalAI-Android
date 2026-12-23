@@ -12,13 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Unarchive
@@ -33,8 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,12 +59,14 @@ import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.phone.PinButton
 import app.localchat.ui.Confirm
+import app.localchat.ui.DeleteItem
 import app.localchat.ui.ErrorBanner
 import app.localchat.ui.Field
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.Section
 import app.localchat.ui.Status
+import app.localchat.ui.Tabs
 import app.localchat.ui.TextEditor
 import app.localchat.ui.rememberRemote
 
@@ -101,9 +101,7 @@ fun ProjectScreen(vm: AppViewModel, id: String, go: (Page) -> Unit, onBack: () -
         project ?: return@Section
         Header(project, onRestore = { remote.act { Projects.restore(http, id) } })
         if (project.broken) return@Section
-        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = MaterialTheme.colorScheme.background) {
-            tabs.forEachIndexed { index, title -> Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) }) }
-        }
+        Tabs(tab, *tabs.toTypedArray()) { tab = it }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tabs[tab]) {
                 tr("Overview") -> Overview(vm, project, onTab = { tab = tabs.indexOf(it) }, onChat = chat, onStart = { vm.conversation.newChat(project = project); go(Trail.HOME) })
@@ -137,11 +135,7 @@ private fun ProjectMenu(project: Project, onArchive: () -> Unit, onRestore: () -
         if (project.archived) DropdownMenuItem(text = { Text(tr("Restore")) }, leadingIcon = { Icon(Icons.Outlined.Unarchive, null) }, onClick = { open = false; onRestore() })
         if (project.active) DropdownMenuItem(text = { Text(tr("Archive")) }, leadingIcon = { Icon(Icons.Outlined.Inventory2, null) }, onClick = { open = false; onArchive() })
         HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(tr("Delete"), color = MaterialTheme.colorScheme.error) },
-            leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-            onClick = { open = false; onDelete() },
-        )
+        DeleteItem { open = false; onDelete() }
     }
 }
 
@@ -288,7 +282,7 @@ private fun MemoryTab(vm: AppViewModel, project: Project) {
         if (data.files.isEmpty()) Hint(tr("No topic files yet."))
         data.files.forEach { file -> Item(file.name, Icons.Outlined.Description, listOf(Formatter.formatShortFileSize(context, file.size), ago(file.modified)).filter(String::isNotEmpty).joinToString(" · "), onClick = { open(file.name) }) }
         OutlinedButton(onClick = { naming = true }) {
-            Icon(Icons.Outlined.NoteAdd, null, Modifier.padding(end = 8.dp))
+            Icon(Icons.AutoMirrored.Outlined.NoteAdd, null, Modifier.padding(end = 8.dp))
             Text(tr("New topic file"))
         }
     }
@@ -313,7 +307,7 @@ private fun NewMemoryFile(memory: ProjectMemory, onDismiss: () -> Unit, onName: 
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.NoteAdd, null) },
+        icon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) },
         title = { Text(tr("New topic file")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

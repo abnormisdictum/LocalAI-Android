@@ -50,6 +50,7 @@ import app.localchat.projects.ProjectPicker
 import app.localchat.projects.Projects
 import app.localchat.ui.AskText
 import app.localchat.ui.Confirm
+import app.localchat.ui.DeleteItem
 import app.localchat.ui.EffortChoice
 import app.localchat.ui.Field
 import app.localchat.ui.Hint
@@ -79,7 +80,7 @@ fun ChatMenu(vm: AppViewModel) {
             item(tr("Compact conversation"), Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting) { vm.conversation.compact() }
             HorizontalDivider()
             item(tr("Clear conversation"), Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
-            item(tr("Delete chat"), Icons.Outlined.Delete, true) { dialog = "delete" }
+            DeleteItem(tr("Delete chat")) { menu = false; dialog = "delete" }
         }
     }
     val close = { dialog = "" }
