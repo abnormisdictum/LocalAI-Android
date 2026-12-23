@@ -65,6 +65,21 @@ object Notices {
             "With its GitHub tables and strikethrough extensions.",
         ),
         Notice(
+            "LaTeX for Compose", SCREENS, "MIT", "huarangmeng", "1.9.1",
+            "github.com/huarangmeng/latex", "Copyright (c) 2026 huarangmeng.", listOf("MIT"),
+            "Draws the formulas in replies.",
+        ),
+        Notice(
+            "KaTeX fonts", SCREENS, "MIT", "Khan Academy and other contributors", "0.16.11",
+            "github.com/KaTeX/KaTeX", "Copyright (c) 2013-2020 Khan Academy and other contributors.\nCopyright (c) 2018 Khan Academy.", listOf("MIT"),
+            "The letters and signs of formulas.",
+        ),
+        Notice(
+            "Compose Multiplatform", SCREENS, "Apache-2.0", "JetBrains", "1.12.2",
+            "github.com/JetBrains/compose-multiplatform", "Copyright 2020-2026 JetBrains s.r.o. and respective authors and developers.", listOf("Apache-2.0"),
+            "Loads the fonts of formulas.",
+        ),
+        Notice(
             "GeckoView (Firefox's engine)", BROWSER, "MPL-2.0 and others", "Mozilla, with its own notices page", "162.0 (20261214154921)",
             "github.com/mozilla-firefox/firefox", "Mozilla Foundation and contributors.", listOf("MPL-2.0"),
             "Firefox's engine, unchanged. It contains many other open-source parts (for example FFmpeg under the LGPL), each listed on the engine's own notices page.",

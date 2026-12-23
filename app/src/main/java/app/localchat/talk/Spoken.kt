@@ -1,5 +1,7 @@
 package app.localchat.talk
 
+import app.localchat.ui.Maths
+
 /** A reply as it is said aloud and shown, and whether it ends the talk. */
 object Spoken {
     /** What a model writes at the very end of its goodbye when the person ends the talk (see [TalkSettings.DEFAULT_INSTRUCTIONS]). */
@@ -16,8 +18,8 @@ object Spoken {
     /** Whether [reply] ends the talk: [END] closes it, after any trailing space or punctuation, so a mention mid-reply doesn't. */
     fun ends(reply: String) = reply.trimEnd { it.isWhitespace() || it in ".!" }.endsWith(END, ignoreCase = true)
 
-    /** [reply] without [END], the Markdown marks, links and emoji that a voice would read out as symbols. */
-    fun text(reply: String): String = reply
+    /** [reply] without [END], its formulas in words, and without the Markdown marks, links and emoji that a voice would read out as symbols. */
+    fun text(reply: String): String = Maths.spoken(reply)
         .replace(end, " ")
         .replace(Regex("""!?\[([^\]]*)]\([^)]*\)"""), "$1") // links and pictures: their words only
         .replace(Regex("""```[^`]*```"""), " ") // code blocks are for reading, not hearing

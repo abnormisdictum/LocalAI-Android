@@ -13,6 +13,11 @@ class SpokenTest {
     }
 
     @Test
+    fun saysFormulasInWords() {
+        assertEquals("The area is pi r squared, for \$5.", Spoken.text("The area is \$\\pi r^2\$, for \$5."))
+    }
+
+    @Test
     fun pausesAfterHeadingsAndListItems() {
         assertEquals("Packing. Boots. Water, two litres.", Spoken.text("## Packing\n\n- Boots\n1. Water, two litres"))
     }

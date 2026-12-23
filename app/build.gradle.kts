@@ -201,6 +201,9 @@ dependencies {
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0")
+    // Draws LaTeX formulas in replies, with KaTeX's fonts; no web page, nothing fetched.
+    implementation("io.github.huarangmeng:latex-renderer:1.9.1")
+    implementation("io.github.huarangmeng:latex-fonts-katex:1.9.1")
     // Draws the QR code that pairs a device.
     implementation("com.google.zxing:core:3.6.0")
     implementation("androidx.activity:activity-compose:1.13.0")
