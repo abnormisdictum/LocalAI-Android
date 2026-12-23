@@ -2178,5 +2178,14 @@
 "High":"Tinggi",
 "Back without changes":"Kembali tanpa perubahan",
 "%,d characters":"%,d karakter",
-"A description of the voice is kept on your server, not on this phone.":"Deskripsi suara disimpan di server Anda, bukan di ponsel ini."
+"A description of the voice is kept on your server, not on this phone.":"Deskripsi suara disimpan di server Anda, bukan di ponsel ini.",
+"(model {} s, step {} s)":"(model {} dtk, langkah {} dtk)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"Matikan langkah cepat jika asisten mengeklik hal yang salah. Chat yang mengatur sendiri seberapa banyak berpikir tetap memakai setelannya.",
+"Think less while browsing":"Berpikir lebih sedikit saat menjelajah",
+"How it works":"Cara kerjanya",
+"Quick steps":"Langkah cepat",
+"Looked at a picture of the page":"Melihat gambar halaman",
+"Looking at a picture of the page":"Sedang melihat gambar halaman",
+"Filling in the form":"Mengisi formulir",
+"How the assistant browses in chats":"Cara asisten menjelajah di chat"
 }

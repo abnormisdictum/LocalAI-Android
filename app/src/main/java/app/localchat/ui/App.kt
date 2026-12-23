@@ -84,6 +84,7 @@ import app.localchat.server.UsageScreen
 import app.localchat.settings.ApiKeysScreen
 import app.localchat.settings.AppearanceScreen
 import app.localchat.settings.LicensesScreen
+import app.localchat.settings.BrowserScreen
 import app.localchat.settings.PhoneScreen
 import app.localchat.settings.ServerScreen
 import app.localchat.settings.ServersScreen
@@ -213,6 +214,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.SERVER -> ServerScreen(vm, here, back)
             Place.APPEARANCE -> AppearanceScreen(vm.session.branding, back)
             Place.PHONE -> PhoneScreen(back)
+            Place.BROWSER -> BrowserScreen(vm.session, back)
             Place.PHONE_TOOLS -> PhoneToolsScreen(back)
             Place.SERVER_SETTINGS -> ServerSettingsScreen(http, back)
             Place.CONNECTIONS -> ConnectionsScreen(http, go, back)

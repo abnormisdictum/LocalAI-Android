@@ -64,6 +64,11 @@ class Settings(private val prefs: SharedPreferences) {
 
     fun saveGuess(on: Boolean) = prefs.edit { putBoolean(KEY_GUESS, on) }
 
+    /** The model thinks less while it uses the browser, unless the person turns that off. */
+    fun loadQuickSteps() = prefs.getBoolean(KEY_QUICK_STEPS, true)
+
+    fun saveQuickSteps(on: Boolean) = prefs.edit { putBoolean(KEY_QUICK_STEPS, on) }
+
     /** The id of the chat that was open last, reopened when the app starts; null after a new chat. */
     fun loadLastChat(): String? = prefs.getString(KEY_LAST_CHAT, null)
 
@@ -81,6 +86,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
         const val KEY_GUESS = "guess_people"
+        const val KEY_QUICK_STEPS = "browser_quick_steps"
         const val KEY_LAST_CHAT = "last_chat"
     }
 }

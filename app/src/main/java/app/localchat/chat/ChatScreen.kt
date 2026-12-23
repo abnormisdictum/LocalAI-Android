@@ -116,7 +116,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     val started = vm.conversation.lines.isNotEmpty()
     var dockOpen by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
-    val lines = vm.conversation.lines
+    val lines = vm.lines
     val busy = vm.conversation.busy
     val asks = vm.conversation.asks
     val goal = vm.conversation.now?.goal
@@ -254,7 +254,7 @@ private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
 @Composable
 private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
-    val lines = vm.conversation.lines
+    val lines = vm.lines
     val shown = rows.map(ChatRow::turn)
     val busy = vm.conversation.busy
     val page = vm.conversation.current?.let { vm.session.http.webPage(Page(Place.CHAT, it.id).web.orEmpty()).orEmpty() }.orEmpty()

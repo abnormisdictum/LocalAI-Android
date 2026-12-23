@@ -109,8 +109,10 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **You decide, chat by chat.** Tap the globe at the top of a chat and allow it. It stays off everywhere else.
 - **Always visible.** While the browser is on, a bubble above the message box shows what the assistant is doing ("Opening…", "Clicking…", "Scrolling down…").
 - **Watch it live.** Tap the bubble to see the page. Each click, each field it types into and each scrolled area is outlined in green. You can tap and type in the page yourself, for example to sign in.
-- **It can do real work:** open addresses, read the page, click, type and send forms, go back, and scroll (up, down, to the top or bottom, to a given item, or inside panels with their own scroll bar).
-- **Sees the page** as text, and as a picture when your model can see images.
+- **It can do real work:** open addresses, read the page, click, fill in whole forms at once and send them, go back, and scroll (up, down, to the top or bottom, to a given item, or inside panels with their own scroll bar).
+- **Reads the page** as text, a part at a time from where it is scrolled to, with what is inside embedded frames. A model that can see images may ask for a picture too.
+- **Made to be quick.** It goes on as soon as a page can be read, without waiting for pictures and ads, and answers appear as they are written. *Quick steps* (**Settings > Browser**, on by default) has the model think less while it browses. In Developer mode every step says how long the model and the browser took.
+- **Passwords stay yours.** What is in a password or payment card field is never given to the model.
 - **Ad blocking built in:** uBlock Origin and Decentraleyes come with the app.
 - **Kept apart.** Each chat gets its own private browser, with its own cookies and sign-ins. Nothing is kept on the phone and nothing is shared between chats. Up to three chats can use the browser at the same time.
 - **Asks first.** It asks you before it opens an address on your home network, and before it sends a form, showing what is filled in. Searches need no question, and you can turn the question about forms off until the browser closes.

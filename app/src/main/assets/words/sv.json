@@ -2178,5 +2178,14 @@
 "High":"Hög",
 "Back without changes":"Tillbaka utan ändringar",
 "%,d characters":"%,d tecken",
-"A description of the voice is kept on your server, not on this phone.":"En beskrivning av rösten sparas på din server, inte på den här mobilen."
+"A description of the voice is kept on your server, not on this phone.":"En beskrivning av rösten sparas på din server, inte på den här mobilen.",
+"(model {} s, step {} s)":"(modell {} s, steg {} s)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"Stäng av snabba steg om assistenten klickar på fel saker. En chatt som själv anger hur mycket modellen ska tänka behåller sin inställning.",
+"Think less while browsing":"Tänk mindre under surfandet",
+"How it works":"Så fungerar den",
+"Quick steps":"Snabba steg",
+"Looked at a picture of the page":"Tittade på en bild av sidan",
+"Looking at a picture of the page":"Tittar på en bild av sidan",
+"Filling in the form":"Fyller i formuläret",
+"How the assistant browses in chats":"Hur assistenten surfar i chattar"
 }

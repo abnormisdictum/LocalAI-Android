@@ -2178,5 +2178,14 @@
 "High":"Élevé",
 "Back without changes":"Retour sans changements",
 "%,d characters":"%,d caractères",
-"A description of the voice is kept on your server, not on this phone.":"Une description de la voix est gardée sur votre serveur, pas sur ce téléphone."
+"A description of the voice is kept on your server, not on this phone.":"Une description de la voix est gardée sur votre serveur, pas sur ce téléphone.",
+"(model {} s, step {} s)":"(modèle {} s, étape {} s)",
+"Turn quick steps off if the assistant clicks the wrong things. A chat that sets how much to think keeps its own setting.":"Désactivez les étapes rapides si l’assistant clique au mauvais endroit. Un chat qui fixe son niveau de réflexion garde son propre réglage.",
+"Think less while browsing":"Réfléchir moins pendant la navigation",
+"How it works":"Fonctionnement",
+"Quick steps":"Étapes rapides",
+"Looked at a picture of the page":"A regardé une image de la page",
+"Looking at a picture of the page":"Regarde une image de la page",
+"Filling in the form":"Remplit le formulaire",
+"How the assistant browses in chats":"Comment l’assistant navigue dans les chats"
 }

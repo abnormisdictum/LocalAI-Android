@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -95,6 +96,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Page) -> Unit)
                 PanelRow(tr("Servers"), vm.session.config.label + tr(". The app talks only to the server in use."), Icons.Outlined.Dns, onClick = { onOpen(Page(Place.SERVERS)) })
                 PanelRow(tr("Appearance"), tr("Light or dark, colour and text size"), Icons.Outlined.Palette, onClick = { onOpen(Page(Place.APPEARANCE)) })
                 PanelRow(tr("This phone"), tr("App lock, recent apps"), Icons.Outlined.PhoneAndroid, onClick = { onOpen(Page(Place.PHONE)) })
+                PanelRow(tr("Browser"), tr("How the assistant browses in chats"), Icons.Outlined.Language, onClick = { onOpen(Page(Place.BROWSER)) })
                 PanelRow(tr("Phone as a tool"), tr("Alarms, calendar, contacts and location for chats"), Icons.Outlined.Build, onClick = { onOpen(Page(Place.PHONE_TOOLS)) })
             }
             if (vm.session.access.signedIn) AccountPanel(vm.session.http, onKeys = { onOpen(Page(Place.API_KEYS)) })

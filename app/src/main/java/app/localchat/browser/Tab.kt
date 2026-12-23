@@ -26,7 +26,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
@@ -37,6 +36,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebRequestError
 
 /**
  * One chat's browser page. It is private and has its own cookie jar (its own context id),
@@ -63,8 +63,19 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     }
     private var display: GeckoDisplay? = null
     private var view: GeckoView? = null
-    private var page = CompletableDeferred<WebExtension.Port>()
-    private val replies = mutableMapOf<Int, CompletableDeferred<JSONObject>>()
+
+    /** The helper inside the page, once the page is there to read; and those inside its frames. */
+    private var page: WebExtension.Port? = null
+
+    /** The helper of a page that is about to be replaced, while the next one is on its way. */
+    private var leaving: WebExtension.Port? = null
+    private val frames = linkedSetOf<WebExtension.Port>()
+
+    /** Which helper gave the last description's elements their numbers, by the first of its numbers. */
+    private var numbers = emptyMap<Int, WebExtension.Port>()
+
+    /** What is asked of each helper and not yet answered. */
+    private val replies = mutableMapOf<Int, Pair<WebExtension.Port, CompletableDeferred<JSONObject>>>()
     private var lastId = 0
 
     private val scope = MainScope()
@@ -79,15 +90,21 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     private var deciding = 0
     private var acting = false
 
+    /** Whether the page asked for last couldn't be loaded. */
+    private var unreachable = false
+
     init {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 loading = true
+                leaving = page
                 address = url
             }
 
+            // What still loads then, pictures and ads, isn't waited for: see settle.
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 loading = false
+                leaving = null
             }
         }
         session.contentDelegate = object : GeckoSession.ContentDelegate {
@@ -104,6 +121,12 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             override fun onSubframeLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
                 if (isWeb(request.uri)) decide(request.uri) else GeckoResult.allow()
 
+            // The engine shows a page of its own then, which the helper can't read.
+            override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
+                unreachable = true
+                return null
+            }
+
             // Pop-ups and new windows open in this same tab instead.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 if (isWeb(uri)) session.loadUri(uri)
@@ -111,41 +134,42 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             }
         }
         session.webExtensionController.setMessageDelegate(helper, object : WebExtension.MessageDelegate {
-            override fun onConnect(port: WebExtension.Port) = connect(port)
+            override fun onConnect(port: WebExtension.Port) = connect(port, port.sender.isTopLevel)
         }, "browser")
         session.open(runtime)
         attachOffscreen()
     }
 
     /**
-     * Carries out one of the model's browser tools and returns what happened, the page as text,
-     * and a small screenshot. Problems come back as "error" text the model can act on. What only the
-     * person may allow isn't done: it comes back as [ASK], and is tried again with their yes in [GRANTED].
+     * Carries out one of the model's browser tools and returns what happened and the page as text.
+     * Problems come back as "error" text the model can act on. What only the person may allow isn't
+     * done: it comes back as [ASK], and is tried again with their yes in [GRANTED]. When [MORE] steps
+     * follow for the same page, it is described only if this one led elsewhere, which is [CHANGED] then.
      */
     suspend fun act(tool: String, args: JSONObject): JSONObject {
         if (!session.isOpen) session.open(runtime) // after a page crash
         args.optJSONObject(GRANTED)?.text(HOST)?.takeIf(String::isNotEmpty)?.let(allowed::add)
+        if (tool == "browser_picture") return JSONObject().put("done", tr("Looked at a picture of the page")).put("screenshot", screenshot())
+        val before = page
         refused = null
         acting = true
         val done = try {
-            val done = runCatching {
+            runCatching {
                 when (tool) {
-                    "browser_open" -> webAddress(args.text("url")).let { session.loadUri(it); tr("Opened {}", it.toUri().host) }
-                    "browser_back" -> tr("Went back").also { session.goBack() }
+                    "browser_open" -> webAddress(args.text("url")).let { unreachable = false; session.loadUri(it); tr("Opened {}", it.toUri().host) }
+                    "browser_back" -> tr("Went back").also { unreachable = false; session.goBack() }
                     "browser_look" -> tr("Looked at the page")
-                    else -> ask(tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.text("done") }
+                    else -> ask(helper(args), tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.text("done") }
                 }
-            }
-            settle()
-            done
+            }.also { settle(moves = tool == "browser_open" || tool == "browser_back") }
         } finally {
             acting = false
         }
         refused?.let { return waiting(JSONObject().put("url", it).put("host", it.toUri().host)) }
         step = done.getOrElse { tr("Couldn't do that") }
-        val result = runCatching { ask("look", JSONObject()) }.getOrElse { JSONObject().put("url", address).put("title", title) }
-        done.exceptionOrNull()?.let { result.put("error", it.message) } ?: result.put("done", done.getOrThrow())
-        return result.put("screenshot", screenshot())
+        val said = JSONObject().putOpt("done", done.getOrNull()).putOpt("error", done.exceptionOrNull()?.message)
+        if (args.optBoolean(MORE) && done.isSuccess && page != null && page === before && page !== leaving) return said
+        return describe(said).put(CHANGED, args.optBoolean(MORE))
     }
 
     /** Shows the page in the live view; the off-screen copy pauses meanwhile. */
@@ -194,28 +218,38 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         }
     }
 
-    private fun connect(port: WebExtension.Port) {
+    private fun connect(port: WebExtension.Port, top: Boolean) {
         port.setDelegate(object : WebExtension.PortDelegate {
             override fun onPortMessage(message: Any, port: WebExtension.Port) {
-                (message as? JSONObject)?.let { replies.remove(it.optInt("id"))?.complete(it) }
+                (message as? JSONObject)?.let { replies.remove(it.optInt("id"))?.second?.complete(it) }
             }
 
             override fun onDisconnect(port: WebExtension.Port) {
-                if (page.isCompleted && page.getCompleted() === port) page = CompletableDeferred()
+                if (page === port) page = null
+                frames -= port
+                numbers = numbers.filterValues { it !== port }
+                // The page left before it answered: nobody waits for it any longer.
+                replies.values.filter { it.first === port }.forEach { it.second.complete(JSONObject().put("error", "The page changed meanwhile.")) }
             }
         })
-        if (page.isCompleted) page = CompletableDeferred()
-        page.complete(port)
+        if (top) page = port else frames += port
     }
 
-    /** Sends one command to the helper inside the page and waits for its answer. */
-    private suspend fun ask(action: String, args: JSONObject): JSONObject {
-        val port = withTimeout(15_000) { page.await() }
+    /** The helper that numbered the element [args] name, or the page's own. */
+    private fun helper(args: JSONObject): WebExtension.Port? {
+        val element = args.optInt("element", args.optJSONArray("fields")?.optJSONObject(0)?.optInt("element") ?: 0)
+        return numbers.entries.lastOrNull { it.key <= element }?.value ?: page
+    }
+
+    /** Sends one command to a [helper] and waits for its answer. */
+    private suspend fun ask(helper: WebExtension.Port?, action: String, args: JSONObject): JSONObject {
+        checkNotNull(helper) { "There is no page that can be read here. Open another one." }
         val id = ++lastId
-        val reply = CompletableDeferred<JSONObject>().also { replies[id] = it }
-        port.postMessage(JSONObject().put("id", id).put("action", action).put("args", args))
+        val reply = CompletableDeferred<JSONObject>()
+        replies[id] = helper to reply
+        helper.postMessage(JSONObject().put("id", id).put("action", action).put("args", args))
         val answer = try {
-            withTimeout(15_000) { reply.await() }
+            withTimeoutOrNull(10_000) { reply.await() } ?: error("The page doesn't answer.")
         } finally {
             replies.remove(id)
         }
@@ -223,10 +257,46 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         return answer.optJSONObject("result") ?: JSONObject()
     }
 
-    /** Gives the page a moment to react, then waits (up to 15 s) for any loading to finish. */
-    private suspend fun settle() {
-        delay(600)
-        withTimeoutOrNull(15_000) { while (loading || deciding > 0) delay(200) }
+    /** Adds the page as text to [said]: its own from where it is scrolled to, then that of its frames, all numbered in one row. */
+    private suspend fun describe(said: JSONObject): JSONObject {
+        val top = page
+        val look = runCatching { ask(top, "look", JSONObject()) }.getOrElse {
+            return said.put("url", address).put("title", title).put("page", if (unreachable) "The page could not be loaded." else "This page can't be read as text.")
+        }
+        val owners = linkedMapOf(1 to top!!)
+        var next = 1 + look.optInt("count")
+        look.remove("count")
+        val inside = frames.toList().take(MOST_FRAMES).mapNotNull { frame ->
+            val part = runCatching { ask(frame, "frame", JSONObject().put("from", next).put("most", 2_000)) }.getOrNull()?.takeIf { it.text("page").isNotEmpty() } ?: return@mapNotNull null
+            owners[next] = frame
+            next += part.optInt("count")
+            "\n\nInside the page, from ${part.text("host")}:\n${part.text("page")}"
+        }
+        numbers = owners
+        look.keys().forEach { said.put(it, look.get(it)) }
+        return said.put("page", look.text("page") + inside.joinToString(""))
+    }
+
+    /**
+     * Waits (up to 15 s) until there is a page to read that has stopped changing. A page that is being
+     * left doesn't count; pictures and ads that still load don't matter. [moves] says that a new page is
+     * expected.
+     */
+    private suspend fun settle(moves: Boolean) = withTimeoutOrNull(15_000) {
+        if (moves) withTimeoutOrNull(1_000) { until { loading || deciding > 0 } }
+        while (true) {
+            until(::ready)
+            val now = page ?: break
+            runCatching { ask(now, "quiet", JSONObject()) }
+            if (page === now && ready()) break
+        }
+    }
+
+    /** Whether nothing newer than what can be read now is on its way. */
+    private fun ready() = deciding == 0 && (!loading || (page != null && page !== leaving))
+
+    private suspend fun until(met: () -> Boolean) {
+        while (!met()) delay(20)
     }
 
     /** The page as a small JPEG (base64), the way a person would see it. */
@@ -261,6 +331,14 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         const val HOST = "host"
         const val FORM = "form"
         const val FORMS = "forms"
+
+        /** In a step's arguments: more steps follow for the same page. */
+        const val MORE = "more"
+
+        /** In a result: the page is another one, so the steps that were to follow no longer fit. */
+        const val CHANGED = "changed"
+
+        private const val MOST_FRAMES = 5
 
         @WorkerThread
         private fun jpeg(shot: Bitmap): String = ByteArrayOutputStream().use { out ->

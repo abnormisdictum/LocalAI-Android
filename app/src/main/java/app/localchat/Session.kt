@@ -87,6 +87,14 @@ class Session(private val settings: Settings) {
         settings.saveGuess(on)
     }
 
+    /** Whether the model thinks less while it uses the browser, in chats that don't set how much it thinks. */
+    var quickSteps by mutableStateOf(settings.loadQuickSteps()); private set
+
+    fun saveQuickSteps(on: Boolean) {
+        quickSteps = on
+        settings.saveQuickSteps(on)
+    }
+
     /** The chat that was open when the app was last used, on this server; null when it was a new chat. */
     val lastChat get() = settings.loadLastChat()
 
