@@ -64,6 +64,11 @@ class Settings(private val prefs: SharedPreferences) {
 
     fun saveGuess(on: Boolean) = prefs.edit { putBoolean(KEY_GUESS, on) }
 
+    /** Chats that run on this phone go on while the app is away, unless the person turns that off. */
+    fun loadBackground() = prefs.getBoolean(KEY_BACKGROUND, true)
+
+    fun saveBackground(on: Boolean) = prefs.edit { putBoolean(KEY_BACKGROUND, on) }
+
     /** The model thinks less while it uses the browser, unless the person turns that off. */
     fun loadQuickSteps() = prefs.getBoolean(KEY_QUICK_STEPS, true)
 
@@ -86,6 +91,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
         const val KEY_GUESS = "guess_people"
+        const val KEY_BACKGROUND = "local_background"
         const val KEY_QUICK_STEPS = "browser_quick_steps"
         const val KEY_LAST_CHAT = "last_chat"
     }

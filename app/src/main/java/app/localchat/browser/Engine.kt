@@ -50,7 +50,7 @@ object Engine {
     /** Closes one chat's tab; its cookies and pages are gone with it. */
     fun close(chat: String) = tabs.remove(chat)?.close()
 
-    /** Closes every tab and stops the engine. */
+    /** Closes every tab and stops the engine; what pages were given goes too. */
     fun shutdown() {
         tabs.values.forEach(Tab::close)
         tabs.clear()
