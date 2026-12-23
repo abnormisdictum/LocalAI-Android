@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,6 +93,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Page) -> Unit)
             ServerBrand(vm.session.branding, connected = true)
             Tray {
                 PanelRow(tr("Servers"), vm.session.config.label + tr(". The app talks only to the server in use."), Icons.Outlined.Dns, onClick = { onOpen(Page(Place.SERVERS)) })
+                PanelRow(tr("Appearance"), tr("Light or dark, colour and text size"), Icons.Outlined.Palette, onClick = { onOpen(Page(Place.APPEARANCE)) })
                 PanelRow(tr("This phone"), tr("App lock, recent apps"), Icons.Outlined.PhoneAndroid, onClick = { onOpen(Page(Place.PHONE)) })
                 PanelRow(tr("Phone as a tool"), tr("Alarms, calendar, contacts and location for chats"), Icons.Outlined.Build, onClick = { onOpen(Page(Place.PHONE_TOOLS)) })
             }

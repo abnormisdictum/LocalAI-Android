@@ -88,6 +88,7 @@ import app.localchat.inbox.Ask
 import app.localchat.projects.ProjectPicker
 import app.localchat.projects.ago
 import app.localchat.server.ModelPicker
+import app.localchat.settings.Reading
 import app.localchat.talk.TalkThreadList
 import app.localchat.ui.AskText
 import app.localchat.ui.BrandLogo
@@ -183,7 +184,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                 }
             },
         ) { padding ->
-            if (started) Messages(vm, rows, list, padding) else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
+            if (started) Reading { Messages(vm, rows, list, padding) } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
         }
         if (tools) ToolsSheet(vm) { tools = false }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))

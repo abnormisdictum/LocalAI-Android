@@ -3,7 +3,6 @@ package app.localchat.chat
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,7 +52,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.localchat.AppViewModel
@@ -86,7 +84,6 @@ fun LiveScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     LaunchedEffect(talk.saidGoodbye) { if (talk.saidGoodbye) onBack() }
     BackHandler(onBack = onBack)
     val resting = talk.phase == Talk.Phase.DONE
-    LightBarIcons()
     AppTheme(vm.session.branding.accentLight, vm.session.branding.accentDark, dark = true) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -121,22 +118,6 @@ fun LiveScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
                     FilledIconButton(onClick = onBack, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) { Icon(Icons.Outlined.Close, tr("End the talk")) }
                 }
             }
-        }
-    }
-}
-
-/** Light icons in the phone's own bars while this is shown, whatever look the phone has. */
-@Composable
-private fun LightBarIcons() {
-    val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
-        val before = bars.isAppearanceLightStatusBars to bars.isAppearanceLightNavigationBars
-        bars.isAppearanceLightStatusBars = false
-        bars.isAppearanceLightNavigationBars = false
-        onDispose {
-            bars.isAppearanceLightStatusBars = before.first
-            bars.isAppearanceLightNavigationBars = before.second
         }
     }
 }

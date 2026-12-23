@@ -4,15 +4,21 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
@@ -26,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -50,14 +57,14 @@ import app.localchat.core.all
 import app.localchat.core.tr
 import app.localchat.server.Models
 import app.localchat.ui.Group
-import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.LocalAccess
-import app.localchat.ui.Plate
 import app.localchat.ui.Section
 import app.localchat.ui.Stack
 import app.localchat.ui.Status
+import app.localchat.ui.Tint
 import app.localchat.ui.Tray
+import app.localchat.ui.isDark
 import app.localchat.ui.rememberRemote
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -87,7 +94,6 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
     val makings by Workshop.makings.collectAsState()
     val going = makings.filter { it.going && it.server.config.place == http.config.place }
     LaunchedEffect(going.size) { if (going.isEmpty() && work.data != null) work.reload() }
-    val able = { flag: String -> models.data.orEmpty().any { !it.disabled && flag in it.capabilities } }
     Section(tr("Create"), dock = dock, remote = models) {
         Stack {
             Tray {
@@ -106,23 +112,18 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
                     FilledIconButton(onClick = { go(making(Order(guess, words.trim()))) }, enabled = words.isNotBlank()) { Icon(Icons.Outlined.ArrowUpward, tr("Go on")) }
                 }
             }
-            val crafts = Craft.entries.filter { it.starts && LocalAccess.current.can(it.feature) }.map { craft -> Triple(craft.title, craft.line, craft.icon) to (craft.flag to making(Order(craft, words.trim()))) }
-            val looks = listOf(
-                Triple(tr("Find in a picture"), tr("Things, depth and faces"), Icons.Outlined.ImageSearch) to ("FLAG_DETECTION" to Page(Place.FIND)),
-                Triple(tr("Whose voice is this?"), tr("Voices your server knows"), Icons.Outlined.RecordVoiceOver) to (Sense.VOICE.flag to Page(Place.WHO)),
-            ).filter { (_, to) -> LocalAccess.current.can(if (to.second.place == Place.FIND) "detection" else Sense.VOICE.feature) }
-            val admin = LocalAccess.current.admin
-            (crafts + looks).chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { (about, to) ->
-                        val (flag, page) = to
-                        // Finding needs any one of three abilities; its page says which are missing.
-                        val ready = models.data == null || able(flag) || page.place == Place.FIND && (able("FLAG_DEPTH") || able(Sense.FACE.flag))
-                        MakerTile(about.first, if (ready) about.second else tr("Install a model first"), about.third, ready, Modifier.weight(1f)) { if (ready) go(page) else if (admin) go(Page(Place.MODELS)) }
-                    }
+            val (ready, missing) = makers(words.trim()).partition { maker -> maker.flags.any { flag -> models.data.orEmpty().any { !it.disabled && flag in it.capabilities } } }
+            if (ready.isNotEmpty()) Text(tr("Ready on your server"), style = MaterialTheme.typography.titleMedium)
+            ready.chunked(2).forEach { pair ->
+                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { MakerTile(it, Modifier.weight(1f).fillMaxHeight()) { go(it.page) } }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            if (models.data != null && missing.isNotEmpty()) Item(
+                if (missing.size == 1) tr("1 more needs a model") else tr("{} more need a model", missing.size), Icons.Outlined.Download, missing.joinToString(", ", transform = Maker::title),
+                onClick = { go(Page(Place.MODELS)) }.takeIf { LocalAccess.current.admin },
+            ) { if (LocalAccess.current.admin) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) }
             Group(going) { making -> Item(making.order.title(), making.order.craft.icon, tr("Being made"), onClick = { go(making(making.order)) }) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) } }
             Status(work)
             val made = work.data.orEmpty()
@@ -142,11 +143,39 @@ fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, do
 /** How many of the newest creations are shown at once. */
 private const val SHOWN = 12
 
+/** Something the server can make or find, once a model with any of the [flags] is there; it starts on its [page]. */
+private class Maker(val title: String, val line: String, val icon: ImageVector, val tint: Tint, val flags: Set<String>, val page: Page)
+
+/** Everything the person may start here, with their [words] taken along. */
 @Composable
-private fun MakerTile(title: String, line: String, icon: ImageVector, ready: Boolean, modifier: Modifier, onClick: () -> Unit) = Plate(modifier, color = if (ready) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent, onClick = onClick) {
-    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(icon, null, tint = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Hint(line)
+private fun makers(words: String): List<Maker> {
+    val access = LocalAccess.current
+    return Craft.entries.filter { it.starts && access.can(it.feature) }.map { Maker(it.title, it.line, it.icon, it.tint, setOf(it.flag), making(Order(it, words))) } + listOfNotNull(
+        // Finding needs any one of three abilities; its page says which are missing.
+        Maker(tr("Find in a picture"), tr("Things, depth and faces"), Icons.Outlined.ImageSearch, Tint.GOLD, setOf("FLAG_DETECTION", "FLAG_DEPTH", Sense.FACE.flag), Page(Place.FIND)).takeIf { access.can("detection") },
+        Maker(tr("Whose voice is this?"), tr("Voices your server knows"), Icons.Outlined.RecordVoiceOver, Tint.BLUE, setOf(Sense.VOICE.flag), Page(Place.WHO)).takeIf { access.can(Sense.VOICE.feature) },
+    )
+}
+
+private val Craft.tint
+    get() = when (this) {
+        Craft.PICTURE, Craft.CLEAN -> Tint.CLAY
+        Craft.SPEECH -> Tint.GREEN
+        Craft.WRITE -> Tint.BLUE
+        Craft.MUSIC -> Tint.GOLD
+        Craft.VIDEO -> Tint.PLUM
+        else -> Tint.STONE
+    }
+
+@Composable
+private fun MakerTile(maker: Maker, modifier: Modifier, onClick: () -> Unit) {
+    val (behind, front) = maker.tint.pair(MaterialTheme.colorScheme.isDark)
+    Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = behind, contentColor = front) {
+        Column(Modifier.heightIn(min = 124.dp).padding(16.dp)) {
+            Icon(maker.icon, null, Modifier.size(32.dp))
+            Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
+            Text(maker.title, style = MaterialTheme.typography.titleMedium)
+            Text(maker.line, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
