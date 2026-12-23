@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
@@ -62,7 +64,7 @@ import app.localchat.ui.PanelRow
 import app.localchat.ui.Status
 import app.localchat.ui.rememberRemote
 
-/** The ⋮ menu of an open chat: rename, its settings, regenerate, compact, clear and delete. */
+/** The ⋮ menu of an open chat: rename, its settings, the browser, how full its context is, regenerate, compact, clear and delete. */
 @Composable
 fun ChatMenu(vm: AppViewModel) {
     val chat = vm.conversation.current ?: return
@@ -76,16 +78,23 @@ fun ChatMenu(vm: AppViewModel) {
             }
             item(tr("Rename"), Icons.Outlined.DriveFileRenameOutline, !vm.conversation.busy) { dialog = "rename" }
             item(tr("Chat settings"), Icons.Outlined.Tune, true) { dialog = "settings" }
+            if (chat.id !in vm.local.browsing) item(tr("Use the browser in this chat"), Icons.Outlined.Language, vm.canBrowse) { dialog = "browser" }
+            if (vm.hasContext(chat)) DropdownMenuItem(
+                text = { Text(tr("Show context and speed")) }, leadingIcon = { Box(Modifier.size(24.dp), Alignment.Center) { Ring(vm.conversation.stats) } },
+                trailingIcon = vm.conversation.stats.percent?.let { { Text("$it%") } }, onClick = { menu = false; dialog = "context" },
+            )
             item(tr("Regenerate last reply"), Icons.Outlined.Refresh, !vm.conversation.busy && vm.conversation.lines.isNotEmpty()) { vm.conversation.regenerate() }
             item(tr("Compact conversation"), Icons.Outlined.Compress, !vm.conversation.busy && !vm.conversation.compacting) { vm.conversation.compact() }
             HorizontalDivider()
             item(tr("Clear conversation"), Icons.Outlined.CleaningServices, !vm.conversation.busy) { dialog = "clear" }
             DeleteItem(tr("Delete chat")) { menu = false; dialog = "delete" }
         }
+        if (dialog == "context") ContextBubble(vm) { dialog = "" }
     }
     val close = { dialog = "" }
     when (dialog) {
         "rename" -> AskText(tr("Rename chat"), tr("Name"), Icons.Outlined.DriveFileRenameOutline, initial = chat.title, action = tr("Rename"), onDismiss = close, onDone = { close(); vm.rename(chat, it) }, suggest = { vm.chatList.suggestTitle(chat) })
+        "browser" -> AskBrowser(vm, close)
         "settings" -> ChatSettingsSheet(vm, onDismiss = close)
         "clear" -> Confirm(tr("Clear this conversation?"), tr("The model forgets everything said so far. The chat stays, empty."), tr("Clear"), onConfirm = { close(); vm.conversation.clear() }, onDismiss = close)
         "delete" -> Confirm(tr("Delete this chat?"), tr("This removes the conversation from the server."), tr("Delete"), onConfirm = { close(); vm.delete(chat) }, onDismiss = close)

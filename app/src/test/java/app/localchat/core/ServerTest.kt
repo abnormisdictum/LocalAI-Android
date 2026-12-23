@@ -18,9 +18,9 @@ class ServerTest {
     @get:Rule val fake = FakeServer()
 
     @Test fun readsWhatThePersonMayDo() = runBlocking {
-        fake.on("/api/auth/status", """{"authEnabled":true,"user":{"role":"user","permissions":{"agents":true,"collections":true,"connectors":false}}}""")
+        fake.on("/api/auth/status", """{"authEnabled":true,"user":{"role":"user","name":"Sam","permissions":{"agents":true,"collections":true,"connectors":false}}}""")
         fake.on("/api/features", """{"agents":true,"collections":false}""")
-        assertEquals(Access(admin = false, granted = setOf("agents", "collections"), off = setOf("collections"), signedIn = true), fake.http.access())
+        assertEquals(Access(admin = false, granted = setOf("agents", "collections"), off = setOf("collections"), signedIn = true, name = "Sam"), fake.http.access())
     }
 
     @Test fun aServerThatDoesNotKnowTheQuestionShowsEverything() = runBlocking { assertEquals(Access.FULL, fake.http.access()) }

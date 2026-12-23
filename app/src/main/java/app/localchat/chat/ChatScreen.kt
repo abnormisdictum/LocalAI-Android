@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -23,6 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowDropDown
@@ -37,6 +41,9 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,8 +73,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.core.Page
@@ -76,12 +86,19 @@ import app.localchat.core.tr
 import app.localchat.core.webPage
 import app.localchat.inbox.Ask
 import app.localchat.projects.ProjectPicker
+import app.localchat.projects.ago
 import app.localchat.server.ModelPicker
+import app.localchat.talk.TalkThreadList
 import app.localchat.ui.AskText
 import app.localchat.ui.BrandLogo
 import app.localchat.ui.Dock
 import app.localchat.ui.FoldedDock
+import app.localchat.ui.Group
+import app.localchat.ui.Hint
+import app.localchat.ui.Item
+import app.localchat.ui.ListHeader
 import app.localchat.ui.toggle
+import java.time.LocalTime
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.launch
@@ -122,14 +139,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
             topBar = {
                 Column {
                     TopAppBar(
-                        title = {
-                            Column {
-                                ModelPicker(vm.conversation.current?.model ?: vm.session.config.model, vm.session.models.takeIf { !vm.conversation.busy }.orEmpty(), vm.conversation::switchModel)
-                                vm.projects.named(vm.conversation.current?.projectId.orEmpty())?.let { project ->
-                                    ProjectLabel(project.name, Modifier.clickable(onClickLabel = tr("Open project")) { onGo(Page(Place.PROJECT, project.id)) }.padding(start = 12.dp))
-                                }
-                            }
-                        },
+                        title = { ChatTitle(vm, onGo) },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawer.open() } }) {
                                 Icon(Icons.Filled.Menu, tr("Chats"))
@@ -138,12 +148,13 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                         actions = {
                             Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
                             ContextMeter(vm)
-                            BrowserButton(vm)
-                            IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
+                            if (vm.conversation.current == null) BrowserButton(vm)
+                            if (vm.conversation.current != null || vm.conversation.agent != null) IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
                             ChatMenu(vm)
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     )
+                    if (started) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     goal?.let { GoalBar(it, vm.conversation) }
                 }
             },
@@ -172,10 +183,27 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                 }
             },
         ) { padding ->
-            if (started) Messages(vm, rows, list, padding) else Greeting(vm, Modifier.padding(padding), onTools = { tools = true })
+            if (started) Messages(vm, rows, list, padding) else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
         }
         if (tools) ToolsSheet(vm) { tools = false }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
+    }
+}
+
+/** What the chat is called, over its model and its project; a new chat has only the model. Model and project open what they name. */
+@Composable
+private fun ChatTitle(vm: AppViewModel, onGo: (Page) -> Unit) {
+    val chat = vm.conversation.current
+    val models = vm.session.models.takeIf { !vm.conversation.busy }.orEmpty()
+    if (chat == null) return ModelPicker(vm.session.config.model, models, onSelect = vm.conversation::switchModel)
+    Column {
+        Text(chat.title.ifBlank { tr("New chat") }, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ModelPicker(chat.model, models, Modifier.weight(1f, fill = false), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant, vm.conversation::switchModel)
+            vm.projects.named(chat.projectId)?.let { project ->
+                ProjectLabel(project.name, Modifier.weight(1f, fill = false).clickable(onClickLabel = tr("Open project")) { onGo(Page(Place.PROJECT, project.id)) })
+            }
+        }
     }
 }
 
@@ -343,52 +371,74 @@ private fun replyTo(shown: List<Turn>, index: Int): Reply? {
     return Reply(quote, from, later = end < shown.lastIndex || from != savedLine(shown[end]).seq)
 }
 
+/** A new chat: a greeting, what to start it with, and the last chats to go on with. The browser and an agent ask what to do instead. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    val agent = vm.conversation.agent?.name
+private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit, onChat: (Chat) -> Unit) = Column(
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    val agent = vm.conversation.agent
     val browser = vm.conversation.current?.id in vm.local.browsing
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        when {
-            browser -> Icon(Icons.Outlined.Language, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            agent != null -> Icon(Icons.Outlined.SmartToy, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            else -> BrandLogo(vm.session.branding, 64.dp)
+    when {
+        browser -> Icon(Icons.Outlined.Language, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
+        agent != null -> Icon(Icons.Outlined.SmartToy, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
+        else -> BrandLogo(vm.session.branding, 52.dp)
+    }
+    Text(
+        if (browser) tr("What should I do on the web?") else agent?.let { tr("What should {} do?", it.name) } ?: hello(LocalTime.now().hour, vm.session.access.name.substringBefore(' ')),
+        style = MaterialTheme.typography.headlineLarge,
+        fontFamily = FontFamily.Serif,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+    if (vm.conversation.current != null || browser) return@Column
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (agent == null && vm.setups.available) SetupChips(vm, onNew = onTools)
+        if (!vm.projects.off && agent?.fenced != true) StartIn(vm)
+    }
+    vm.conversation.project?.let { Hint(tr("This chat starts in {}: its files, memory and tool choices apply.", it.name)) }
+    if (agent == null && vm.conversation.project == null) Recent(vm, onChat)
+}
+
+/** The greeting for the [hour] of the day, to [name] when the server knows it. */
+internal fun hello(hour: Int, name: String) = when (hour) {
+    in 5..11 -> if (name.isEmpty()) tr("Good morning") else tr("Good morning, {}", name)
+    in 12..17 -> if (name.isEmpty()) tr("Good afternoon") else tr("Good afternoon, {}", name)
+    else -> if (name.isEmpty()) tr("Good evening") else tr("Good evening, {}", name)
+}
+
+/** The last chats, to go on with; Talk's own are not among them. */
+@Composable
+private fun Recent(vm: AppViewModel, onChat: (Chat) -> Unit) {
+    val context = LocalContext.current
+    val talks = remember { TalkThreadList(context) }
+    val chats = vm.chatList.chats.filter { it !in talks }.take(RECENT)
+    if (chats.isEmpty()) return
+    Column {
+        ListHeader(tr("Go on where you were"))
+        Group(chats) { chat ->
+            Item(
+                chat.title.ifBlank { tr("New chat") }, if (chat.agentId.isNotEmpty()) Icons.Outlined.SmartToy else Icons.AutoMirrored.Outlined.Chat,
+                listOf(vm.projects.named(chat.projectId)?.name.orEmpty(), ago(chat.updated)).filter(String::isNotEmpty).joinToString(" · "), onClick = { onChat(chat) },
+            ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) }
         }
-        Text(
-            if (browser) tr("What should I do on the web?") else agent?.let { tr("What should {} do?", it) } ?: tr("How can I help you today?"),
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(horizontal = 32.dp),
-            fontFamily = FontFamily.Serif,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-        )
-        if (vm.conversation.current == null && !browser && !vm.projects.off && vm.conversation.agent?.fenced != true) StartIn(vm)
-        if (vm.conversation.current == null && agent == null && vm.setups.available) SetupChips(vm, onNew = onTools)
     }
 }
 
-/**
- * The project a new chat starts in, as a chip that opens the picker, and what that means. Only before
- * the first message: later the chat settings move it.
- */
+/** How many of the last chats a new one shows. */
+private const val RECENT = 3
+
+/** The project a new chat starts in, as a chip that opens the picker. Only before the first message: later the chat settings move it. */
 @Composable
-private fun StartIn(vm: AppViewModel) = Column(
-    Modifier.padding(horizontal = 32.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-) {
+private fun StartIn(vm: AppViewModel) {
     var picking by remember { mutableStateOf(false) }
     val project = vm.conversation.project
-    AssistChip(
+    FilterChip(
+        selected = project != null,
         onClick = { picking = true },
         label = { Text(project?.name ?: tr("No project")) },
-        leadingIcon = { Icon(Icons.Outlined.Folder, null, Modifier.size(AssistChipDefaults.IconSize)) },
-        trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(AssistChipDefaults.IconSize)) },
-    )
-    if (project != null) Text(
-        tr("This chat starts in {}: its files, memory and tool choices apply.", project.name),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        leadingIcon = { Icon(Icons.Outlined.Folder, null, Modifier.size(FilterChipDefaults.IconSize)) },
+        trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(FilterChipDefaults.IconSize)) },
     )
     if (picking) ProjectPicker(tr("Start in"), vm.projects.usable, project?.id ?: "", tr("No project"), onDismiss = { picking = false }) {
         picking = false

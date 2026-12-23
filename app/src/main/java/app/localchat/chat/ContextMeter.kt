@@ -19,15 +19,14 @@ import app.localchat.AppViewModel
 import app.localchat.core.tr
 
 /**
- * A small ring in the top bar showing how full the model's context is; tapping it opens the figures
- * in a bubble. Until the server reports a request it is an empty ring, and while the server compacts
- * it spins. A browser chat's new lines live on this phone until it closes, so it has none.
+ * A small ring in the top bar once the model's context is nearly full, which spins while the server
+ * compacts it; tapping it opens the figures in a bubble. Until then the figures are in the ⋮ menu.
  */
 @Composable
 fun ContextMeter(vm: AppViewModel) {
     val conversation = vm.conversation
-    val chat = conversation.current ?: return
-    if (vm.local.isOpen(chat.id)) return
+    val chat = conversation.current?.takeIf(vm::hasContext) ?: return
+    if (!conversation.stats.nearlyFull && !conversation.compacting) return
     var open by remember(chat.id) { mutableStateOf(false) }
     val label = when {
         conversation.compacting -> tr("Compacting the conversation")
@@ -41,8 +40,11 @@ fun ContextMeter(vm: AppViewModel) {
     }
 }
 
+/** Whether the figures of [chat] are known: a browser chat's new lines live on this phone until it closes. */
+fun AppViewModel.hasContext(chat: Chat) = !local.isOpen(chat.id)
+
 @Composable
-private fun Ring(stats: ContextStats) = CircularProgressIndicator(
+fun Ring(stats: ContextStats) = CircularProgressIndicator(
     progress = { (stats.percent ?: 0) / 100f },
     modifier = Modifier.size(20.dp),
     color = fullness(stats),

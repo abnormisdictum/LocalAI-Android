@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
@@ -58,6 +59,9 @@ import app.localchat.core.Http
 import app.localchat.core.tr
 import app.localchat.files.Files
 import app.localchat.files.what
+import app.localchat.ui.Group
+import app.localchat.ui.Item
+import app.localchat.ui.Tint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -208,13 +212,12 @@ fun SentFiles(files: List<Attached>, http: Http, onFile: (String) -> Unit) =
 private const val MADE_SHOWN = 6
 
 /** The files a reply made or changed at [paths] in the person's files, each opened with a tap. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MadeFiles(paths: List<String>, onFile: (String) -> Unit) {
     var all by rememberSaveable { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        paths.take(if (all) MADE_ALL else MADE_SHOWN).forEach { path ->
-            FileChip(fileIcon(Files.mime(path)), Files.name(path), "", Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = tr("Open {}", Files.name(path))) { onFile(path) })
+    Column {
+        Group(paths.take(if (all) MADE_ALL else MADE_SHOWN)) { path ->
+            Item(Files.name(path), fileIcon(Files.mime(path)), tint = Tint.GREEN, onClick = { onFile(path) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) }
         }
         if (!all && paths.size > MADE_SHOWN) TextButton(onClick = { all = true }) { Text(tr("{} more", paths.size - MADE_SHOWN)) }
     }

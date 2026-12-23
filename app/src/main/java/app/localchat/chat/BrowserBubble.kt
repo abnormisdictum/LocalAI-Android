@@ -43,14 +43,20 @@ import app.localchat.ui.Dot
 import app.localchat.ui.Hint
 import app.localchat.ui.toggle
 
-/** The top-bar globe: asks before this chat may use the browser. Shown only while the browser is off here. */
+/** Whether the open chat can be given the browser now: it doesn't have it yet, and no reply is being written. */
+val AppViewModel.canBrowse get() = conversation.current?.id !in local.browsing && !conversation.busy && session.config.model.isNotBlank()
+
+/** The globe of a new chat, which starts it with the browser. A chat that has begun offers that in its ⋮ menu. */
 @Composable
 fun BrowserButton(vm: AppViewModel) {
-    if (vm.conversation.current?.id in vm.local.browsing) return
     var asking by remember { mutableStateOf(false) }
-    IconButton(onClick = { asking = true }, enabled = !vm.conversation.busy && vm.session.config.model.isNotBlank()) { Icon(Icons.Outlined.Language, tr("Use the browser in this chat")) }
-    if (!asking) return
-    val close = { asking = false }
+    IconButton(onClick = { asking = true }, enabled = vm.canBrowse) { Icon(Icons.Outlined.Language, tr("Use the browser in this chat")) }
+    if (asking) AskBrowser(vm) { asking = false }
+}
+
+/** Asks before the open chat may use the browser, and says so when it is already used in as many chats as it can. */
+@Composable
+fun AskBrowser(vm: AppViewModel, close: () -> Unit) {
     if (vm.local.browsing.size >= Engine.MAX_TABS) {
         val names = vm.chatList.chats.filter { it.id in vm.local.browsing }.joinToString { "“${it.title.ifBlank { tr("New chat") }}”" }
         AlertDialog(
