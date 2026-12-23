@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -66,15 +67,16 @@ private val BARS = 160.dp
 
 /**
  * The context ring's bubble, with the figures of the web UI's "Context and speed" box: how full the
- * context is and what the last model request used, and the button that compacts the conversation. A
- * figure the server didn't give is left out.
+ * context is and what the last model request used, and the button that compacts the conversation, which
+ * the server does, so not for a chat that runs on this phone. A figure the server didn't give is left out.
  */
 @Composable
 fun ContextBubble(vm: AppViewModel, onClose: () -> Unit) = Bubble(onClose) {
     val conversation = vm.conversation
-    val stats = conversation.stats
+    val here = conversation.current?.let { vm.local.isOpen(it.id) } == true
+    val stats = vm.stats
     Fullness(stats)
-    if (stats.nearlyFull) NearlyFull()
+    if (stats.nearlyFull && !here) NearlyFull()
     stats.last?.let { last ->
         val speed by produceState<Double?>(null, conversation.pace) {
             while (true) {
@@ -86,9 +88,9 @@ fun ContextBubble(vm: AppViewModel, onClose: () -> Unit) = Bubble(onClose) {
             value = runCatching { Models.backend(vm.session.http, last.model) }.getOrDefault("")
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LastRequest(last, stats, backend, conversation.pace.firstToken, speed.takeIf { conversation.busy })
+        LastRequest(last, stats, backend, conversation.pace.firstToken.takeUnless { here }, speed.takeIf { conversation.busy && !here })
     }
-    Button(
+    if (!here) Button(
         onClick = { onClose(); conversation.compact() },
         enabled = !conversation.busy && !conversation.compacting,
         colors = if (stats.nearlyFull) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
@@ -116,8 +118,8 @@ private fun Fullness(stats: ContextStats) = Column(verticalArrangement = Arrange
     }
     if (percent != null) {
         LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().height(8.dp), color = fullness(stats), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {})
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Quiet(tr("%,d of %,d tokens").format(used, stats.window))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Quiet(tr("%,d of %,d tokens").format(used, stats.window), Modifier.weight(1f))
             Quiet(tr("%,d left").format(stats.left))
         }
     }
@@ -188,7 +190,7 @@ private fun Bubble(onClose: () -> Unit, content: @Composable () -> Unit) {
         Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
             Column(
                 Modifier
-                    .width(320.dp)
+                    .width(min(320.dp, with(density) { LocalWindowInfo.current.containerSize.width.toDp() } - MARGIN * 2))
                     .padding(top = POINTER)
                     .heightIn(max = with(density) { LocalWindowInfo.current.containerSize.height.toDp() } - BARS)
                     .verticalScroll(rememberScrollState())

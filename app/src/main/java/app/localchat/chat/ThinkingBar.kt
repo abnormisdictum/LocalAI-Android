@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,10 +65,11 @@ val THINKING_BAR = 64.dp
 /**
  * How a reply was thought out, in one bar that floats over the top of the messages: while [live] what
  * the model is doing now, and once its answer comes, how long it thought. Tapped, its steps [open]
- * under it, over the messages, in up to [room]; nothing in the chat moves.
+ * under it, over the messages, in up to [room]; nothing in the chat moves. [now] is what a chat that
+ * runs on this phone is doing there, and [end] stands at the end of the bar.
  */
 @Composable
-fun ThinkingBar(reply: Turn.Answered, live: Boolean, open: Boolean, room: Dp, onOpen: (Boolean) -> Unit) = Box(
+fun ThinkingBar(reply: Turn.Answered, live: Boolean, open: Boolean, room: Dp, now: String?, end: (@Composable () -> Unit)?, onOpen: (Boolean) -> Unit) = Box(
     Modifier.fillMaxWidth().pageAbove(MaterialTheme.colorScheme.background).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
     Alignment.TopCenter,
 ) {
@@ -81,15 +84,28 @@ fun ThinkingBar(reply: Turn.Answered, live: Boolean, open: Boolean, room: Dp, on
         modifier = Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().semantics { if (open) paneTitle = name },
     ) {
         Column(Modifier.animateContentSize()) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) tr("Fold the steps") else tr("Show the steps")) { onOpen(!open) }.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (thinking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Lightbulb, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(if (thinking) tr("Thinking…") else Replies.heading(reply.steps), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.weight(1f)) { reply.steps.lastOrNull()?.takeIf { thinking && !open }?.let { Faint(Replies.latest(it, raw), if (it.role == "tool") TextOverflow.Ellipsis else TextOverflow.StartEllipsis) } }
-                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = if (open) tr("Fold the steps") else tr("Show the steps")) { onOpen(!open) }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (thinking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Lightbulb, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(if (thinking) tr("Thinking…") else Replies.heading(reply.steps), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.weight(1f)) {
+                        val latest = reply.steps.lastOrNull()
+                        when {
+                            !thinking || open -> Unit
+                            now != null -> Faint(now, TextOverflow.Ellipsis)
+                            latest != null -> Faint(Replies.latest(latest, raw), if (latest.role == "tool") TextOverflow.Ellipsis else TextOverflow.StartEllipsis)
+                        }
+                    }
+                    Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (end != null) {
+                    VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    end()
+                }
             }
             if (open && reply.steps.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

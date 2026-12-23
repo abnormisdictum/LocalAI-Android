@@ -80,6 +80,9 @@ class BrowserService : Service() {
         const val FILE = 6
         const val KEEP = 7
 
+        /** From the live view to the app: the person closed the browser. */
+        const val END = 8
+
         /** With [ACT]: what is about to be done, in plain words. */
         const val STEP = "step"
 

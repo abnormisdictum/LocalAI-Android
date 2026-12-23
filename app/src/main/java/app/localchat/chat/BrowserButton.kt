@@ -6,18 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,7 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.browser.BrowserActivity
@@ -49,11 +48,25 @@ import app.localchat.ui.toggle
 /** Whether the open chat can be given the browser now: it doesn't have it yet, and no reply is being written. */
 val AppViewModel.canBrowse get() = conversation.current?.id !in local.browsing && !conversation.busy && session.config.model.isNotBlank()
 
-/** The globe of a new chat, which starts it with the browser. A chat that has begun offers that in its ⋮ menu. */
+/**
+ * The globe of the chat's browser. While the browser is open it is green, with a dot that blinks as the
+ * model works in it, and a tap shows the page; otherwise a tap asks whether the chat may use one.
+ */
 @Composable
-fun BrowserButton(vm: AppViewModel) {
+fun BrowserButton(vm: AppViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val chat = vm.conversation.current?.id?.takeIf { it in vm.local.browsing }
+    val step = chat?.let(vm.local::step)
     var asking by remember { mutableStateOf(false) }
-    IconButton(onClick = { asking = true }, enabled = vm.canBrowse) { Icon(Icons.Outlined.Language, tr("Use the browser in this chat")) }
+    Box(modifier) {
+        IconButton(
+            onClick = { if (chat == null) asking = true else context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, vm.local.tab(chat))) },
+            enabled = chat != null || vm.canBrowse,
+            colors = if (chat == null) IconButtonDefaults.iconButtonColors() else IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer),
+            modifier = Modifier.fillMaxSize().semantics { step?.let { stateDescription = it } },
+        ) { Icon(Icons.Outlined.Language, if (chat == null) tr("Use the browser in this chat") else tr("Browser open") + ". " + tr("Tap to see the page"), Modifier.size(22.dp)) }
+        if (step != null) Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) { Dot(MaterialTheme.colorScheme.primary, pulsing = true) }
+    }
     if (asking) AskBrowser(vm) { asking = false }
 }
 
@@ -79,7 +92,7 @@ fun AskBrowser(vm: AppViewModel, close: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(tr("It can open websites and click, type and scroll on them for you, in a private browser on this phone."))
-                    Text(tr("A bubble stays above the message box while it's on. Tap it to watch, or to step in yourself."))
+                    Text(tr("The globe at the top is green while it's on. Tap it to watch, or to step in yourself."))
                     Text(tr("It asks you before it opens an address on your home network or sends a form."))
                     Text(tr("Only this chat gets the browser. Close it when you're done: the conversation is saved, and the pages and sign-ins are forgotten."))
                 }
@@ -87,31 +100,6 @@ fun AskBrowser(vm: AppViewModel, close: () -> Unit) {
             confirmButton = { TextButton(onClick = { if (vm.session.background) notify() else begin() }) { Text(tr("Allow in this chat")) } },
             dismissButton = { TextButton(onClick = close) { Text(tr("Not now")) } },
         )
-    }
-}
-
-/** The bubble that stays above the message box while this chat's browser is open: tap to watch, × to close it. */
-@Composable
-fun BrowserBubble(vm: AppViewModel) {
-    val chat = vm.conversation.current?.takeIf { it.id in vm.local.browsing } ?: return
-    val context = LocalContext.current
-    val step = vm.local.step(chat.id)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            onClick = { context.startActivity(Intent(context, BrowserActivity::class.java).putExtra(BrowserActivity.CHAT, vm.local.tab(chat.id))) },
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shadowElevation = 3.dp,
-        ) {
-            Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Dot(MaterialTheme.colorScheme.primary, pulsing = step != null, size = 10.dp)
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    Text(step?.let { "$it…" } ?: tr("Browser open"), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (step != null) tr("Tap to watch") else tr("Tap to see the page"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-                }
-                IconButton(onClick = vm::closeBrowser) { Icon(Icons.Outlined.Close, tr("Close the browser")) }
-            }
-        }
     }
 }
 

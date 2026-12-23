@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -61,6 +62,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -90,6 +92,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -169,9 +173,8 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                         },
                         actions = {
                             Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
-                            ContextMeter(vm)
-                            if (vm.conversation.current == null) BrowserButton(vm)
-                            if (vm.conversation.current != null || vm.conversation.agent != null) IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
+                            ChatStatus(vm)
+                            if (vm.conversation.current == null && vm.conversation.agent != null) IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
                             ChatMenu(vm)
                         },
                         colors = MaterialTheme.colorScheme.background.let { TopAppBarDefaults.topAppBarColors(containerColor = it, scrolledContainerColor = it) },
@@ -183,7 +186,6 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
             },
             bottomBar = {
                 Column(Modifier.pageBelow(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).fillMaxWidth().wrapContentWidth().widthIn(max = PAGE_WIDTH)) {
-                    BrowserBubble(vm)
                     WaitingMessages(vm.conversation)
                     if (typing) Commands.rows(vm.draft.text, vm.commands.names).takeIf { it.isNotEmpty() }?.let { found -> CommandList(found) { vm.draft.write(it.insert) } }
                     Composer(
@@ -244,6 +246,18 @@ private fun WithChats(vm: AppViewModel, drawer: DrawerState, onGo: (Page) -> Uni
     )
 }
 
+/** The size of one button in [ChatStatus]. */
+private val SEGMENT = Modifier.size(44.dp)
+
+/** The chat's browser and how full its context is, side by side in the title bar; a new chat has no context yet. */
+@Composable
+private fun ChatStatus(vm: AppViewModel) = Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Row {
+        BrowserButton(vm, SEGMENT)
+        ContextMeter(vm, SEGMENT)
+    }
+}
+
 /** What the chat is called, over its model and its project; a new chat has only the model. Model and project open what they name. */
 @Composable
 private fun ChatTitle(vm: AppViewModel, onGo: (Page) -> Unit) {
@@ -299,9 +313,10 @@ private fun seqs(turn: Turn): Set<Long> = when (turn) {
 private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
     val open = rows.sumOf { row -> row.asks.count(Ask::open) }
     if (open == 0) return
+    val label = tr("{} waiting", open)
     AssistChip(
         onClick = { onShow(rows.indexOfFirst { row -> row.asks.any(Ask::open) }) },
-        label = { Text(tr("{} waiting", open)) },
+        label = { Text("$open", Modifier.clearAndSetSemantics { contentDescription = label }) },
         leadingIcon = { Icon(Icons.Outlined.HourglassTop, null, Modifier.size(AssistChipDefaults.IconSize)) },
     )
 }
@@ -325,7 +340,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     LaunchedEffect(list, chat) { snapshotFlow { list.isScrollInProgress }.filterNot { it }.drop(1).collect { if (!list.canScrollForward) following = true } }
     val written = lines.lastOrNull()?.takeIf { it.role == "user" && it.seq == 0L }
     LaunchedEffect(written) { if (written != null) following = true }
-    // Also when the space around them changes (the browser bubble appears, the title slides back), so the newest line stays in view.
+    // Also when the space around them changes (a message waits above the message box, the title slides back), so the newest line stays in view.
     // A chat opened at a found message stays there until the person writes.
     val found = vm.conversation.found
     val background = vm.conversation.helpers.isNotEmpty() || vm.conversation.now?.loops.orEmpty().isNotEmpty()
@@ -365,7 +380,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         localAsk?.let { chat -> item(key = "local") { LocalAskCard(chat, vm.local) } }
         if (background) item(key = "background") { Background(vm.conversation.helpers, vm.conversation.now?.loops.orEmpty(), vm.conversation) }
     }
-    key(chat) { Thinking(shown, busy, opened, padding) { opened = it } }
+    key(chat) { Thinking(vm, shown, busy, opened, padding, globe = !buttons) { opened = it } }
     if (!following && list.canScrollForward) Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding() + 12.dp), contentAlignment = Alignment.BottomCenter) {
         ElevatedAssistChip(onClick = { following = true }, label = { Text(tr("Newest")) }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(AssistChipDefaults.IconSize)) })
     }
@@ -380,16 +395,20 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
 /**
  * The [ThinkingBar] over the messages: for the reply at [opened] with its steps open, otherwise folded
  * for the reply being written while [busy]. It fades away once neither is there.
+ * Its [globe] stands in for the title bar's while that is hidden.
  */
 @Composable
-private fun Thinking(turns: List<Turn>, busy: Boolean, opened: Int?, padding: PaddingValues, onOpen: (Int?) -> Unit) = BoxWithConstraints(Modifier.padding(top = padding.calculateTopPadding())) {
+private fun Thinking(vm: AppViewModel, turns: List<Turn>, busy: Boolean, opened: Int?, padding: PaddingValues, globe: Boolean, onOpen: (Int?) -> Unit) = BoxWithConstraints(Modifier.padding(top = padding.calculateTopPadding())) {
     val room = maxHeight - padding.calculateBottomPadding()
     val writing = turns.lastIndex.takeIf { busy && (turns[it] as? Turn.Answered)?.run { answer == null || steps.isNotEmpty() } == true }
     BackHandler(opened != null) { onOpen(null) }
+    val chat = vm.conversation.current?.id
+    val step = chat?.let(vm.local::step)?.let { "$it…" }
+    val end: (@Composable () -> Unit)? = if (globe && chat in vm.local.browsing) { { BrowserButton(vm, SEGMENT) } } else null
     AnimatedContent(opened ?: writing, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "thinking") { at ->
         (at?.let(turns::getOrNull) as? Turn.Answered)?.let { reply ->
             // Half of the messages stay in view; with little room, as much as there is.
-            ThinkingBar(reply, live = busy && at == turns.lastIndex, open = at == opened, room = (room / 2 - THINKING_BAR).coerceAtLeast(120.dp).coerceAtMost((room - THINKING_BAR).coerceAtLeast(0.dp))) { onOpen(at.takeIf { _ -> it }) }
+            ThinkingBar(reply, live = busy && at == turns.lastIndex, open = at == opened, room = (room / 2 - THINKING_BAR).coerceAtLeast(120.dp).coerceAtMost((room - THINKING_BAR).coerceAtLeast(0.dp)), now = step, end = end) { onOpen(at.takeIf { _ -> it }) }
         }
     }
 }

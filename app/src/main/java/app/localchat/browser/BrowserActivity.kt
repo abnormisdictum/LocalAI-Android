@@ -13,7 +13,7 @@ class BrowserActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppTheme { LiveView(Engine.tabs[chat], hold = ::hold, stop = { BrowserService.tell(BrowserService.STOP, chat) }, keep = ::keep, onClose = ::finish) } }
+        setContent { AppTheme { LiveView(Engine.tabs[chat], hold = ::hold, stop = { BrowserService.tell(BrowserService.STOP, chat) }, keep = ::keep, end = ::end, onClose = ::finish) } }
     }
 
     /** Leaving the page for good gives it back to the model, which would wait for ever otherwise. */
@@ -32,6 +32,12 @@ class BrowserActivity : ComponentActivity() {
     private fun keep(offer: Offer, on: Boolean) {
         offer.answered = true
         BrowserService.tell(BrowserService.KEEP, chat, on)
+    }
+
+    /** Closes the browser: the app saves the chat first. */
+    private fun end() {
+        BrowserService.tell(BrowserService.END, chat)
+        finish()
     }
 
     companion object {

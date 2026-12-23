@@ -6,6 +6,7 @@ import app.localchat.chat.ChatSettings
 import app.localchat.chat.Chats
 import app.localchat.chat.Completions
 import app.localchat.chat.Line
+import app.localchat.chat.Usage
 import app.localchat.core.Http
 import app.localchat.core.ServerConfig
 import app.localchat.core.objects
@@ -29,12 +30,14 @@ class BrowserAgentTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/v1/chat/completions") { exchange ->
             requests += JSONObject(exchange.requestBody.readBytes().decodeToString())
+            extras += exchange.requestHeaders.getFirst("Extra-Usage")
             val body = replies.removeFirst().toByteArray()
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
         start()
     }
+    private val extras = mutableListOf<String?>()
     private val http = Http(ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama"))
 
     @After fun stop() = server.stop(0)
@@ -99,6 +102,19 @@ class BrowserAgentTest {
         assertEquals(3, seen.size)
         assertTrue("The next page" in seen[1]) // still in full, though a refused step came after it
         assertTrue("Not done" in seen[2])
+    }
+
+    @Test fun hearsWhatEachRequestUsed() = runBlocking {
+        val counts = """data: {"choices":[],"usage":{"prompt_tokens":3000,"completion_tokens":50,"total_tokens":3050,"timing_prompt_processing":400.0,"timing_token_generation":2500.0}}"""
+        replies += stream("""{"content":"Hello."}""").replace("data: [DONE]", "$counts\n\ndata: [DONE]")
+        replies += stream("""{"content":"Hello."}""") // a server that doesn't say
+        val used = mutableListOf<Usage>()
+        repeat(2) {
+            BrowserAgent.turn(http, "llama", BrowserAgent.start(emptyList()), ChatSettings(), JSONArray(), act = { _, _ -> JSONObject() }, onStep = {}, onWords = {}, onLine = {}, onUsage = used::add)
+        }
+        assertTrue(requests.first().getJSONObject("stream_options").getBoolean("include_usage"))
+        assertEquals("true", extras.first())
+        assertEquals(listOf(Usage(used = 3000, completion = 50, speed = 20.0, model = "llama", promptMs = 400.0)), used)
     }
 
     @Test fun anAnswerThatBreaksOffIsAFailure() = runBlocking {
