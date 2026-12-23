@@ -107,7 +107,7 @@ private enum class AgentTab(private val words: String) {
  * listed, started blank or from a template, chatted with (tap one) or edited (its ⋮ menu).
  */
 @Composable
-fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () -> Unit, go: (Page) -> Unit) {
+fun AgentsScreen(vm: AppViewModel, automations: Boolean, go: (Page) -> Unit) {
     val http = vm.session.http
     val remote = rememberRemote { Agents.list(http) }
     val timed = LocalAccess.current.can("triggers")
@@ -118,8 +118,8 @@ fun AgentsScreen(vm: AppViewModel, automations: Boolean, dock: @Composable () ->
     val tabs: @Composable () -> Unit = {
         if (LocalAccess.current.can("triggers")) Tabs(tab.ordinal, *AgentTab.entries.map { it.label }.toTypedArray()) { tab = AgentTab.entries[it] }
     }
-    if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), dock, tabs, go)
-    Section(tr("Agents"), remote = remote, dock = dock, button = {
+    if (tab != AgentTab.AGENTS && LocalAccess.current.can("triggers")) return AutomationsScreen(vm, runs = tab == AgentTab.RUNS, remote.data.orEmpty(), tabs, go)
+    Section(tr("Agents"), remote = remote, button = {
         ActionButton(tr("New agent"), Icons.Outlined.Add) { starting = true }
     }) {
         tabs()

@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +28,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +45,8 @@ import app.localchat.automations.RunPage
 import app.localchat.chat.ChatScreen
 import app.localchat.chat.DictateButton
 import app.localchat.chat.LiveScreen
+import app.localchat.chat.PanelBeside
+import app.localchat.chat.PanelOver
 import app.localchat.chat.SearchScreen
 import app.localchat.connections.AddonScreen
 import app.localchat.connections.AddonsScreen
@@ -89,8 +97,8 @@ import app.localchat.server.UpdatesScreen
 import app.localchat.server.UsageScreen
 import app.localchat.settings.ApiKeysScreen
 import app.localchat.settings.AppearanceScreen
-import app.localchat.settings.LicensesScreen
 import app.localchat.settings.BrowserScreen
+import app.localchat.settings.LicensesScreen
 import app.localchat.settings.PhoneScreen
 import app.localchat.settings.ServerScreen
 import app.localchat.settings.ServersScreen
@@ -101,6 +109,7 @@ import app.localchat.skills.SkillsScreen
 import app.localchat.training.ShrinkScreen
 import app.localchat.training.TrainScreen
 import app.localchat.training.TrainingScreen
+import kotlinx.coroutines.launch
 
 /** Whether developer mode is on: screens show technical settings and details only then. */
 val LocalDevMode = compositionLocalOf { false }
@@ -113,7 +122,7 @@ private val CHANGE_MODELS = setOf(Place.MODELS, Place.MODEL, Place.ADD_MODEL, Pl
 
 fun Page.isShown(access: Access) = place.opensFor(access)
 
-/** Shows Settings until a server is set, then the chat or another place of the dock. */
+/** Shows Settings until a server is set, then the chat or another page. */
 @Composable
 fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLight, vm.session.branding.accentDark) {
     CompositionLocalProvider(LocalDevMode provides vm.session.devMode, LocalAccess provides vm.session.access) {
@@ -136,17 +145,35 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
     }
 }
 
-/** The page at the end of [trail], beside the main places when the window is wide. Talking has the whole window. */
+/**
+ * The page at the end of [trail], with the side panel: always beside it in a wide window, otherwise
+ * drawn in over it from a main page. Talking has the whole window.
+ */
 @Composable
 private fun Places(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) = Row {
-    val rail = hasRail && trail.here.place != Place.LIVE
-    if (rail) Rail(vm.session.branding, trail.dock, vm.inbox.mail.count, go)
-    Box(Modifier.weight(1f).consumeWindowInsets(if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Start) else WindowInsets())) { Screens(vm, trail, pages, go, back) }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = { scope.launch { drawer.close() } }
+    val beside = hasPanel && trail.here.place != Place.LIVE
+    LaunchedEffect(beside) { if (beside) drawer.snapTo(DrawerValue.Closed) }
+    if (beside) {
+        PanelBeside(vm, trail.main, go)
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = !beside && (trail.isMain || drawer.isOpen),
+        drawerContent = { if (!beside) PanelOver(vm, trail.main, visible = drawer.targetValue == DrawerValue.Open, go, close) },
+        modifier = Modifier.weight(1f).consumeWindowInsets(if (beside) WindowInsets.safeDrawing.only(WindowInsetsSides.Start) else WindowInsets()),
+    ) {
+        CompositionLocalProvider(LocalMenu provides if (beside) null else Menu(vm.inbox.mail.count) { scope.launch { drawer.open() } }) { Screens(vm, trail, pages, go, back) }
+    }
+    if (drawer.isOpen) BackHandler(onBack = close) // comes last while it is open, so it goes before the page's own
 }
 
 /**
  * The page at the end of [trail], moving in as it opens: a page further on slides over the one before,
- * Back slides it away again, and the places of the dock fade into each other.
+ * Back slides it away again, and the main places fade into each other.
  */
 @Composable
 private fun Screens(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) = AnimatedContent(
@@ -156,7 +183,7 @@ private fun Screens(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, 
         val to = targetState.pages.size
         val aside = { width: Int -> width / 8 }
         when {
-            initialState.here.place in Trail.DOCK && targetState.here.place in Trail.DOCK -> ContentTransform(fadeIn(), ExitTransition.KeepUntilTransitionsFinished, to.toFloat(), null)
+            initialState.isMain && targetState.isMain -> ContentTransform(fadeIn(), ExitTransition.KeepUntilTransitionsFinished, to.toFloat(), null)
             to >= from -> ContentTransform(fadeIn() + slideInHorizontally(initialOffsetX = aside), ExitTransition.KeepUntilTransitionsFinished, to.toFloat(), null)
             else -> ContentTransform(EnterTransition.None, fadeOut() + slideOutHorizontally(targetOffsetX = aside), to.toFloat(), null)
         }
@@ -165,8 +192,11 @@ private fun Screens(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, 
     label = "page",
 ) { Screen(vm, it, pages, go, back) }
 
-/** The place of the dock this page belongs to. */
-private val Trail.dock get() = if (here.place == Place.AUTOMATIONS) Place.AGENTS else if (here.place == Place.INBOX) Place.MORE else pages.last { it.place in Trail.DOCK }.place
+/** Whether the page is one the side panel leads to, rather than one further on. */
+private val Trail.isMain get() = here.place in Trail.MAIN || here.place == Place.AUTOMATIONS
+
+/** The main place this page belongs to. */
+private val Trail.main get() = if (here.place == Place.AUTOMATIONS) Place.AGENTS else if (here.place == Place.INBOX) Place.MORE else pages.last { it.place in Trail.MAIN }.place
 
 /** Whether a file stands over the chat it was opened from. */
 private val Trail.overChat get() = here.place == Place.FILE && back()?.here?.place == Place.CHAT
@@ -176,7 +206,6 @@ private val Trail.overChat get() = here.place == Place.FILE && back()?.here?.pla
 private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) {
     val http = vm.session.http
     val here = trail.here
-    val dock: @Composable () -> Unit = { if (!hasRail) Dock(trail.dock, vm.inbox.mail.count, go) }
     if (here.place == Place.CHAT || trail.overChat) return Box {
         // The chat stays under a file opened from it, so it is where it was when the file is closed.
         Box(if (trail.overChat) Modifier.clearAndSetSemantics {} else Modifier) { ChatScreen(vm, go) }
@@ -185,19 +214,19 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
     pages.SaveableStateProvider(here.write()) {
         when (here.place) {
             Place.LIVE -> LiveScreen(vm, here.name, back)
-            Place.CREATE -> CreateScreen(http, dictate = { DictateButton(vm.session, vm.feedback, it) }, dock, go)
+            Place.CREATE -> CreateScreen(http, dictate = { DictateButton(vm.session, vm.feedback, it) }, go)
             Place.MAKE -> MakeScreen(http, here, go, back)
             Place.MADE -> MadeScreen(vm, here, go, back)
             Place.FIND -> FindScreen(vm, here, back)
             Place.WHO -> WhoScreen(vm, here, back)
             Place.VOICES -> VoicesScreen(http, back)
-            Place.LIBRARY -> LibraryScreen(dock, go)
-            Place.MORE -> MoreScreen(http, vm.inbox.mail, dock, go)
-            Place.INBOX -> InboxScreen(vm, dock, go, back)
+            Place.LIBRARY -> LibraryScreen(go)
+            Place.MORE -> MoreScreen(http, vm.inbox.mail, go)
+            Place.INBOX -> InboxScreen(vm, go, back)
             Place.PROJECTS -> ProjectsScreen(vm, go, back)
             Place.PROJECT -> ProjectScreen(vm, here.name, go, back)
             Place.SHARED_PROJECT -> SharedProjectScreen(vm, here.name, back)
-            Place.SEARCH -> SearchScreen(vm, here.name, go, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
+            Place.SEARCH -> SearchScreen(vm, here, go, back, onOpen = { vm.open(it.chat, it.seq); go(Trail.HOME) })
             Place.FILES -> FilesScreen(http, vm.fileUploads, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back, start = here.name.ifEmpty { Files.HOME }, title = here.names.getOrElse(1) { tr("Files") })
             Place.FILE -> FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
             Place.KNOWLEDGE -> KnowledgeScreen(http, go, back)
@@ -241,7 +270,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.ADDON -> AddonScreen(http, here.name, back)
             Place.API_KEYS -> ApiKeysScreen(http, back)
             Place.LICENSES -> LicensesScreen(back)
-            else -> AgentsScreen(vm, automations = here.place == Place.AUTOMATIONS, dock, go)
+            else -> AgentsScreen(vm, automations = here.place == Place.AUTOMATIONS, go)
         }
     }
 }

@@ -26,6 +26,9 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
     /** Chats whose reply finished while the person was elsewhere: a green dot until they open them. */
     var unread by mutableStateOf(emptySet<String>()); private set
 
+    /** Whether the server answered when it was last asked for the list. */
+    var reached by mutableStateOf(true); private set
+
     private val reading = Mutex()
     private var poll: Job? = null
     private var watched = false
@@ -35,7 +38,13 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
 
     /** Reads the list. A chat that stopped working while not on screen becomes unread; while any works, it is read again soon. */
     suspend fun load(): Unit = reading.withLock {
-        val fresh = Chats.list(session.http)
+        val fresh = try {
+            Chats.list(session.http)
+        } catch (failure: IOException) {
+            reached = false
+            throw failure
+        }
+        reached = true
         val running = fresh.filter { it.running }.map { it.id }.toSet()
         chats.filter { it.running && it.id !in running && it.id != onScreen() }.forEach { finishedElsewhere(it.id) }
         chats = fresh

@@ -54,7 +54,7 @@ The app is a remote control: your chats, agents, documents and models all stay o
 - Pick the model from the title bar, or switch the model of an open chat without losing its history.
 - **Chat menu:** a new chat, rename, chat settings (extra instructions, creativity and thinking effort; more in Developer mode), start or close the browser, regenerate the last reply, clear, compact or delete.
 - **Context and speed:** the ring at the top of a chat shows how full the model's context is, in percent, and turns red when it is nearly full. Tap it for a bubble with the figures LocalAI's web UI shows (context used and left, model, backend, tokens in and out, time to first token, speed) and a button that compacts the conversation. The server doesn't keep these figures, so they start with the first reply after you open a chat.
-- Chats in the side panel are grouped by day (Today, Yesterday, Previous 7 days…), with a title search and filters for agent and automated chats. **Search inside every chat** finds the words of any message on the server and opens the chat there; the same search looks in your files and knowledge. Hold a chat to rename, duplicate, save or delete it.
+- The side panel lists your chats, the newest first, with the time each was last used; an agent's chat carries its letter. The button beside **Chats** narrows the list to agent chats, automated ones or those of a project. **One search** on top finds titles and the words of any message on the server, and opens the chat there; it also leads on to a search in your files and knowledge. Hold a chat to rename, duplicate, save or delete it.
 - A grey dot blinks beside a chat while its model is working; a green dot shows a finished reply you haven't opened yet.
 - Chats name themselves: after the first reply, the chat's own model writes a short title. A name you chose is never replaced, and the rename dialog can suggest one.
 - **Live voice:** talk in an open chat and hear the answers there, and show it a picture while you talk.
@@ -125,7 +125,7 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **Saved when you're done.** *Close the browser* is in the ⋮ menu of the chat and of the page. The conversation is saved to your server's chat list (as a chat of its own when the one you started from has an agent, files or other things a copy would lose), and the browser is fully unloaded once no chat uses it.
 
 ### Projects
-- Open **Projects** in **Library**, or at the top of the side panel: filter by active, archived or broken, make a new one, or open one.
+- Open **Projects** in **Library**: filter by active, archived or broken, make a new one, or open one.
 - A project page shows an overview, its chats, its memory (the index every chat reads and topic files), its tool defaults (always-on tools and an optional limit) and its agents, with tabs for its files, its own skills, what runs by itself in it, and the chat apps its agents answer in.
 - Start a chat in a project from its page or from the chip on a new chat. Move a chat, or let it read from up to eight other projects, in its chat settings.
 - Projects others share with you are listed below your own: read their memory, or start a chat that reads from one.
@@ -210,7 +210,7 @@ Both are in **More**.
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **A floating dock** for Chat, Create, Library (projects, files, knowledge and skills), Agents (with automations) and More (inbox, connections, add-ons, app settings, and for administrators everything about the server), with a count of what is new. In a running chat it folds into a round button beside the message box, so the messages keep the room. While you type there, that button, the title and the buttons under replies hide; pull the messages down to see the title. On a tablet or a phone held sideways the places stand at the side instead, and a tablet shows the list of chats beside the open one.
+- **One side panel for everything:** ☰ on every main page, or a swipe from the left edge, opens New chat, Create, Library (projects, files, knowledge and skills), Agents (with automations), More (inbox, connections, add-ons, app settings, and for administrators everything about the server) and your chats. At its foot are your name, your server and whether it answers, and the settings. The number on ☰ says how much is new. While you type in a running chat, the title and the buttons under replies hide; pull the messages down to see the title. On a tablet the panel always stays beside the page.
 - **Appearance** (More > App settings > Appearance): light, dark or as the phone; the main colour, which can follow your wallpaper (Android 12 and newer) and otherwise is your server's; and the text size in chats. It is kept on the phone only.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.

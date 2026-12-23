@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -174,10 +175,10 @@ fun Tag(text: String, tint: Tint) {
 
 /** The first letter of a [name] on a colour of its own, which stays the same for the same [id]. */
 @Composable
-fun Initial(name: String, id: String) {
+fun Initial(name: String, id: String, size: Dp = 48.dp) {
     val (behind, front) = OWN[id.hashCode().mod(OWN.size)].pair(MaterialTheme.colorScheme.isDark)
-    Box(Modifier.size(48.dp).background(behind, MaterialTheme.shapes.medium), Alignment.Center) {
-        Text(name.trim().let { if (it.isEmpty()) "" else it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase(), Modifier.clearAndSetSemantics {}, front, style = MaterialTheme.typography.titleLarge)
+    Box(Modifier.size(size).background(behind, MaterialTheme.shapes.medium), Alignment.Center) {
+        Text(name.trim().let { if (it.isEmpty()) "" else it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase(), Modifier.clearAndSetSemantics {}, front, style = with(LocalDensity.current) { (size * 0.46f).toSp() }.let { MaterialTheme.typography.titleLarge.copy(fontSize = it, lineHeight = it) })
     }
 }
 

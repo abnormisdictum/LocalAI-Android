@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -119,7 +118,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
- * The frame every screen shares: a short header with its title, a back arrow or the [dock], actions,
+ * The frame every screen shares: a short header with its title, a back arrow or else the way to the side panel, actions,
  * an optional floating [button], progress and errors. In a wide window its content stays in the middle,
  * unless it [fills] the page. Pulling the page down loads its [remote] again.
  * The arrow and Android's Back both do [onBack], after asking when there are [edited] fields that
@@ -131,7 +130,6 @@ fun Section(
     title: String,
     onBack: (() -> Unit)? = null,
     remote: Remote<*>? = null,
-    dock: (@Composable () -> Unit)? = null,
     edited: Boolean = false,
     fills: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
@@ -145,7 +143,6 @@ fun Section(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = button,
-        bottomBar = { dock?.let { Box(Modifier.navigationBarsPadding()) { it() } } },
         topBar = {
             TopAppBar(
                 title = {
@@ -153,7 +150,7 @@ fun Section(
                     val style = if (back == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
                     Text(title, Modifier.semantics { heading() }, style = style, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                navigationIcon = { back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } } },
+                navigationIcon = { if (back == null) MenuButton() else IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -424,7 +421,7 @@ fun MultiPick(label: String, icon: ImageVector, options: Map<String, String>, se
 
 /** A short explanation under a field or group, in the quieter text colour. */
 @Composable
-fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun Hint(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** A titled group of form fields. */
 @Composable

@@ -8,12 +8,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
@@ -224,26 +226,67 @@ class ScreensTest {
         look.choose(null as Accent?)
     }
 
-    @Test @Config(qualifiers = "w1280dp-h800dp-land") fun aTabletKeepsThePlacesAndTheChatsAtTheSide() {
+    @Test @Config(qualifiers = "w1280dp-h800dp-land") fun aTabletKeepsTheSidePanelBesideEveryPage() {
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"}]}"""
         launch(chat = "c1")
         see(hasText("Hi there"))
-        assertTrue(shown(hasContentDescription("Search chats")))
+        assertTrue(shown(hasContentDescription("Search chats and messages")))
         assertFalse(shown(hasContentDescription("Open navigation")))
         tap(hasText("Agents"))
         see(hasContentDescription("Options for Helper"))
-        tap(hasText("Chat"))
+        assertFalse(shown(hasContentDescription("Open navigation")))
+        tap(hasText("Trip"))
         see(hasText("Hi there"))
         tap(hasContentDescription("Chat options"))
         tap(hasText("New chat"))
         see(hasText("Good ", substring = true))
     }
 
-    @Test @Config(qualifiers = "w891dp-h411dp-land") fun aPhoneHeldSidewaysKeepsOnlyThePlacesAtTheSide() {
+    @Test fun theSidePanelLeadsEverywhere() {
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"}]}"""
+        answers["GET /api/auth/status"] = """{"authEnabled":true,"user":{"role":"admin","name":"Sam Field"}}"""
         launch(chat = "c1")
         see(hasText("Hi there"))
-        assertTrue(shown(hasText("Library")))
-        assertFalse(shown(hasContentDescription("Open navigation")))
-        assertTrue(shown(hasContentDescription("Chats")))
+        val gear = rule.onNode(hasContentDescription("Settings"))
+        assertFalse(gear.isDisplayed())
+        tap(hasContentDescription("Open navigation"))
+        rule.waitUntil(WAIT) { gear.isDisplayed() }
+        see(hasText("Sam Field"))
+        tap(hasText("Library"))
+        see(hasText("Knowledge"))
+        rule.waitUntil(WAIT) { !gear.isDisplayed() }
+        tap(hasContentDescription("Open navigation"))
+        rule.waitUntil(WAIT) { gear.isDisplayed() }
+        app!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(WAIT) { !gear.isDisplayed() }
+        assertTrue(shown(hasText("Knowledge")))
+        tap(hasText("Trip"))
+        see(hasText("Hi there"))
+    }
+
+    @Test fun oneSearchFindsTitlesAndMessages() {
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"},{"id":"c2","title":"Bread","model":"llama-3"}]}"""
+        answers["GET /api/chats/search"] = """{"hits":[{"chat":{"id":"c1","title":"Trip"},"seq":1,"role":"user","snippet":"bread for the way"}]}"""
+        launch()
+        see(hasText("Bread"))
+        tap(hasContentDescription("Open navigation"))
+        rule.onNode(hasSetTextAction() and hasContentDescription("Search chats and messages")).performTextReplacement("bread")
+        see(hasText("bread for the way"))
+        assertTrue(shown(hasText("Search files and knowledge")))
+        tap(hasText("bread for the way"))
+        see(hasText("Hi there"))
+    }
+
+    @Test fun theChatsCanBeNarrowedToAnAgents() {
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"},{"id":"c2","title":"Bread","model":"llama-3","agent_id":"a1"}]}"""
+        launch(chat = "c1")
+        see(hasText("Hi there"))
+        val row = hasText("Trip") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+        see(row)
+        tap(hasContentDescription("Choose which chats to show"))
+        rule.onAllNodes(hasText("Agents") and hasAnyAncestor(isPopup())).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(WAIT) { !shown(row) }
+        assertTrue(shown(hasText("Bread")))
     }
 
     @Test fun theKeyboardLeavesTheRoomToTheMessages() {
@@ -256,7 +299,6 @@ class ScreensTest {
         keyboard(true)
         rule.waitUntil(WAIT) { !title.isDisplayed() }
         assertFalse(shown(hasContentDescription("Copy")))
-        assertFalse(shown(hasContentDescription("Open navigation")))
         messages.performTouchInput { swipeDown() }
         rule.waitUntil(WAIT) { title.isDisplayed() }
         messages.performTouchInput { swipeUp() }
@@ -264,7 +306,6 @@ class ScreensTest {
         keyboard(false)
         rule.waitUntil(WAIT) { title.isDisplayed() }
         assertTrue(shown(hasContentDescription("Copy")))
-        assertTrue(shown(hasContentDescription("Open navigation")))
     }
 
     @Test fun thePlusOpensWhatTheChatCanUse() {
@@ -483,7 +524,7 @@ class ScreensTest {
         tap(hasText("Sharing"))
         see(hasText("1 paired device"))
         tap(hasText("Pair a device"))
-        rule.onNode(hasSetTextAction()).performTextReplacement("Tablet")
+        rule.onNode(hasSetTextAction() and !hasContentDescription("Search chats and messages")).performTextReplacement("Tablet")
         tap(hasText("Show the code"))
         see(hasContentDescription("QR code"))
     }

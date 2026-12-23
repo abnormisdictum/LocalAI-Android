@@ -39,10 +39,13 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.localchat.connections.Addons
 import app.localchat.core.Http
@@ -62,7 +65,7 @@ import kotlinx.coroutines.flow.filter
 
 /** What your chats and agents work with: projects, files, knowledge and skills. */
 @Composable
-fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places(tr("Library"), dock) {
+fun LibraryScreen(onOpen: (Page) -> Unit) = Places(tr("Library")) {
     Group {
         Entry(Place.PROJECTS, tr("Projects"), tr("Files, memory and tool choices that chats share."), Icons.Outlined.Layers, Tint.GREEN, onOpen)
         Entry(Place.FILES, tr("Files"), tr("Everything you and your chats keep on your server."), Icons.Outlined.Folder, Tint.GOLD, onOpen)
@@ -71,9 +74,9 @@ fun LibraryScreen(dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places
     }
 }
 
-/** Every place that isn't in the dock itself: what is for the person, this phone's settings, and the server's for administrators. */
+/** Every place that isn't in the side panel itself: what is for the person, this phone's settings, and the server's for administrators. */
 @Composable
-fun MoreScreen(http: Http, mail: Mail, dock: @Composable () -> Unit, onOpen: (Page) -> Unit) = Places(tr("More"), dock, actions = {
+fun MoreScreen(http: Http, mail: Mail, onOpen: (Page) -> Unit) = Places(tr("More"), actions = {
     IconButton(onClick = { onOpen(Page(Place.SETTINGS)) }) { Icon(Icons.Outlined.Settings, tr("App settings")) }
 }) {
     val access = LocalAccess.current
@@ -142,7 +145,7 @@ private fun RowScope.Fill(name: String, room: Room) = Column(Modifier.weight(1f)
 }
 
 @Composable
-private fun Places(title: String, dock: @Composable () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) = Section(title, dock = dock, actions = actions) {
+private fun Places(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) = Section(title, actions = actions) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(ListPadding)) { content() }
 }
 
@@ -154,6 +157,8 @@ private fun Entry(place: Place, title: String, detail: String, icon: ImageVector
     }
 }
 
-/** How many things are new, in the theme's alert colour. */
+/** How many things are new, in the theme's alert colour. The number grows with the phone's text only as far as the badge has room. */
 @Composable
-fun CountBadge(count: Int) = Badge { Text(if (count > 99) "99+" else "$count") }
+fun CountBadge(count: Int) = LocalDensity.current.let { density ->
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.2f))) { Badge { Text(if (count > 99) "99+" else "$count") } }
+}
