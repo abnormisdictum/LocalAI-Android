@@ -18,11 +18,21 @@ class SpokenTest {
     }
 
     @Test
-    fun theEndMarkIsShownButNeverSaid() {
+    fun theEndMarkEndsTheTalkAndIsNeverSaid() {
         assertEquals("Drive safely, bye!", Spoken.text("Drive safely, bye! [[end]]"))
         assertEquals(true, Spoken.ends("Drive safely, bye! [[END]]\n"))
         assertEquals(true, Spoken.ends("Bye [[end]]."))
         assertEquals(false, Spoken.ends("Write [[end]] when you are done, and I will stop."))
         assertEquals(true, Spoken.END in TalkSettings.DEFAULT_INSTRUCTIONS)
+    }
+
+    @Test
+    fun theEndMarkIsNotShown() {
+        assertEquals("Bye!", Spoken.shown("Bye! [[end]]"))
+        assertEquals("Bye", Spoken.shown("Bye\n\n[[END]]."))
+        assertEquals("", Spoken.shown("[[end]]"))
+        assertEquals("Bye!\n\nOne more thing.", Spoken.shown("Bye! [[end]]\n\nOne more thing."))
+        listOf("[[", "[[e", "[[en", "[[end", "[[end]", "[[end]]").forEach { assertEquals("Bye!", Spoken.shown("Bye! $it")) } // as it is written
+        listOf("Write [[end]] when you are done.", "```\n[[end]]\n```", "See [[endings]]", "a[0]").forEach { assertEquals(it, Spoken.shown(it)) }
     }
 }

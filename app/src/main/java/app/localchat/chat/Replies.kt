@@ -1,6 +1,7 @@
 package app.localchat.chat
 
 import app.localchat.core.tr
+import app.localchat.talk.Spoken
 
 /** What a chat shows, in order: your messages, the model's answers, and the lines LocalAI adds by itself. */
 sealed interface Turn {
@@ -120,11 +121,11 @@ object Replies {
         }
     }
 
-    /** A reply line as a thinking line for each piece of inline thinking, then the rest of its words. */
+    /** A reply line as a thinking line for each piece of inline thinking, then the rest of its words, without the marker that ends a talk. */
     private fun unfold(line: Line, tags: ThinkTags): List<Line> {
         if (line.role != "assistant") return listOf(line)
         val parts = Thinking.split(line.text, tags)
-        val words = parts.filterNot { it.thinking }.joinToString("\n\n") { it.text.trim() }
+        val words = Spoken.shown(parts.filterNot { it.thinking }.joinToString("\n\n") { it.text.trim() })
         return parts.filter { it.thinking }.map { line.copy(role = "reasoning", text = it.text) } +
             listOfNotNull(line.copy(text = words).takeIf { words.isNotBlank() })
     }
