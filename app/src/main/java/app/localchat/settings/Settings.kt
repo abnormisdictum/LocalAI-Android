@@ -3,6 +3,7 @@ package app.localchat.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.localchat.browser.SearchEngine
 import app.localchat.chat.ThinkTags
 import app.localchat.core.ServerConfig
 import app.localchat.core.objects
@@ -64,6 +65,10 @@ class Settings(private val prefs: SharedPreferences) {
 
     fun saveGuess(on: Boolean) = prefs.edit { putBoolean(KEY_GUESS, on) }
 
+    fun loadSearch() = SearchEngine.named(prefs.getString(KEY_SEARCH, null))
+
+    fun saveSearch(with: SearchEngine) = prefs.edit { putString(KEY_SEARCH, with.name) }
+
     /** Chats that run on this phone go on while the app is away, unless the person turns that off. */
     fun loadBackground() = prefs.getBoolean(KEY_BACKGROUND, true)
 
@@ -91,6 +96,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val KEY_THINK_CLOSE = "think_close"
         const val KEY_DEV_MODE = "developer_mode"
         const val KEY_GUESS = "guess_people"
+        const val KEY_SEARCH = "browser_search"
         const val KEY_BACKGROUND = "local_background"
         const val KEY_QUICK_STEPS = "browser_quick_steps"
         const val KEY_LAST_CHAT = "last_chat"

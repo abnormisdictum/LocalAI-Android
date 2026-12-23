@@ -13,7 +13,7 @@ class BrowserActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppTheme { LiveView(Engine.tabs[chat], hold = ::hold, stop = { BrowserService.tell(BrowserService.STOP, chat) }, onClose = ::finish) } }
+        setContent { AppTheme { LiveView(Engine.tabs[chat], hold = ::hold, stop = { BrowserService.tell(BrowserService.STOP, chat) }, keep = ::keep, onClose = ::finish) } }
     }
 
     /** Leaving the page for good gives it back to the model, which would wait for ever otherwise. */
@@ -23,9 +23,15 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun hold(on: Boolean) {
-        val tab = Engine.tabs[chat]?.takeIf { it.held != on } ?: return
-        tab.hold(on)
+        val pages = Engine.tabs[chat]?.takeIf { it.held != on } ?: return
+        pages.hold(on)
         BrowserService.tell(BrowserService.HOLD, chat, on)
+    }
+
+    /** Whether the person wants [offer] on their server. The app fetches it, or has it dropped. */
+    private fun keep(offer: Offer, on: Boolean) {
+        offer.answered = true
+        BrowserService.tell(BrowserService.KEEP, chat, on)
     }
 
     companion object {

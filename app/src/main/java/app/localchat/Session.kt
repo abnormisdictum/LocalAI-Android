@@ -4,6 +4,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.localchat.browser.SearchEngine
 import app.localchat.chat.ThinkTags
 import app.localchat.core.Access
 import app.localchat.core.Branding
@@ -93,6 +94,14 @@ class Session(private val settings: Settings) {
     fun saveQuickSteps(on: Boolean) {
         quickSteps = on
         settings.saveQuickSteps(on)
+    }
+
+    /** Where the in-chat browser searches the web. */
+    var search by mutableStateOf(settings.loadSearch()); private set
+
+    fun saveSearch(with: SearchEngine) {
+        search = with
+        settings.saveSearch(with)
     }
 
     /** Whether chats that run on this phone go on while the app is away, under a notification. */

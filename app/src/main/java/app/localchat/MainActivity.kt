@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import app.localchat.core.Page
 import app.localchat.inbox.NewsService
+import app.localchat.phone.BrowserTask
 import app.localchat.settings.Locked
 import app.localchat.talk.WakeService
 import app.localchat.ui.App
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.shown()
+        BrowserTask.take()?.let(vm::browse)
     }
 
     /** Leaving the screen saves browser chats, so nothing said in them is lost if Android closes the app meanwhile. */

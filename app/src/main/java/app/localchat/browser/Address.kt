@@ -4,10 +4,23 @@ import androidx.core.net.toUri
 import app.localchat.core.tr
 import java.net.URLEncoder
 
+/** Where to search the web. [light] is a plainer page of the same results, which a model reads faster. */
+enum class SearchEngine(val label: String, private val address: String, private val light: String = address) {
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=", "https://html.duckduckgo.com/html/?q="),
+    STARTPAGE("Startpage", "https://www.startpage.com/do/search?query="),
+    BRAVE("Brave", "https://search.brave.com/search?q="),
+    GOOGLE("Google", "https://www.google.com/search?q="),
+    BING("Bing", "https://www.bing.com/search?q=");
+
+    fun search(words: String, light: Boolean = false) = (if (light) this.light else address) + URLEncoder.encode(words, "UTF-8")
+
+    companion object {
+        fun named(name: String?) = entries.firstOrNull { it.name == name } ?: DUCKDUCKGO
+    }
+}
+
 /** Web addresses as people and models write them. */
 object Address {
-    private const val SEARCH = "https://duckduckgo.com/?q="
-
     fun isWeb(uri: String) = uri.toUri().scheme in setOf("http", "https")
 
     /**
@@ -19,10 +32,8 @@ object Address {
         require(isWeb(it)) { tr("Only web addresses (http or https) can be opened.") }
     }
 
-    /** Where the address bar leads for [text]: the address it is, or a search for the words. */
-    fun orSearch(text: String): String = text.trim().let { if (looksLike(it)) of(it) else search(it) }
-
-    fun search(words: String) = SEARCH + URLEncoder.encode(words, "UTF-8")
+    /** Where the address bar leads for [text]: the address it is, or a search for the words with [engine]. */
+    fun orSearch(text: String, engine: SearchEngine): String = text.trim().let { if (looksLike(it)) of(it) else engine.search(it) }
 
     fun looksLike(text: String) = "://" in text || (text.none(Char::isWhitespace) && (name.containsMatchIn(text) || number.containsMatchIn(text)))
 

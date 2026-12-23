@@ -6,6 +6,8 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,7 +37,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,9 +50,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +62,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,19 +76,32 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.localchat.core.tr
+import app.localchat.ui.Hint
 import app.localchat.ui.rememberCopy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import org.mozilla.geckoview.GeckoView
 
-/** The page of [tab] with the browser's controls; [hold] takes it over from the model or gives it back, [stop] ends the model's work. */
+/**
+ * The page in front of [pages] with the browser's controls. [hold] takes the browser over from the model
+ * or gives it back, [stop] ends the model's work, and [keep] answers whether an offered file is wanted.
+ */
 @Composable
-fun LiveView(tab: Tab?, hold: (Boolean) -> Unit, stop: () -> Unit, onClose: () -> Unit) {
-    if (tab == null) {
+fun LiveView(pages: Pages?, hold: (Boolean) -> Unit, stop: () -> Unit, keep: (Offer, Boolean) -> Unit, onClose: () -> Unit) {
+    if (pages == null) {
         LaunchedEffect(Unit) { onClose() } // the browser was closed meanwhile
         return
     }
-    val watching = tab.workingSince != null && !tab.held
+    val tab = pages.current
+    val watching = pages.workingSince != null && !pages.held
+    var finding by remember(tab) { mutableStateOf(false) }
+
+    /** What the person does with the browser itself takes it over from the model first. */
+    fun own(action: () -> Unit) {
+        if (watching) hold(true)
+        action()
+    }
     // While the model works, Back only leaves: going back in the page would take it away from under the model.
     BackHandler(enabled = tab.fullScreen || (tab.canGoBack && !watching)) { if (tab.fullScreen) tab.session.exitFullScreen() else tab.session.goBack(true) }
     WholeScreen(tab.fullScreen)
@@ -89,19 +112,85 @@ fun LiveView(tab: Tab?, hold: (Boolean) -> Unit, stop: () -> Unit, onClose: () -
                 TopAppBar(
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, tr("Back to chat")) } },
                     title = {
-                        AddressBar(tab) { typed ->
-                            if (watching) hold(true)
-                            tab.go(typed)
-                        }
+                        AddressBar(tab) { typed -> own { tab.go(typed) } }
                     },
-                    actions = { PageMenu(tab) },
+                    actions = {
+                        PagesButton(pages, ::own)
+                        PageMenu(tab, onFind = { finding = true })
+                    },
                 )
                 if (tab.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (finding) FindBar(tab) { finding = false }
             }
         },
-        bottomBar = { if (!tab.fullScreen) Strip(tab, hold, stop) },
-    ) { padding -> WebPage(tab, Modifier.padding(padding).fillMaxSize()) }
+        bottomBar = { if (!tab.fullScreen) Strip(pages, hold, stop) },
+    ) { padding -> key(tab) { WebPage(tab, Modifier.padding(padding).fillMaxSize()) } }
     tab.prompts.open?.let { PromptDialog(it) }
+    pages.offer?.takeIf { !it.answered }?.let { OfferDialog(it, keep) }
+}
+
+/** A file a page offers. The chat asks the same; the first answer counts. */
+@Composable
+private fun OfferDialog(offer: Offer, keep: (Offer, Boolean) -> Unit) = AlertDialog(
+    onDismissRequest = { keep(offer, false) },
+    title = { Text(tr("Save this file?")) },
+    text = { Text(offer.name + "\n\n" + tr("From {}. It goes into the folder “Browser” on your server, and the assistant can read it. Nothing is kept on this phone.", offer.host)) },
+    confirmButton = { TextButton(onClick = { keep(offer, true) }) { Text(tr("Save")) } },
+    dismissButton = { TextButton(onClick = { keep(offer, false) }) { Text(tr("Don't save")) } },
+)
+
+/** How many pages are open; a tap lists them. */
+@Composable
+private fun PagesButton(pages: Pages, own: (() -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val count = tr("{} pages open", pages.all.size)
+    IconButton(onClick = { open = true }) {
+        Text(
+            pages.all.size.toString(), style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.border(2.dp, LocalContentColor.current, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp).clearAndSetSemantics { contentDescription = count },
+        )
+    }
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
+        Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 12.dp, bottom = 16.dp)) {
+            Text(tr("Pages in this chat"), style = MaterialTheme.typography.titleLarge)
+            pages.all.forEach { page ->
+                val host = page.address.toUri().host.orEmpty().removePrefix("www.")
+                Row(
+                    Modifier.fillMaxWidth().clickable { own { pages.show(page) }; open = false }.heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(page.title.ifBlank { host.ifBlank { tr("Empty page") } }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                        Text(if (page === pages.current) tr("In front") + " · $host" else host, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { own { pages.close(page) } }) { Icon(Icons.Outlined.Close, tr("Close this page")) }
+                }
+            }
+            TextButton(onClick = { own { pages.open() }; open = false }, enabled = pages.all.size < Pages.MOST) { Text(tr("New page")) }
+            Hint(tr("Up to {} pages can be open. They all close, and are forgotten, with the browser.", Pages.MOST))
+        }
+    }
+}
+
+/** Looks for words on the page of [tab]; the keyboard's search key goes on to the next place. */
+@Composable
+private fun FindBar(tab: Tab, onClose: () -> Unit) {
+    var words by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun find() {
+        scope.launch { found = runCatching { tab.session.finder.find(words.ifEmpty { null }, 0).await() }.getOrNull()?.let { if (it.found) "${it.current}/${it.total}" else "0/0" } }
+    }
+    DisposableEffect(tab) { onDispose { tab.session.finder.clear() } }
+    BackHandler(onBack = onClose)
+    OutlinedTextField(
+        words, { words = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
+        placeholder = { Text(tr("Find on this page")) },
+        suffix = found?.let { { Text(it) } },
+        trailingIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, tr("Close")) } },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { find() }),
+    )
 }
 
 /** The page itself. Out of sight it is drawn off screen, so that the model can go on. */
@@ -167,7 +256,7 @@ private fun AddressField(address: String, modifier: Modifier, onGo: (String) -> 
 }
 
 @Composable
-private fun PageMenu(tab: Tab) = Box {
+private fun PageMenu(tab: Tab, onFind: () -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val copy = rememberCopy()
@@ -178,6 +267,7 @@ private fun PageMenu(tab: Tab) = Box {
     DropdownMenu(open, onDismissRequest = { open = false }) {
         item(tr("Back"), tab.canGoBack) { tab.session.goBack(true) }
         item(tr("Forward"), tab.canGoForward) { tab.session.goForward(true) }
+        item(tr("Find on this page"), tab.address.isNotEmpty(), onFind)
         item(tr("Copy address"), tab.address.isNotEmpty()) { copy(tab.address) }
         item(tr("Open in your own browser"), tab.address.isNotEmpty()) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, tab.address.toUri())) } }
     }
@@ -185,11 +275,11 @@ private fun PageMenu(tab: Tab) = Box {
 
 /** What the assistant is doing, with the ways to step in. */
 @Composable
-private fun Strip(tab: Tab, hold: (Boolean) -> Unit, stop: () -> Unit) = Surface(
+private fun Strip(pages: Pages, hold: (Boolean) -> Unit, stop: () -> Unit) = Surface(
     color = MaterialTheme.colorScheme.secondaryContainer,
     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
 ) {
-    val since = tab.workingSince
+    val since = pages.workingSince
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -197,14 +287,14 @@ private fun Strip(tab: Tab, hold: (Boolean) -> Unit, stop: () -> Unit) = Surface
         Column(Modifier.weight(1f)) {
             val (title, detail) = when {
                 since == null -> tr("Waiting for the assistant") to tr("You can use the page yourself, for example to sign in.")
-                tab.held -> tr("You have the page") to tr("The assistant waits until you give it back.")
-                else -> tab.step.ifBlank { tr("Thinking") } to tr("Step {}, {} seconds so far", tab.steps, secondsSince(since))
+                pages.held -> tr("You have the page") to tr("The assistant waits until you give it back.")
+                else -> pages.step.ifBlank { tr("Thinking") } to tr("Step {}, {} seconds so far", pages.steps, secondsSince(since))
             }
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(detail, style = MaterialTheme.typography.bodySmall)
         }
         if (since != null) {
-            if (tab.held) Button(onClick = { hold(false) }) { Text(tr("Give back")) } else TextButton(onClick = { hold(true) }) { Text(tr("Take over")) }
+            if (pages.held) Button(onClick = { hold(false) }) { Text(tr("Give back")) } else TextButton(onClick = { hold(true) }) { Text(tr("Take over")) }
             TextButton(onClick = stop) { Text(tr("Stop")) }
         }
     }

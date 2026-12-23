@@ -57,7 +57,7 @@ class BrowserAgentTest {
         assertEquals(listOf(Line("tool", "Browser: Opened example.com")), lines)
         assertEquals("Done, the page says hello.", words.last())
         assertTrue(requests.first().getBoolean("stream"))
-        assertEquals(8, requests.first().getJSONArray("tools").length())
+        assertEquals(11, requests.first().getJSONArray("tools").length())
         assertEquals(0.2, requests.first().getDouble("temperature"), 0.0)
         assertEquals("low", requests.first().getString("reasoning_effort"))
         assertFalse(requests.first().has("top_p"))

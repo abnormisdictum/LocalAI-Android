@@ -1,5 +1,5 @@
 // Runs in each page the model's browser opens, and in the frames inside it. The app sends one command
-// at a time (look, quiet, click, type, fill, scroll) and gets back what happened. Each action is outlined
+// at a time (look, article, quiet, click, type, fill, scroll) and gets back what happened. Each action is outlined
 // on the page for a moment, so the person watching sees what the model is doing.
 "use strict";
 
@@ -358,8 +358,25 @@ function send(el, granted) {
   });
 }
 
+/**
+ * The words of the page's main text alone, [most] letters of them [from] a given one on: the largest
+ * article where most of the page is in one, else its main part, else all of it.
+ */
+function article({ from = 0, most = 12000 }) {
+  const words = (el) => (el ? el.innerText.trim() : "");
+  const largest = (what) => [...document.querySelectorAll(what)].map(words).reduce((a, b) => (b.length > a.length ? b : a), "");
+  const all = words(document.body);
+  const body = largest("main, [role=main]") || all;
+  const single = largest("article");
+  const text = (single.length > body.length * 0.5 ? single : body).replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n");
+  const start = Math.max(0, Math.min(Number(from) || 0, text.length));
+  const end = Math.min(text.length, start + most);
+  return { url: location.href, title: document.title, part: "letters " + start + " to " + end + " of " + text.length + (end < text.length ? ". Give from = " + end + " to read on" : ", its end"), page: text.slice(start, end) };
+}
+
 const actions = {
   look,
+  article,
   frame,
   quiet,
   click({ element: n, granted = {} }) {

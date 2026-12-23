@@ -2,18 +2,11 @@
 
 package app.localchat.browser
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.PixelFormat
-import android.media.ImageReader
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import android.util.Base64
 import androidx.annotation.UiThread
 import androidx.annotation.WorkerThread
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.graphics.scale
@@ -40,13 +33,15 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
 
 /**
- * One chat's browser page. It is private and has its own cookie jar (its own context id),
- * so chats never see each other's sign-ins. It draws off screen until someone opens the live view.
- * It opens an address on the person's home network, and sends a form, only once they allowed it.
+ * One page of a chat's browser. It is private and has the chat's own cookie jar (its context id),
+ * so chats never see each other's sign-ins. In front it draws off screen until someone opens the live
+ * view; behind another page it rests. It opens an address on the person's home network, and sends a
+ * form, only once they allowed it. One that isn't [started] is a new window, which the engine starts.
  */
-class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, helper: WebExtension) {
+class Tab(private val runtime: GeckoRuntime, private val pages: Pages, helper: WebExtension, started: Boolean) {
     var title by mutableStateOf("")
         private set
     var address by mutableStateOf("")
@@ -63,28 +58,11 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     var fullScreen by mutableStateOf(false)
         private set
 
-    /** What the model does or did last, in plain words, for the live view, and how many steps it took so far. */
-    var step by mutableStateOf("")
-        private set
-    var steps by mutableIntStateOf(0)
-        private set
+    val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(true).contextId("chat-${pages.chat}").build())
 
-    /** Since when the model works on an answer (by the phone's running clock); null while it doesn't. */
-    var workingSince by mutableStateOf<Long?>(null)
-        private set
-
-    /** Whether the person took over: the model waits until they give the page back. */
-    var held by mutableStateOf(false)
-        private set
-
-    val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(true).contextId("chat-$chat").build())
-
-    private val size = context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
-    private val offscreen = ImageReader.newInstance(size.first, size.second, PixelFormat.RGBA_8888, 2).apply {
-        setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
-    }
     private var display: GeckoDisplay? = null
     private var view: GeckoView? = null
+    private var inFront = false
 
     /** What the page asks the person. */
     val prompts = Prompts { view != null }
@@ -105,9 +83,6 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
 
     private val scope = MainScope()
 
-    /** Home network hosts the person allowed; forgotten when the browser closes. */
-    private val allowed = mutableSetOf<String>()
-
     /** The home network address a page or the model wanted, that nobody allowed yet. */
     private var refused: String? = null
 
@@ -117,6 +92,9 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
 
     /** Whether the page asked for last couldn't be loaded. */
     private var unreachable = false
+
+    /** The address of the paper document that was offered to be kept, so that it is offered once. */
+    private var paper = ""
 
     init {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
@@ -144,6 +122,11 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             override fun onCrash(session: GeckoSession) = gone()
 
             override fun onKill(session: GeckoSession) = gone()
+
+            // Something to keep rather than to show.
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) = pages.offered(response)
+
+            override fun onCloseRequest(session: GeckoSession) = pages.close(this@Tab)
         }
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, perms: List<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
@@ -172,8 +155,9 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
                 return null
             }
 
-            // Pop-ups and new windows open in this same tab instead.
+            // A new window is another page of this chat; with enough of them open, it opens in this one.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                pages.window()?.let { return GeckoResult.fromValue(it.session) }
                 if (Address.isWeb(uri)) session.loadUri(uri)
                 return null
             }
@@ -182,8 +166,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         session.webExtensionController.setMessageDelegate(helper, object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) = connect(port, port.sender.isTopLevel)
         }, "browser")
-        session.open(runtime)
-        attachOffscreen()
+        if (started) session.open(runtime)
     }
 
     /**
@@ -194,7 +177,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
      */
     suspend fun act(tool: String, args: JSONObject): JSONObject {
         reopen()
-        args.optJSONObject(GRANTED)?.text(HOST)?.takeIf(String::isNotEmpty)?.let(allowed::add)
+        args.optJSONObject(GRANTED)?.text(HOST)?.takeIf(String::isNotEmpty)?.let(pages.allowed::add)
         if (tool == "browser_picture") return JSONObject().put("done", tr("Looked at a picture of the page")).put("screenshot", screenshot())
         val before = page
         refused = null
@@ -203,45 +186,44 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
             runCatching {
                 when (tool) {
                     "browser_open" -> Address.of(args.text("url")).let { unreachable = false; session.loadUri(it); tr("Opened {}", it.toUri().host) }
+                    "browser_search" -> pages.search.search(args.text("query"), light = true).let { unreachable = false; session.loadUri(it); tr("Searched for “{}”", args.text("query")) }
                     "browser_back" -> tr("Went back").also { unreachable = false; session.goBack() }
                     "browser_look" -> tr("Looked at the page")
+                    "browser_read" -> tr("Read the text")
                     else -> ask(helper(args), tool.removePrefix("browser_"), args).let { it.optJSONObject(ASK)?.let(::waiting)?.let { ask -> return ask } ?: it.text("done") }
                 }
-            }.also { settle(moves = tool == "browser_open" || tool == "browser_back") }
+            }.also { settle(moves = tool in MOVES) }
         } finally {
             acting = false
         }
         refused?.let { return waiting(JSONObject().put("url", it).put("host", it.toUri().host)) }
-        done.onFailure { step = tr("Couldn't do that") }
+        done.onFailure { pages.note(tr("Couldn't do that")) }
         val said = JSONObject().putOpt("done", done.getOrNull()).putOpt("error", done.exceptionOrNull()?.message)
         prompts.unanswered().takeIf(List<String>::isNotEmpty)?.let { said.put("page_asked", JSONArray(it)) }
+        if (tool == "browser_read" && done.isSuccess) return article(said, args)
         if (args.optBoolean(MORE) && done.isSuccess && page != null && page === before && page !== leaving) return said
         return describe(said).put(CHANGED, args.optBoolean(MORE))
     }
 
-    /** The model starts to work on an answer, or is done with it. */
-    fun work(on: Boolean) {
-        workingSince = if (on) SystemClock.elapsedRealtime() else null
-        if (on) steps = 0 else hold(false)
+    /** Adds the page to [said] after it opened or came to the front some other way than by a step in it. */
+    suspend fun arrive(said: JSONObject): JSONObject {
+        settle(moves = page == null)
+        refused?.let { refused = null; return waiting(JSONObject().put("url", it).put("host", it.toUri().host)) }
+        return describe(said).put(CHANGED, true)
     }
 
-    /** The model's next step, as it begins. */
-    fun begin(step: String) {
-        if (step.isEmpty()) return
-        this.step = step
-        steps++
-    }
-
-    /** The person takes the page over, or gives it back. */
-    fun hold(on: Boolean) {
-        held = on
+    /** Adds the words of the page's main text to [said], from the letter the model asks for on. */
+    private suspend fun article(said: JSONObject, args: JSONObject): JSONObject {
+        val text = runCatching { ask(page, "article", args) }.getOrElse { return describe(said) }
+        text.keys().forEach { said.put(it, text.get(it)) }
+        return said
     }
 
     /** Goes where the person asked, in the address bar; an address at home that they type is allowed. */
     fun go(text: String) {
         scope.launch {
-            val uri = runCatching { Address.orSearch(text) }.getOrElse { return@launch }
-            uri.toUri().host?.let { if (HomeNetwork.has(it)) allowed += it }
+            val uri = runCatching { Address.orSearch(text, pages.search) }.getOrElse { return@launch }
+            uri.toUri().host?.let { if (HomeNetwork.has(it)) pages.allowed += it }
             reopen()
             session.loadUri(uri)
         }
@@ -255,7 +237,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     private fun reopen() {
         if (session.isOpen) return
         session.open(runtime)
-        if (view == null && display == null) attachOffscreen()
+        if (inFront && view == null && display == null) attachOffscreen()
     }
 
     private fun gone() {
@@ -266,6 +248,13 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         frames.clear()
         numbers = emptyMap()
         replies.values.forEach { it.second.complete(JSONObject().put("error", "The page stopped working. Open it again.")) }
+    }
+
+    /** Comes to the front, or goes behind another page and rests. */
+    fun front(on: Boolean) {
+        inFront = on
+        session.setActive(on)
+        if (!on) detachOffscreen() else if (view == null && display == null) attachOffscreen()
     }
 
     /** Shows the page in the live view; the off-screen copy pauses meanwhile. */
@@ -281,7 +270,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         prompts.dismiss()
         from.releaseSession()
         view = null
-        if (session.isOpen) attachOffscreen()
+        if (inFront && session.isOpen) attachOffscreen()
     }
 
     fun close() {
@@ -290,13 +279,11 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         view?.releaseSession()
         detachOffscreen()
         session.close()
-        offscreen.close()
     }
 
     /** The result of a step that waits for the person to allow [ask]. */
     private fun waiting(ask: JSONObject): JSONObject {
-        step = tr("Waiting for your answer in the chat")
-        steps-- // it is begun again once they answered
+        pages.note(tr("Waiting for your answer in the chat"), again = true)
         return JSONObject().put(ASK, ask)
     }
 
@@ -308,8 +295,8 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         deciding++
         scope.launch {
             val host = uri.toUri().host.orEmpty()
-            val home = host !in allowed && HomeNetwork.has(host)
-            if (home && byPerson) allowed += host
+            val home = host !in pages.allowed && HomeNetwork.has(host)
+            if (home && byPerson) pages.allowed += host
             val load = !home || byPerson
             if (!load) onRefused()
             result.complete(if (load) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
@@ -364,7 +351,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
     private suspend fun describe(said: JSONObject): JSONObject {
         val top = page
         val look = runCatching { ask(top, "look", JSONObject()) }.getOrElse {
-            return said.put("url", address).put("title", title).put("page", if (unreachable) "The page could not be loaded." else "This page can't be read as text.")
+            return said.put("url", address).put("title", title).put("page", if (unreachable) "The page could not be loaded." else if (isPaper()) PAPER else "This page can't be read as text.")
         }
         val owners = linkedMapOf(1 to top!!)
         var next = 1 + look.optInt("count")
@@ -378,6 +365,13 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         numbers = owners
         look.keys().forEach { said.put(it, look.get(it)) }
         return said.put("page", look.text("page") + inside.joinToString(""))
+    }
+
+    /** Whether this is a PDF, which the engine shows but the helper can't read. It is offered as a file then. */
+    private suspend fun isPaper(): Boolean {
+        if (runCatching { session.isPdfJs().await() }.getOrDefault(false) != true) return false
+        if (paper != address) runCatching { session.pdfFileSaver.save().await() }.onSuccess { paper = address; pages.offered(it) }
+        return true
     }
 
     /**
@@ -413,7 +407,7 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
 
     private fun attachOffscreen() {
         display = session.acquireDisplay().apply {
-            surfaceChanged(GeckoDisplay.SurfaceInfo.Builder(offscreen.surface).size(size.first, size.second).build())
+            surfaceChanged(GeckoDisplay.SurfaceInfo.Builder(pages.surface).size(pages.size.first, pages.size.second).build())
         }
     }
 
@@ -442,6 +436,10 @@ class Tab(context: Context, private val runtime: GeckoRuntime, chat: String, hel
         const val CHANGED = "changed"
 
         private const val MOST_FRAMES = 5
+
+        /** The steps that lead to another page. */
+        private val MOVES = setOf("browser_open", "browser_search", "browser_back")
+        private const val PAPER = "This is a PDF. The user is asked whether to keep it; if they do, its text comes as \"file\"."
 
         @WorkerThread
         private fun jpeg(shot: Bitmap): String = ByteArrayOutputStream().use { out ->

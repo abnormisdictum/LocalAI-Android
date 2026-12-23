@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -125,8 +126,22 @@ data class Shared(val title: String = "", val words: String = "", val files: Lis
     }
 }
 
-/** Where shared things can go: a [chat] ("" for a new one), a new chat with an [agent], or a [collection] of Knowledge. */
-data class Goal(val label: String, val detail: String, val chat: String = "", val agent: String = "", val collection: String = "")
+/** Where shared things can go: a [chat] ("" for a new one), a new chat with an [agent], a [collection] of Knowledge, or a new chat with the [browser]. */
+data class Goal(val label: String, val detail: String, val chat: String = "", val agent: String = "", val collection: String = "", val browser: Boolean = false)
+
+/**
+ * What a new chat with the browser is to be asked, left here for the chat screen by the share sheet. It
+ * never travels in an intent: another app could send one, and start the browser without the person.
+ */
+object BrowserTask {
+    private var words: String? = null
+
+    fun leave(task: String) {
+        words = task
+    }
+
+    fun take(): String? = words.also { words = null }
+}
 
 /** Sends what was shared, also while the screen turns. */
 class ShareModel(app: Application) : AndroidViewModel(app) {
@@ -217,6 +232,7 @@ private fun ShareSheet(model: ShareModel, shared: Shared, onClose: () -> Unit) =
     var wish by rememberSaveable { mutableStateOf(if (shared.link != null || shared.words.length > SHORT || shared.files.isNotEmpty()) Wish.SUMMARISE else Wish.EXPLAIN) }
     var goal by remember { mutableStateOf(model.new) }
     val names = remember { shared.files.map { context.contentResolver.pending(it).name } }
+    val browser = remember { Goal(tr("New chat with the browser"), tr("Opens the page in a private browser on this phone"), browser = true) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tr("Send to LocalAI"), style = MaterialTheme.typography.titleLarge)
         Item(
@@ -225,9 +241,9 @@ private fun ShareSheet(model: ShareModel, shared: Shared, onClose: () -> Unit) =
         )
         if (goal.collection.isEmpty()) OneOf(Wish.entries.map { it to it.label }, wish, { wish = it })
         Tray {
-            model.goals.forEach { each ->
+            (model.goals + listOfNotNull(browser.takeIf { shared.link != null })).forEach { each ->
                 Row(Modifier.fillMaxWidth().selectable(each == goal, role = Role.RadioButton) { goal = each }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(if (each.collection.isNotEmpty()) Icons.AutoMirrored.Outlined.MenuBook else if (each.agent.isNotEmpty()) Icons.Outlined.SmartToy else Icons.AutoMirrored.Outlined.Chat, null)
+                    Icon(if (each.browser) Icons.Outlined.Language else if (each.collection.isNotEmpty()) Icons.AutoMirrored.Outlined.MenuBook else if (each.agent.isNotEmpty()) Icons.Outlined.SmartToy else Icons.AutoMirrored.Outlined.Chat, null)
                     Column(Modifier.weight(1f)) {
                         Text(each.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (each.detail.isNotEmpty()) Hint(each.detail)
@@ -239,7 +255,11 @@ private fun ShareSheet(model: ShareModel, shared: Shared, onClose: () -> Unit) =
         model.error?.let { ErrorBanner(it) }
         if (model.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
         MainButton(tr("Send"), Icons.Outlined.ArrowUpward, enabled = !model.sending, modifier = Modifier.fillMaxWidth()) {
-            model.send(shared, wish, goal) { chat ->
+            if (goal.browser) {
+                BrowserTask.leave(wish.message(shared.words, Locale.getDefault().displayLanguage))
+                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                onClose()
+            } else model.send(shared, wish, goal) { chat ->
                 if (chat == null) Toast.makeText(context, tr("Kept in {}.", goal.label), Toast.LENGTH_LONG).show()
                 else context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN).putExtra(MainActivity.CHAT, chat).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 onClose()

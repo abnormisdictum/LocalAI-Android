@@ -46,10 +46,11 @@ class BrowserService : Service() {
                 app = replyTo
                 val result = runCatching {
                     // No tool just opens the chat's tab, so the live view has a page to show.
-                    Engine.tab(this@BrowserService, chat).let { tab ->
+                    Engine.pages(this@BrowserService, chat).let { pages ->
+                        data.getString(SEARCH)?.let { pages.search = SearchEngine.named(it) }
                         if (tool.isEmpty()) JSONObject().put("problems", JSONArray(Engine.problems)) else {
-                            tab.begin(data.getString(STEP).orEmpty())
-                            tab.act(tool, JSONObject(data.getString(ARGS) ?: "{}"))
+                            pages.begin(data.getString(STEP).orEmpty())
+                            pages.act(tool, JSONObject(data.getString(ARGS) ?: "{}"))
                         }
                     }
                 }.getOrElse { JSONObject().put("error", it.message ?: tr("The browser could not do that.")) }
@@ -75,8 +76,15 @@ class BrowserService : Service() {
         const val HOLD = 5
         const val ON = "on"
 
+        /** From the live view to the app: a page offers a file, described in [ARGS]; the person wants it kept ([ON]) or not. */
+        const val FILE = 6
+        const val KEEP = 7
+
         /** With [ACT]: what is about to be done, in plain words. */
         const val STEP = "step"
+
+        /** With [ACT]: the name of the [SearchEngine] the person chose. */
+        const val SEARCH = "search"
         const val CHAT = "chat"
         const val TOOL = "tool"
         const val ARGS = "args"
@@ -86,9 +94,9 @@ class BrowserService : Service() {
         /** The way back to the app, for what the person does in the live view. */
         private var app: Messenger? = null
 
-        /** Tells the app of [what] the person did in the tab [chat]. */
-        fun tell(what: Int, chat: String, on: Boolean = false) {
-            runCatching { app?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(CHAT, chat); putBoolean(ON, on) } }) }
+        /** Tells the app of [what] happened in the browser of [chat], with its [details]. */
+        fun tell(what: Int, chat: String, on: Boolean = false, details: JSONObject = JSONObject()) {
+            runCatching { app?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(CHAT, chat); putBoolean(ON, on); putString(ARGS, details.toString()) } }) }
         }
     }
 }

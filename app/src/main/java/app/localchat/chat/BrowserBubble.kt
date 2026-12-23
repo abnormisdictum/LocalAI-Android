@@ -1,6 +1,7 @@
 package app.localchat.chat
 
 import android.content.Intent
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import app.localchat.AppViewModel
 import app.localchat.browser.BrowserActivity
 import app.localchat.browser.BrowserAsk
 import app.localchat.browser.Engine
+import app.localchat.browser.FileAsk
 import app.localchat.browser.LocalChats
 import app.localchat.browser.PhoneAsk
 import app.localchat.core.tr
@@ -117,8 +119,17 @@ fun BrowserBubble(vm: AppViewModel) {
 @Composable
 fun LocalAskCard(chat: String, local: LocalChats) = when (val ask = local.ask(chat)) {
     is BrowserAsk -> BrowserAskCard(chat, local, ask)
+    is FileAsk -> FileAskCard(ask)
     is PhoneAsk -> PhoneAskCard(ask)
     null -> Unit
+}
+
+@Composable
+private fun FileAskCard(ask: FileAsk) = AskFrame(tr("Save this file?")) {
+    val size = ask.size.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(LocalContext.current, it) }
+    Text(listOfNotNull(ask.name, size).joinToString(", "), style = MaterialTheme.typography.titleSmall)
+    Hint(tr("From {}. It goes into the folder “Browser” on your server, and the assistant can read it. Nothing is kept on this phone.", ask.host))
+    YesNo(tr("Save"), tr("Don't save")) { ask.answer.complete(it) }
 }
 
 @Composable

@@ -22,8 +22,11 @@ import org.json.JSONObject
  * open; letting go of the last one ends that process. Call it from the main thread.
  */
 class BrowserLink(private val context: Context) {
-    /** Hears what the person does in the live view: [BrowserService.STOP] or [BrowserService.HOLD], in which tab, and whether it is on. */
-    var onPerson: (what: Int, tab: String, on: Boolean) -> Unit = { _, _, _ -> }
+    /** Hears what happens in the browser without the model: [BrowserService.STOP], [BrowserService.HOLD], [BrowserService.FILE] or [BrowserService.KEEP], in which tab, whether it is on, and its details. */
+    var onNews: (what: Int, tab: String, on: Boolean, details: JSONObject) -> Unit = { _, _, _, _ -> }
+
+    /** Where to search, as the person chose. */
+    var search: () -> SearchEngine = { SearchEngine.DUCKDUCKGO }
 
     /** Hears that the browser's process died. */
     var onDied: () -> Unit = {}
@@ -34,8 +37,9 @@ class BrowserLink(private val context: Context) {
     private var lastId = 0
 
     private val replies = Messenger(Handler(Looper.getMainLooper()) { message ->
-        if (message.what != BrowserService.ACT) onPerson(message.what, message.data.getString(BrowserService.CHAT).orEmpty(), message.data.getBoolean(BrowserService.ON))
-        else message.data.let { waiting.remove(it.getInt(BrowserService.REQUEST))?.complete(JSONObject(it.getString(BrowserService.RESULT) ?: "{}")) }
+        val data = message.data
+        if (message.what != BrowserService.ACT) onNews(message.what, data.getString(BrowserService.CHAT).orEmpty(), data.getBoolean(BrowserService.ON), JSONObject(data.getString(BrowserService.ARGS) ?: "{}"))
+        else data.let { waiting.remove(it.getInt(BrowserService.REQUEST))?.complete(JSONObject(it.getString(BrowserService.RESULT) ?: "{}")) }
         true
     })
 
@@ -67,6 +71,7 @@ class BrowserLink(private val context: Context) {
             data.putString(BrowserService.ARGS, args.toString())
             data.putInt(BrowserService.REQUEST, id)
             data.putString(BrowserService.STEP, step)
+            data.putString(BrowserService.SEARCH, search().name)
             replyTo = replies
         })
         return try {
