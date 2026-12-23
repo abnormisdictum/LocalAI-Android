@@ -79,11 +79,11 @@ class MessageActions(
     val showQuoted: (() -> Unit)? = null,
 )
 
-/** Draws one of your messages, one answer with its steps, or a line LocalAI added; [live] while that answer is still being written. [onFile] opens a file it shows. */
+/** Draws one of your messages, one answer with its steps, or a line LocalAI added; [live] while that answer is still being written. Without [buttons], a reply shows none under it. [onFile] opens a file it shows. */
 @Composable
-fun MessageItem(turn: Turn, http: Http, actions: MessageActions?, live: Boolean, onFile: (String) -> Unit) = when (turn) {
+fun MessageItem(turn: Turn, http: Http, actions: MessageActions?, live: Boolean, buttons: Boolean, onFile: (String) -> Unit) = when (turn) {
     is Turn.Asked -> UserBubble(turn.line, http, actions, onFile)
-    is Turn.Answered -> Reply(turn, actions, live, onFile)
+    is Turn.Answered -> Reply(turn, actions, live, buttons, onFile)
     is Turn.Marked -> Marked(Replies.mark(turn.line))
     is Turn.Posted -> Posted(turn.line)
 }
@@ -141,12 +141,12 @@ private fun UserBubble(line: Line, http: Http, actions: MessageActions?, onFile:
 
 /** An answer: its steps folded under one Thinking card, then the answer as selectable Markdown, the files it made, why it ended early, and its actions. */
 @Composable
-private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean, onFile: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Reply(reply: Turn.Answered, actions: MessageActions?, live: Boolean, buttons: Boolean, onFile: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (live || reply.steps.isNotEmpty()) Steps(reply.steps, live)
     reply.answer?.let { SelectionContainer { Markdown(it.text.trim(), Modifier.fillMaxWidth()) } }
     reply.made.takeIf { it.isNotEmpty() }?.let { MadeFiles(it, onFile) }
     reply.failures.forEach { ErrorBanner(it.text.ifBlank { tr("The turn failed.") }, tr("Go on"), actions?.goOn) }
-    actions?.let { ReplyActions(reply.text.trim(), it) }
+    actions?.takeIf { buttons || it.reading }?.let { ReplyActions(reply.text.trim(), it) }
 }
 
 /** Small buttons under a reply: copy its answer, hear it, write it again; the rest is behind ⋯: reply to it, fork from here, share it. */

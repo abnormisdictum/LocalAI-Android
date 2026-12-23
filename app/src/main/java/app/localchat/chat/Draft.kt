@@ -3,6 +3,10 @@ package app.localchat.chat
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,37 +46,36 @@ fun ContentResolver.pending(uri: Uri): PendingFile {
  * keeps it.
  */
 class Draft {
-    var text by mutableStateOf(""); private set
+    /** The message box: its words, cursor and undo. */
+    val box = TextFieldState()
+    val text get() = box.text.toString()
     var files by mutableStateOf(emptyList<PendingFile>()); private set
     var pastes by mutableStateOf(emptyList<String>()); private set
 
     val isEmpty get() = text.isBlank() && files.isEmpty() && pastes.isEmpty()
 
-    /** Takes the box's new text; more than [PASTE_CHIP] characters arriving at once become a paste chip instead. */
-    fun type(new: String) {
-        val start = new.commonPrefixWith(text).length
-        val end = new.length - minOf(new.commonSuffixWith(text).length, text.length - start)
+    /** Stands between the keyboard and the [box]: more than [PASTE_CHIP] characters arriving at once become a paste chip instead. */
+    val chips = InputTransformation {
+        val new = asCharSequence()
+        val start = new.commonPrefixWith(originalText).length
+        val end = new.length - minOf(new.commonSuffixWith(originalText).length, originalText.length - start)
         if (end - start > PASTE_CHIP) {
             pastes = pastes + new.substring(start, end)
-            text = new.removeRange(start, end)
-        } else {
-            text = new
+            replace(start, end, "")
         }
     }
 
     /** Puts [new] in the box as it is, however long. */
-    fun write(new: String) {
-        text = new
-    }
+    fun write(new: String) = box.setTextAndPlaceCursorAtEnd(new)
 
     /** Adds words that were spoken after the ones already there. */
     fun dictate(words: String) {
-        if (words.isNotBlank()) text = text.trimEnd() + (if (text.isBlank()) "" else " ") + words.trim()
+        if (words.isNotBlank()) write(text.trimEnd() + (if (text.isBlank()) "" else " ") + words.trim())
     }
 
     /** A message that couldn't be sent comes back, before anything written since. */
     fun giveBack(message: String, unsent: List<PendingFile>) {
-        text = listOf(message, text).filter(String::isNotBlank).joinToString("\n\n")
+        write(listOf(message, text).filter(String::isNotBlank).joinToString("\n\n"))
         files = unsent + files
     }
 
@@ -94,7 +97,7 @@ class Draft {
     fun take(): Pair<String, List<PendingFile>> {
         val message = (listOf(text) + pastes).map(String::trim).filter(String::isNotEmpty).joinToString("\n\n")
         return (message to files).also {
-            text = ""
+            box.clearText()
             files = emptyList()
             pastes = emptyList()
         }

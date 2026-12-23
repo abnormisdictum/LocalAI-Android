@@ -154,7 +154,7 @@ private fun DockButton(open: Boolean, news: Int, onClick: () -> Unit) = Surface(
     shape = CircleShape,
     color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
     shadowElevation = 2.dp,
-    modifier = Modifier.size(56.dp),
+    modifier = Modifier.size(52.dp), // as tall as the message box beside it
 ) {
     Box(contentAlignment = Alignment.Center) {
         Marked(news) { Icon(if (open) Icons.Outlined.Close else Icons.Outlined.Apps, if (open) tr("Close navigation") else tr("Open navigation")) }
@@ -164,7 +164,7 @@ private fun DockButton(open: Boolean, news: Int, onClick: () -> Unit) = Surface(
 /** One place of the open dock: its name on a pill, then its round icon, lined up above the button. */
 @Composable
 private fun FoldedItem(place: Destination, selected: Boolean, news: Int, onClick: () -> Unit) = Row(
-    Modifier.clip(CircleShape).selectable(selected, onClick = onClick, role = Role.Tab).padding(end = 4.dp),
+    Modifier.clip(CircleShape).selectable(selected, onClick = onClick, role = Role.Tab).padding(end = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {

@@ -1,5 +1,7 @@
 package app.localchat.chat
 
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -66,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -116,7 +120,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The conversation. On a fresh chat the dock shows under the box while the keyboard is down; once
- * the chat has started it folds into a button beside the box, leaving the room to the messages.
+ * the chat has started it folds into a button beside the box, leaving the room to the messages. While
+ * the keyboard is up in a started chat, that button, the title and the buttons under replies make way.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -124,6 +129,8 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val started = vm.conversation.lines.isNotEmpty()
+    val writing = started && WindowInsets.isImeVisible
+    val title = titleThatHides(writing)
     var dockOpen by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val lines = vm.lines
@@ -143,6 +150,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     val rows = remember(lines, past, asks, busy) { rows(past + Replies.group(lines.drop(last), tags, live = busy), asks, busy) }
     WithChats(vm, drawer, onGo) {
         Scaffold(
+            modifier = Modifier.nestedScroll(title.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 Column {
@@ -160,7 +168,8 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                             if (vm.conversation.current != null || vm.conversation.agent != null) IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
                             ChatMenu(vm)
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                        colors = MaterialTheme.colorScheme.background.let { TopAppBarDefaults.topAppBarColors(containerColor = it, scrolledContainerColor = it) },
+                        scrollBehavior = title,
                     )
                     if (started) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     goal?.let { GoalBar(it, vm.conversation) }
@@ -174,6 +183,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                     Composer(
                         draft = vm.draft,
                         busy = vm.conversation.busy,
+                        writing = writing,
                         canSend = vm.session.config.model.isNotBlank() && !vm.conversation.compacting && vm.conversation.accepts,
                         reply = vm.conversation.replying,
                         onReply = { vm.conversation.replying = it },
@@ -185,17 +195,31 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                         onSend = vm::send,
                         onStop = vm::stop,
                         onLive = { vm.live { onGo(Page(Place.LIVE, it)) } }.takeIf { vm.canAttach },
-                        trailing = { if (started && !hasRail) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
+                        trailing = { if (started && !hasRail && !writing) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
                     )
                     if (!started && !hasRail && !WindowInsets.isImeVisible) Dock(Place.CHAT, vm.inbox.mail.count, onGo)
                 }
             },
         ) { padding ->
-            if (started) Reading { BoxWithConstraints { Messages(vm, rows, list, padding, side = ((maxWidth - PAGE_WIDTH) / 2).coerceAtLeast(0.dp) + 16.dp) } } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
+            if (started) Reading { BoxWithConstraints { Messages(vm, rows, list, padding, buttons = !writing, side = ((maxWidth - PAGE_WIDTH) / 2).coerceAtLeast(0.dp) + 16.dp) } } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
         }
         if (tools) ToolsSheet(vm) { tools = false }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
     }
+}
+
+/**
+ * How the title behaves: it slides away when [writing] starts and is back when it ends. In between,
+ * pulling the messages down brings it back too. It stays put for a screen reader, which can't pull.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun titleThatHides(writing: Boolean): TopAppBarScrollBehavior {
+    val reader = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    val hides by rememberUpdatedState(writing && !reader.isTouchExplorationEnabled)
+    val title = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { hides })
+    LaunchedEffect(hides) { animate(title.state.heightOffset, if (hides) title.state.heightOffsetLimit else 0f) { offset, _ -> title.state.heightOffset = offset } }
+    return title
 }
 
 /** The [chat] with the past ones: beside it in a wide window, and otherwise in a [drawer] that opens over it. */
@@ -275,7 +299,7 @@ private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
 }
 
 @Composable
-private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues, side: Dp) {
+private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues, buttons: Boolean, side: Dp) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     val lines = vm.lines
     val shown = rows.map(ChatRow::turn)
@@ -316,7 +340,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
         itemsIndexed(rows) { index, row ->
             val actions = actionsFor(vm, shown, index, onEdit = { editing = it.seq }, onShow = { following = false; scope.launch { list.animateScrollToItem(it) } })
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MessageItem(row.turn, vm.session.http, actions, live = busy && index == shown.lastIndex, onFile = { vm.goTo = Page(Place.FILE, it) })
+                MessageItem(row.turn, vm.session.http, actions, live = busy && index == shown.lastIndex, buttons = buttons, onFile = { vm.goTo = Page(Place.FILE, it) })
                 row.asks.forEach { ask ->
                     AskCard(
                         ask, page,

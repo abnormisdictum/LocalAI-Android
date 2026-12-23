@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.localchat.core.tr
 import app.localchat.ui.Hint
+import app.localchat.ui.Item
 import java.io.File
 
 /**
@@ -47,7 +50,7 @@ import java.io.File
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AttachMenu(onAdd: (PendingFile) -> Unit, onVoice: () -> Unit, onDismiss: () -> Unit) {
+fun AttachMenu(onAdd: (PendingFile) -> Unit, onVoice: () -> Unit, onTools: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val picked = { uris: List<Uri> -> onDismiss(); uris.forEach { onAdd(resolver.pending(it)) } }
@@ -75,6 +78,7 @@ fun AttachMenu(onAdd: (PendingFile) -> Unit, onVoice: () -> Unit, onDismiss: () 
                 Tile(tr("Voice note"), Icons.Outlined.Mic, Modifier.weight(1f)) { onDismiss(); onVoice() }
             }
             Hint(tr("Photos covers pictures and videos. Files go to the chat's folder on your server; nothing is kept on this phone."))
+            Item(tr("What this chat can use"), Icons.Outlined.Tune, tr("Tools, skills, helpers and phone"), onClick = { onDismiss(); onTools() }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) }
         }
     }
 }

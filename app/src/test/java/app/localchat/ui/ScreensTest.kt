@@ -1,20 +1,25 @@
 package app.localchat.ui
 
 import android.content.Context
+import android.graphics.Insets
+import android.view.WindowInsets
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
 import androidx.test.core.app.ActivityScenario
@@ -235,6 +240,35 @@ class ScreensTest {
         assertTrue(shown(hasText("Library")))
         assertFalse(shown(hasContentDescription("Open navigation")))
         assertTrue(shown(hasContentDescription("Chats")))
+    }
+
+    @Test fun theKeyboardLeavesTheRoomToTheMessages() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"assistant","text":"Hello Sam"}]}"""
+        launch(chat = "c1")
+        see(hasContentDescription("Copy"))
+        val title = rule.onNode(hasText("Trip"))
+        val messages = rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Hello Sam")))
+        rule.waitUntil(WAIT) { title.isDisplayed() }
+        keyboard(true)
+        rule.waitUntil(WAIT) { !title.isDisplayed() }
+        assertFalse(shown(hasContentDescription("Copy")))
+        assertFalse(shown(hasContentDescription("Open navigation")))
+        messages.performTouchInput { swipeDown() }
+        rule.waitUntil(WAIT) { title.isDisplayed() }
+        messages.performTouchInput { swipeUp() }
+        rule.waitUntil(WAIT) { !title.isDisplayed() }
+        keyboard(false)
+        rule.waitUntil(WAIT) { title.isDisplayed() }
+        assertTrue(shown(hasContentDescription("Copy")))
+        assertTrue(shown(hasContentDescription("Open navigation")))
+    }
+
+    @Test fun thePlusOpensWhatTheChatCanUse() {
+        launch(chat = "c1")
+        see(hasText("Hi there"))
+        tap(hasContentDescription("Add to your message"))
+        tap(hasText("What this chat can use"))
+        see(hasText("This chat can use"))
     }
 
     @Test fun theGreetingFollowsTheClock() {
@@ -672,6 +706,12 @@ class ScreensTest {
 
     /** Fills the text field at place [index] on the page. */
     private fun write(index: Int, text: String) = rule.onAllNodes(hasSetTextAction())[index].performTextReplacement(text)
+
+    /** Android's word that the keyboard came up or went away; Robolectric has none of its own. */
+    private fun keyboard(up: Boolean) = app!!.onActivity {
+        val ime = WindowInsets.Type.ime()
+        it.window.decorView.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(ime, Insets.of(0, 0, 0, if (up) 390 else 0)).setVisible(ime, up).build())
+    }
 
     private fun shown(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
 
