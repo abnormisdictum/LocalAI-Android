@@ -102,7 +102,7 @@ fun FileScreen(http: Http, path: String, onAsk: (String) -> Unit, onBack: () -> 
     var version by remember { mutableIntStateOf(0) } // an undo makes it another file
     val takeout = rememberTakeout(http)
     Section(
-        Files.name(path), onBack,
+        Files.name(path), onBack, fills = true,
         actions = {
             IconButton(onClick = { takeout.save(Files.parcel(path)) }) { Icon(Icons.Outlined.SaveAlt, tr("Save to this phone")) }
             IconButton(onClick = { takeout.share(Files.parcel(path)) }) { Icon(Icons.Outlined.Share, tr("Share to an app")) }

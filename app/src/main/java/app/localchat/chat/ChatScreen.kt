@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,13 +12,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +57,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,6 +84,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.localchat.AppViewModel
 import app.localchat.core.Page
@@ -98,6 +105,9 @@ import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
+import app.localchat.ui.PAGE_WIDTH
+import app.localchat.ui.hasPanel
+import app.localchat.ui.hasRail
 import app.localchat.ui.toggle
 import java.time.LocalTime
 import kotlinx.coroutines.flow.drop
@@ -131,10 +141,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     val before = lines.take(last)
     val past = remember(before, tags) { Replies.group(before, tags) }
     val rows = remember(lines, past, asks, busy) { rows(past + Replies.group(lines.drop(last), tags, live = busy), asks, busy) }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onGo = onGo, onClose = { scope.launch { drawer.close() } }) },
-    ) {
+    WithChats(vm, drawer, onGo) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -142,7 +149,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                     TopAppBar(
                         title = { ChatTitle(vm, onGo) },
                         navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawer.open() } }) {
+                            if (!hasPanel) IconButton(onClick = { scope.launch { drawer.open() } }) {
                                 Icon(Icons.Filled.Menu, tr("Chats"))
                             }
                         },
@@ -160,7 +167,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                 }
             },
             bottomBar = {
-                Column(Modifier.pageBelow(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+                Column(Modifier.pageBelow(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).fillMaxWidth().wrapContentWidth().widthIn(max = PAGE_WIDTH)) {
                     BrowserBubble(vm)
                     WaitingMessages(vm.conversation)
                     if (typing) Commands.rows(vm.draft.text, vm.commands.names).takeIf { it.isNotEmpty() }?.let { found -> CommandList(found) { vm.draft.write(it.insert) } }
@@ -178,17 +185,33 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
                         onSend = vm::send,
                         onStop = vm::stop,
                         onLive = { vm.live { onGo(Page(Place.LIVE, it)) } }.takeIf { vm.canAttach },
-                        trailing = { if (started) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
+                        trailing = { if (started && !hasRail) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
                     )
-                    if (!started && !WindowInsets.isImeVisible) Dock(Place.CHAT, vm.inbox.mail.count, onGo)
+                    if (!started && !hasRail && !WindowInsets.isImeVisible) Dock(Place.CHAT, vm.inbox.mail.count, onGo)
                 }
             },
         ) { padding ->
-            if (started) Reading { Messages(vm, rows, list, padding) } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
+            if (started) Reading { BoxWithConstraints { Messages(vm, rows, list, padding, side = ((maxWidth - PAGE_WIDTH) / 2).coerceAtLeast(0.dp) + 16.dp) } } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
         }
         if (tools) ToolsSheet(vm) { tools = false }
         if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
     }
+}
+
+/** The [chat] with the past ones: beside it in a wide window, and otherwise in a [drawer] that opens over it. */
+@Composable
+private fun WithChats(vm: AppViewModel, drawer: DrawerState, onGo: (Page) -> Unit, chat: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    if (hasPanel) return Row {
+        ChatPanel(vm, onGo)
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(Modifier.weight(1f)) { chat() }
+    }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onGo = onGo, onClose = { scope.launch { drawer.close() } }) },
+        content = chat,
+    )
 }
 
 /** What the chat is called, over its model and its project; a new chat has only the model. Model and project open what they name. */
@@ -252,7 +275,7 @@ private fun Waiting(rows: List<ChatRow>, onShow: (Int) -> Unit) {
 }
 
 @Composable
-private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues) {
+private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState, padding: PaddingValues, side: Dp) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     val lines = vm.conversation.lines
     val shown = rows.map(ChatRow::turn)
@@ -287,7 +310,7 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     LazyColumn(
         modifier = Modifier.nestedScroll(scrolledUp),
         state = list,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
+        contentPadding = PaddingValues(start = side, end = side, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         itemsIndexed(rows) { index, row ->
@@ -376,7 +399,7 @@ private fun replyTo(shown: List<Turn>, index: Int): Reply? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit, onChat: (Chat) -> Unit) = Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).wrapContentWidth().widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     val agent = vm.conversation.agent
@@ -398,7 +421,7 @@ private fun Greeting(vm: AppViewModel, modifier: Modifier, onTools: () -> Unit, 
         if (!vm.projects.off && agent?.fenced != true) StartIn(vm)
     }
     vm.conversation.project?.let { Hint(tr("This chat starts in {}: its files, memory and tool choices apply.", it.name)) }
-    if (agent == null && vm.conversation.project == null) Recent(vm, onChat)
+    if (agent == null && vm.conversation.project == null && !hasPanel) Recent(vm, onChat)
 }
 
 /** The greeting for the [hour] of the day, to [name] when the server knows it. */
@@ -408,7 +431,7 @@ internal fun hello(hour: Int, name: String) = when (hour) {
     else -> if (name.isEmpty()) tr("Good evening") else tr("Good evening, {}", name)
 }
 
-/** The last chats, to go on with; Talk's own are not among them. */
+/** The last chats, to go on with, where the list of all of them isn't open already; Talk's own are not among them. */
 @Composable
 private fun Recent(vm: AppViewModel, onChat: (Chat) -> Unit) {
     val context = LocalContext.current

@@ -215,6 +215,27 @@ class ScreensTest {
         look.choose(null as Accent?)
     }
 
+    @Test @Config(qualifiers = "w1280dp-h800dp-land") fun aTabletKeepsThePlacesAndTheChatsAtTheSide() {
+        launch(chat = "c1")
+        see(hasText("Hi there"))
+        assertTrue(shown(hasContentDescription("Search chats")))
+        assertFalse(shown(hasContentDescription("Open navigation")))
+        tap(hasText("Agents"))
+        see(hasContentDescription("Options for Helper"))
+        tap(hasText("Chat"))
+        see(hasText("Hi there"))
+        tap(hasContentDescription("New chat"))
+        see(hasText("Good ", substring = true))
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land") fun aPhoneHeldSidewaysKeepsOnlyThePlacesAtTheSide() {
+        launch(chat = "c1")
+        see(hasText("Hi there"))
+        assertTrue(shown(hasText("Library")))
+        assertFalse(shown(hasContentDescription("Open navigation")))
+        assertTrue(shown(hasContentDescription("Chats")))
+    }
+
     @Test fun theGreetingFollowsTheClock() {
         assertEquals("Good morning, Sam", hello(5, "Sam"))
         assertEquals("Good afternoon", hello(12, ""))

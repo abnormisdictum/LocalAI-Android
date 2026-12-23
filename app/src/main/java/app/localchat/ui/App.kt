@@ -10,6 +10,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -124,9 +130,17 @@ fun App(vm: AppViewModel = viewModel()) = AppTheme(vm.session.branding.accentLig
         LaunchedEffect(vm.goTo) { vm.goTo?.let { if (connected) walk(trail.to(it)); vm.goTo = null } }
         // Another server, key or proxy: every screen reads afresh, nothing of the last one is shown.
         key(vm.session.config.baseUrl, vm.session.config.apiKey, vm.session.config.headers) {
-            if (connected) Screens(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else WelcomeScreen(vm)
+            if (connected) Places(vm, trail.allowed(vm.session.access), pages, { walk(trail.to(it)) }, back) else WelcomeScreen(vm)
         }
     }
+}
+
+/** The page at the end of [trail], beside the main places when the window is wide. Talking has the whole window. */
+@Composable
+private fun Places(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) = Row {
+    val rail = hasRail && trail.here.place != Place.LIVE
+    if (rail) Rail(vm.session.branding, trail.dock, vm.inbox.mail.count, go)
+    Box(Modifier.weight(1f).consumeWindowInsets(if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Start) else WindowInsets())) { Screens(vm, trail, pages, go, back) }
 }
 
 /**
@@ -150,6 +164,9 @@ private fun Screens(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, 
     label = "page",
 ) { Screen(vm, it, pages, go, back) }
 
+/** The place of the dock this page belongs to. */
+private val Trail.dock get() = if (here.place == Place.AUTOMATIONS) Place.AGENTS else if (here.place == Place.INBOX) Place.MORE else pages.last { it.place in Trail.DOCK }.place
+
 /** Whether a file stands over the chat it was opened from. */
 private val Trail.overChat get() = here.place == Place.FILE && back()?.here?.place == Place.CHAT
 
@@ -158,7 +175,7 @@ private val Trail.overChat get() = here.place == Place.FILE && back()?.here?.pla
 private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, go: (Page) -> Unit, back: () -> Unit) {
     val http = vm.session.http
     val here = trail.here
-    val dock: @Composable () -> Unit = { Dock(when (here.place) { Place.INBOX -> Place.MORE; Place.AUTOMATIONS -> Place.AGENTS; else -> here.place }, vm.inbox.mail.count, go) }
+    val dock: @Composable () -> Unit = { if (!hasRail) Dock(trail.dock, vm.inbox.mail.count, go) }
     if (here.place == Place.CHAT || trail.overChat) return Box {
         // The chat stays under a file opened from it, so it is where it was when the file is closed.
         Box(if (trail.overChat) Modifier.clearAndSetSemantics {} else Modifier) { ChatScreen(vm, go) }
