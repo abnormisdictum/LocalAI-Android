@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -118,7 +120,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The frame every screen shares: a short header with its title, a back arrow or the [dock], actions,
- * an optional floating [button], progress and errors. Pulling the page down loads its [remote] again.
+ * an optional floating [button], progress and errors. In a wide window its content stays in the middle,
+ * unless it [fills] the page. Pulling the page down loads its [remote] again.
  * The arrow and Android's Back both do [onBack], after asking when there are [edited] fields that
  * weren't saved.
  */
@@ -130,6 +133,7 @@ fun Section(
     remote: Remote<*>? = null,
     dock: (@Composable () -> Unit)? = null,
     edited: Boolean = false,
+    fills: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     button: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
@@ -157,7 +161,7 @@ fun Section(
     ) { padding ->
         // Fields being filled in are not swept away by a careless pull.
         Pulled(remote, enabled = !edited, Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().then(if (fills) Modifier else Modifier.wrapContentWidth().widthIn(max = PAGE_WIDTH).fillMaxWidth())) {
                 remote?.let { Problem(it) }
                 content()
             }

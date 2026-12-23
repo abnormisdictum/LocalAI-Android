@@ -5,15 +5,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Apps
@@ -25,6 +34,8 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,13 +48,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import app.localchat.core.Branding
 import app.localchat.core.Page
 import app.localchat.core.Place
 import app.localchat.core.tr
@@ -58,6 +72,36 @@ private val DOCK get() = listOf(
     Destination(Place.AGENTS, tr("Agents"), Icons.Outlined.SmartToy),
     Destination(Place.MORE, tr("More"), Icons.Outlined.GridView),
 )
+
+/** Whether the window is wide enough for the main places to stand at its side ([Rail]) instead of in the dock: a tablet, or a phone held sideways. */
+val hasRail @Composable get() = window().width >= 600.dp
+
+/** Whether there is room for the list of chats beside the open one as well. */
+val hasPanel @Composable get() = window().let { it.width >= 840.dp && it.height >= 480.dp }
+
+@Composable
+private fun window() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
+
+/** Lines longer than this are hard to read, so the content of a wide page stays in its middle. */
+val PAGE_WIDTH = 720.dp
+
+/** The main places down the side of a wide window, under the server's [branding] where there is room. */
+@Composable
+fun Rail(branding: Branding, current: Place, news: Int, onGo: (Page) -> Unit) = Column(
+    Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+        .verticalScroll(rememberScrollState()).selectableGroup().width(80.dp).padding(vertical = 12.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    if (hasPanel) Box(Modifier.padding(bottom = 16.dp)) { BrandLogo(branding, 44.dp) }
+    val touch = LocalHapticFeedback.current
+    DOCK.filter { it.place.opensFor(LocalAccess.current) }.forEach { place ->
+        NavigationRailItem(
+            place.place == current, onClick = { touch.performHapticFeedback(HapticFeedbackType.SegmentTick); onGo(Page(place.place)) },
+            icon = { Marked(news.at(place)) { Icon(place.icon, null) } }, label = { Text(place.label, maxLines = 1) },
+            colors = NavigationRailItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+        )
+    }
+}
 
 /** The floating bar of the main places, with the current one highlighted and [news], how much is new, on More. */
 @Composable

@@ -8,12 +8,14 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,59 +107,67 @@ import kotlin.concurrent.thread
  */
 @Composable
 fun ChatDrawer(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose: () -> Unit) =
-    ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.background) {
-        val context = LocalContext.current
-        val search = rememberTextFieldState()
-        var filter by rememberSaveable { mutableStateOf("") }
-        val talks = remember { TalkThreadList(context) }
-        val focus = LocalFocusManager.current
-        val takeout = rememberTakeout(vm.session.http)
-        LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
-        val today = LocalDate.now()
-        // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
-        val chats = vm.chatList.chats.filter { it !in talks }
-        // A filter whose last chat is gone has no chip to turn it off, so it no longer counts.
-        val shown = filter.takeIf { chats.any { chat -> if (it == AGENTS) chat.agentId.isNotEmpty() else chat.automated } }.orEmpty()
-        val groups = chats
-            .filter { it.title.contains(search.text, ignoreCase = true) && (shown != AGENTS || it.agentId.isNotEmpty()) && (shown != AUTOMATED || it.automated) }
-            .groupBy { period(it.updated, today) }
-        DrawerHeader(vm.session.branding, onSearch = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() }) { vm.conversation.newChat(); onClose() }
-        SearchField(search)
-        TakeoutStatus(takeout)
-        if (chats.any { it.agentId.isNotEmpty() || it.automated }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = shown.isEmpty(), onClick = { filter = "" }, label = { Text(tr("All")) })
-            if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { filter = AGENTS }, label = { Text(tr("Agents")) })
-            if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { filter = AUTOMATED }, label = { Text(tr("Automated")) })
-        }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            if (search.text.isNotBlank()) item(key = "search") {
-                Item(tr("Search inside every chat"), Icons.Outlined.Search, tr("Find messages with “{}”", search.text), onClick = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() })
-            }
-            if (search.text.isEmpty() && !vm.projects.off) item(key = "projects") {
-                ProjectsRow(vm.projects.shown.size) { onGo(Page(Place.PROJECTS)); onClose() }
-            }
-            if (search.text.isEmpty()) talkThreads(talks) { thread -> context.startActivity(TalkThreadActivity.intent(context, thread.id)); onClose() }
-            if (chats.isEmpty()) item { EmptyChats() }
-            groups.forEach { (title, chats) ->
-                item(key = "header $title") { GroupHeader(title) }
-                items(chats, key = { it.id }) { chat ->
-                    ChatRow(
-                        chat, vm, takeout, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.local.browsing,
-                        working = vm.working(chat), unread = chat.id in vm.chatList.unread,
-                        onOpen = { vm.open(chat); onClose() },
-                    )
-                }
-            }
-        }
-        Text(
-            vm.session.branding.tagline.ifBlank { runCatching { URI(vm.session.config.baseUrl).host }.getOrNull() ?: vm.session.config.baseUrl },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
-        )
+    ModalDrawerSheet(Modifier.focusable(), drawerContainerColor = MaterialTheme.colorScheme.background) { PastChats(vm, visible, onGo, onClose) }
+
+/** The same, always beside the chat in a wide window. */
+@Composable
+fun ChatPanel(vm: AppViewModel, onGo: (Page) -> Unit) =
+    PermanentDrawerSheet(Modifier.width(300.dp), drawerContainerColor = MaterialTheme.colorScheme.background) { PastChats(vm, visible = true, onGo, onClose = {}) }
+
+@Composable
+private fun ColumnScope.PastChats(vm: AppViewModel, visible: Boolean, onGo: (Page) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val search = rememberTextFieldState()
+    var filter by rememberSaveable { mutableStateOf("") }
+    val talks = remember { TalkThreadList(context) }
+    val focus = LocalFocusManager.current
+    val takeout = rememberTakeout(vm.session.http)
+    LaunchedEffect(visible) { if (visible) talks.load() else focus.clearFocus() }
+    val today = LocalDate.now()
+    // Talk threads are the Talk assistant's, listed apart; the app's chats are everything else.
+    val chats = vm.chatList.chats.filter { it !in talks }
+    // A filter whose last chat is gone has no chip to turn it off, so it no longer counts.
+    val shown = filter.takeIf { chats.any { chat -> if (it == AGENTS) chat.agentId.isNotEmpty() else chat.automated } }.orEmpty()
+    val groups = chats
+        .filter { it.title.contains(search.text, ignoreCase = true) && (shown != AGENTS || it.agentId.isNotEmpty()) && (shown != AUTOMATED || it.automated) }
+        .groupBy { period(it.updated, today) }
+    DrawerHeader(vm.session.branding, onSearch = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() }) { vm.conversation.newChat(); onClose() }
+    SearchField(search)
+    TakeoutStatus(takeout)
+    if (chats.any { it.agentId.isNotEmpty() || it.automated }) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = shown.isEmpty(), onClick = { filter = "" }, label = { Text(tr("All")) })
+        if (chats.any { it.agentId.isNotEmpty() }) FilterChip(selected = shown == AGENTS, onClick = { filter = AGENTS }, label = { Text(tr("Agents")) })
+        if (chats.any(Chat::automated)) FilterChip(selected = shown == AUTOMATED, onClick = { filter = AUTOMATED }, label = { Text(tr("Automated")) })
     }
+    LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+        if (search.text.isNotBlank()) item(key = "search") {
+            Item(tr("Search inside every chat"), Icons.Outlined.Search, tr("Find messages with “{}”", search.text), onClick = { onGo(Page(Place.SEARCH, search.text.toString())); onClose() })
+        }
+        if (search.text.isEmpty() && !vm.projects.off) item(key = "projects") {
+            ProjectsRow(vm.projects.shown.size) { onGo(Page(Place.PROJECTS)); onClose() }
+        }
+        if (search.text.isEmpty()) talkThreads(talks) { thread -> context.startActivity(TalkThreadActivity.intent(context, thread.id)); onClose() }
+        if (chats.isEmpty()) item { EmptyChats() }
+        groups.forEach { (title, chats) ->
+            item(key = "header $title") { GroupHeader(title) }
+            items(chats, key = { it.id }) { chat ->
+                ChatRow(
+                    chat, vm, takeout, project = vm.projects.named(chat.projectId)?.name.orEmpty(), selected = chat.id == vm.conversation.current?.id, browsing = chat.id in vm.local.browsing,
+                    working = vm.working(chat), unread = chat.id in vm.chatList.unread,
+                    onOpen = { vm.open(chat); onClose() },
+                )
+            }
+        }
+    }
+    Text(
+        vm.session.branding.tagline.ifBlank { runCatching { URI(vm.session.config.baseUrl).host }.getOrNull() ?: vm.session.config.baseUrl },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+    )
+}
 
 /** The filters of the side panel's chats, apart from all of them (""). */
 private const val AGENTS = "agents"
