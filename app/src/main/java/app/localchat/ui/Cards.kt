@@ -1,6 +1,8 @@
 package app.localchat.ui
 
 import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,9 +12,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -26,8 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,13 +41,18 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -137,14 +146,43 @@ fun Figures(vararg figures: Pair<String, String>) = Row(Modifier.fillMaxWidth())
 
 /** The parts of a screen, of which one ([at]) is shown. They share the width when every name fits on one line, and scroll sideways otherwise. */
 @Composable
-fun Tabs(at: Int, vararg titles: String, onPick: (Int) -> Unit) = BoxWithConstraints {
+fun Tabs(at: Int, vararg titles: String, onPick: (Int) -> Unit) = BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.titleSmall
-    val widest = with(LocalDensity.current) { titles.maxOf { measurer.measure(it, style).size.width }.toDp() } + 32.dp // a tab's own side padding
-    val tabs = @Composable { titles.forEachIndexed { index, title -> Tab(at == index, onClick = { onPick(index) }, text = { Text(title, maxLines = 1) }) } }
-    if (widest * titles.size <= maxWidth) PrimaryTabRow(at, containerColor = Color.Transparent, tabs = tabs)
-    else PrimaryScrollableTabRow(at, containerColor = Color.Transparent, edgePadding = 12.dp, tabs = tabs)
+    val style = MaterialTheme.typography.labelLarge
+    val widest = with(LocalDensity.current) { titles.maxOf { measurer.measure(it, style).size.width }.toDp() } + 26.dp
+    val fits = widest * titles.size + 8.dp <= maxWidth
+    val row = if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())
+    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).then(row).selectableGroup().padding(4.dp)) {
+        titles.forEachIndexed { index, title ->
+            val chosen = at == index
+            Box(
+                (if (fits) Modifier.weight(1f) else Modifier).heightIn(min = 40.dp).clip(CircleShape)
+                    .background(if (chosen) MaterialTheme.colorScheme.background else Color.Transparent)
+                    .selectable(chosen, role = Role.Tab) { onPick(index) }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(title, style = style, maxLines = 1, color = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
 }
+
+/** A word or two about something, on a small label of its [tint]. */
+@Composable
+fun Tag(text: String, tint: Tint) {
+    val (behind, front) = tint.pair(MaterialTheme.colorScheme.isDark)
+    Text(text, Modifier.background(behind, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 3.dp), front, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** The first letter of a [name] on a colour of its own, which stays the same for the same [id]. */
+@Composable
+fun Initial(name: String, id: String) {
+    val (behind, front) = OWN[id.hashCode().mod(OWN.size)].pair(MaterialTheme.colorScheme.isDark)
+    Box(Modifier.size(48.dp).background(behind, MaterialTheme.shapes.medium), Alignment.Center) {
+        Text(name.trim().let { if (it.isEmpty()) "" else it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase(), Modifier.clearAndSetSemantics {}, front, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** The colours that say nothing by themselves when things are only told apart by them. */
+private val OWN = listOf(Tint.CLAY, Tint.GREEN, Tint.BLUE, Tint.GOLD, Tint.PLUM)
 
 /** The choice in a menu that deletes something, in the theme's alert colour. */
 @Composable

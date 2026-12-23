@@ -11,6 +11,7 @@ import app.localchat.inbox.NewsService
 import app.localchat.settings.Locked
 import app.localchat.talk.WakeService
 import app.localchat.ui.App
+import app.localchat.ui.AppTheme
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -18,7 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Locked { App(vm) } }
+        setContent { AppTheme { Locked { App(vm) } } }
         if (savedInstanceState == null) openFrom(intent)
         WakeService.sync(applicationContext) // starts always-listening if Android refused it earlier (after a restart)
         NewsService.sync(applicationContext) // likewise the connection for notifications

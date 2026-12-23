@@ -9,7 +9,7 @@ import java.net.URLDecoder
  * [ADMIN] for administrators only.
  */
 enum class Place(val web: String = "", val needs: String = "") {
-    CHAT("/app/chats/{}"), LIVE, INBOX, SEARCH, SETTINGS, SERVERS, SERVER, PHONE, BROWSER, PHONE_TOOLS, LICENSES,
+    CHAT("/app/chats/{}"), LIVE, INBOX, SEARCH, SETTINGS, SERVERS, SERVER, APPEARANCE, PHONE, BROWSER, PHONE_TOOLS, LICENSES,
 
     // Making things: the form of an order, what was made, looking into a picture or a recording, and one's own voices.
     MAKE, MADE, FIND(needs = "detection"), WHO(needs = "voice_recognition"), VOICES,
