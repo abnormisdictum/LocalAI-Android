@@ -34,7 +34,7 @@ class FilesTest {
             sent[call] = exchange.requestBody.readBytes().decodeToString()
             val (code, body) = answers[call] ?: (404 to "{}")
             exchange.sendResponseHeaders(code, body.toByteArray().size.toLong())
-            runCatching { exchange.responseBody.use { it.write(body.toByteArray()) } } // the app may stop reading early
+            val _ = runCatching { exchange.responseBody.use { it.write(body.toByteArray()) } } // the app may stop reading early
         }
         start()
     }
@@ -106,7 +106,7 @@ class FilesTest {
         assertEquals("a.txt", copy.name)
         assertEquals("hello", copy.readText())
         Files.giveBack(copy)
-        runCatching { Files.borrow(http, "/gone.txt", cache) }
+        val _ = runCatching { Files.borrow(http, "/gone.txt", cache) }
         assertEquals(emptyList<File>(), Files.borrowed(cache).listFiles()!!.toList())
         cache.deleteRecursively()
         Unit

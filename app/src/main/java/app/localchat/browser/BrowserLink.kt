@@ -85,7 +85,7 @@ class BrowserLink(private val context: Context) {
     fun work(chat: String, on: Boolean) = tell(message(BrowserService.WORK, chat).apply { data.putBoolean(BrowserService.ON, on) })
 
     private fun tell(message: Message) {
-        if (service.isCompleted) runCatching { service.getCompleted().send(message) }
+        if (service.isCompleted) { val _ = runCatching { service.getCompleted().send(message) } }
     }
 
     /** Closes the chat's tab; with [last], lets go of the browser so its process ends. */

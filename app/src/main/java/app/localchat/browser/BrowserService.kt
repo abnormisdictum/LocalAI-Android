@@ -99,7 +99,7 @@ class BrowserService : Service() {
 
         /** Tells the app of [what] happened in the browser of [chat], with its [details]. */
         fun tell(what: Int, chat: String, on: Boolean = false, details: JSONObject = JSONObject()) {
-            runCatching { app?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(CHAT, chat); putBoolean(ON, on); putString(ARGS, details.toString()) } }) }
+            val _ = runCatching { app?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString(CHAT, chat); putBoolean(ON, on); putString(ARGS, details.toString()) } }) }
         }
     }
 }

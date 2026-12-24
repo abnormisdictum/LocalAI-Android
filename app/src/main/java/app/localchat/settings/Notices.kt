@@ -50,7 +50,7 @@ object Notices {
             "github.com/androidx/androidx", "Copyright The Android Open Source Project.", listOf("Apache-2.0"),
         ),
         Notice(
-            "Kotlin", SCREENS, "Apache-2.0", "JetBrains", "2.4.21",
+            "Kotlin", SCREENS, "Apache-2.0", "JetBrains", "2.5.0",
             "github.com/JetBrains/kotlin", "Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.", listOf("Apache-2.0"),
             "The standard library, kotlinx.coroutines and kotlinx.serialization.",
         ),
@@ -80,13 +80,13 @@ object Notices {
             "Loads the fonts of formulas.",
         ),
         Notice(
-            "GeckoView (Firefox's engine)", BROWSER, "MPL-2.0 and others", "Mozilla, with its own notices page", "162.0 (20261214154921)",
+            "GeckoView (Firefox's engine)", BROWSER, "MPL-2.0 and others", "Mozilla, with its own notices page", "162.0 (20261218144139)",
             "github.com/mozilla-firefox/firefox", "Mozilla Foundation and contributors.", listOf("MPL-2.0"),
             "Firefox's engine, unchanged. It contains many other open-source parts (for example FFmpeg under the LGPL), each listed on the engine's own notices page.",
             ENGINE,
         ),
         Notice(
-            "uBlock Origin", BROWSER, "GPL-3.0", "Raymond Hill and contributors", "1.77.4",
+            "uBlock Origin", BROWSER, "GPL-3.0", "Raymond Hill and contributors", "1.78.2",
             "github.com/gorhill/uBlock", "Copyright (C) 2014-present Raymond Hill.", listOf("GPL-3.0"),
             "The signed extension, unchanged. The licenses of what it includes (CodeMirror, CSSTree, hsluv, js-beautify, the Inter and Metropolis fonts, Font Awesome) travel inside it.",
         ),

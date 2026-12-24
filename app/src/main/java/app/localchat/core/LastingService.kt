@@ -67,7 +67,7 @@ abstract class LastingService(private val id: Int, @param:DrawableRes private va
         /** Starts [service] when it is [wanted], and stops it otherwise. Android may refuse a start from the background: it then starts the next time the app opens. */
         fun run(context: Context, service: Class<out LastingService>, wanted: Boolean, action: String? = null) {
             val intent = Intent(context, service).setAction(action)
-            if (wanted) runCatching { context.startForegroundService(intent) } else context.stopService(intent)
+            if (wanted) { val _ = runCatching { context.startForegroundService(intent) } } else context.stopService(intent)
         }
     }
 }

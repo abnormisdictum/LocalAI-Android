@@ -127,7 +127,7 @@ class ApiTest {
                     out.write("data: {\"kind\":\"$kind\",\"text\":\"$text\"}\n\n".toByteArray())
                 }
                 out.flush()
-                runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
+                val _ = runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
             }
         }
         // A busy chat: the message waits, then reaches the running turn; only what comes after that is its reply.
@@ -139,7 +139,7 @@ class ApiTest {
                     """{"kind":"text","text":"Old"}""", """{"kind":"pending_delivered","ids":["p3"]}""", """{"kind":"text","text":"New"}""", """{"kind":"turn_end"}""",
                 ).forEach { out.write("data: $it\n\n".toByteArray()) }
                 out.flush()
-                runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
+                val _ = runCatching { repeat(100) { Thread.sleep(100); out.write(": heartbeat\n\n".toByteArray()); out.flush() } }
             }
         }
         executor = Executors.newCachedThreadPool() // the live stream must not hold up other requests

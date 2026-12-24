@@ -592,7 +592,7 @@ class Conversation(
         val transcript = lines
         feedback.report {
             list.load()
-            runCatching { list.nameIfNeeded(chat.id, transcript) } // a title is a nicety, never worth an error
+            val _ = runCatching { list.nameIfNeeded(chat.id, transcript) } // a title is a nicety, never worth an error
         }
     }
 

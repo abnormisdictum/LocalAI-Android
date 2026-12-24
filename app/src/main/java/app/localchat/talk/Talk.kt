@@ -292,7 +292,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
             )
             stopped.await().also { jobs.forEach(Job::cancel) }
         }
-        if (ending != Ending.FULL) runCatching { Chats.stop(connection, chat.id) }
+        if (ending != Ending.FULL) { val _ = runCatching { Chats.stop(connection, chat.id) } }
         if (ending == Ending.VOICE) note = tr("Stopped: it heard you talk.")
         // Closing by itself suits a goodbye that was heard; one only shown (or not read) stays to be read.
         if (ending == Ending.GOODBYE) saidGoodbye = speaker != null && problem == null
@@ -368,7 +368,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     private suspend fun tickWhileWaiting() {
         while (true) {
             delay(TICK_MS)
-            if (doing?.waits == true) runCatching { play(tick) }
+            if (doing?.waits == true) { val _ = runCatching { play(tick) } }
         }
     }
 
@@ -447,6 +447,6 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
 
     /** Names a new thread after what the talk is about; a title is a nicety, never worth an error. */
     private fun name(chat: Chat) = scope.launch {
-        runCatching { Titles.name(connection, chat.id, chat.title, chat.model, Chats.lines(connection, chat.id)) }
+        val _ = runCatching { Titles.name(connection, chat.id, chat.title, chat.model, Chats.lines(connection, chat.id)) }
     }
 }

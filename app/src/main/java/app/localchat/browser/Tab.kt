@@ -384,7 +384,7 @@ class Tab(private val runtime: GeckoRuntime, private val pages: Pages, helper: W
         while (true) {
             until(::ready)
             val now = page ?: break
-            runCatching { ask(now, "quiet", JSONObject()) }
+            val _ = runCatching { ask(now, "quiet", JSONObject()) }
             if (page === now && ready()) break
         }
     }

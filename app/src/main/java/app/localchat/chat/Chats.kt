@@ -308,7 +308,7 @@ object Chats {
         val export = http.get(path(chat.id, "/export?format=json"))
         val file = appended(if (whole) export else beside(export, lines, at), lines, at)
         val saved = chat(http.post("$BASE/import", JSONObject().put("chat", file).put("model", now.model.ifBlank { chat.model })))
-        runCatching {
+        val _ = runCatching {
             if (now.projectId.isNotEmpty()) Projects.move(http, saved.id, now.projectId)
             if (whole) delete(http, chat.id)
         }

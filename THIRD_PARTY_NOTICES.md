@@ -15,7 +15,7 @@ This app is not made by, affiliated with or endorsed by the LocalAI project. "Lo
 |---|---|---|---|
 | [Jetpack Compose](https://developer.android.com/jetpack/compose) and [AndroidX](https://github.com/androidx/androidx) (activity, lifecycle, core, collection, emoji2, graphics, media3 and the rest of their dependencies) | Compose BOM 2026.12.00 | Apache-2.0 | The Android Open Source Project |
 | [Material icons for Compose](https://developer.android.com/reference/kotlin/androidx/compose/material/icons/Icons) (material-icons-extended) | 1.7.8 | Apache-2.0 | The Android Open Source Project, Google |
-| [Kotlin standard library](https://github.com/JetBrains/kotlin), [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines), [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) | 2.4.21 | Apache-2.0 | JetBrains s.r.o. and Kotlin Programming Language contributors |
+| [Kotlin standard library](https://github.com/JetBrains/kotlin), [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines), [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) | 2.5.0 | Apache-2.0 | JetBrains s.r.o. and Kotlin Programming Language contributors |
 | [Guava](https://github.com/google/guava) (failureaccess, listenablefuture; used by media3) | 33.3.1 | Apache-2.0 | The Guava Authors |
 | [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml) (used by GeckoView) | 2.2 | Apache-2.0 | SnakeYAML contributors |
 | [JSpecify](https://github.com/jspecify/jspecify) annotations | 1.0.0 | Apache-2.0 | The JSpecify Authors |
@@ -31,8 +31,8 @@ None of these libraries ship a NOTICE file (checked in each published package).
 
 | Project | Version | License | Copyright |
 |---|---|---|---|
-| [GeckoView](https://github.com/mozilla-firefox/firefox) (Firefox's engine) | 162.0.20261214154921 | MPL-2.0, plus the licenses of its own parts | Mozilla Foundation and contributors |
-| [uBlock Origin](https://github.com/gorhill/uBlock) | 1.77.4 | GPL-3.0 | Copyright (C) 2014-present Raymond Hill |
+| [GeckoView](https://github.com/mozilla-firefox/firefox) (Firefox's engine) | 162.0.20261218144139 | MPL-2.0, plus the licenses of its own parts | Mozilla Foundation and contributors |
+| [uBlock Origin](https://github.com/gorhill/uBlock) | 1.78.2 | GPL-3.0 | Copyright (C) 2014-present Raymond Hill |
 | [Decentraleyes](https://git.synz.io/Synzvato/decentraleyes) | 3.0.3 | MPL-2.0 | Thomas Rientjes |
 
 - **GeckoView** contains many other open-source parts (for example FFmpeg and other libraries under the LGPL-2.1, in `libmozavcodec.so`, `libmozavutil.so` and `liblgpllibs.so`). Their notices and license texts are Mozilla's own `about:license` page, which is inside the engine (`omni.ja`, `chrome/toolkit/content/global/license.html`). The engine is used unchanged, as Mozilla publishes it on maven.mozilla.org. Its source code is Mozilla's, at the Firefox source repository for this version.
@@ -78,7 +78,7 @@ ONNX Runtime's own third-party notices are its [ThirdPartyNotices.txt](https://g
 
 - **Copies of the licenses.** Apache-2.0, MIT, BSD, MPL-2.0 and CC-BY-4.0 ask that their text (or, for CC-BY-4.0, a way to it) and copyright lines travel with the app. They are packed into the app and shown on its *Open-source licenses* page (Settings > About), with ONNX Runtime's notices (fetched and pinned at build time) and the browser engine's own notices page (read from the engine inside the app).
 - **GPL-3.0 "Appropriate Legal Notices".** Settings > About shows the copyright, that the app is under the GPL with no warranty, and the way to the license and the source. It is reachable before connecting too.
-- **GPL-3.0 (this app and uBlock Origin).** The app's complete source is this repository, and each release is built from a tagged commit. uBlock Origin is shipped unchanged; its source is at its repository, tag 1.77.4.
+- **GPL-3.0 (this app and uBlock Origin).** The app's complete source is this repository, and each release is built from a tagged commit. uBlock Origin is shipped unchanged; its source is at its repository, tag 1.78.2.
 - **MPL-2.0 (GeckoView, Decentraleyes).** Shipped unchanged, so the source to point to is the upstream source for each listed version.
 - **LGPL-2.1 (parts of GeckoView).** They stay separate shared libraries inside the engine, unchanged; source is Mozilla's.
 - **Apache-2.0 section 4(b).** Nothing from these projects is modified; the app only uses them.

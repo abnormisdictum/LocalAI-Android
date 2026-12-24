@@ -59,7 +59,7 @@ object Engines {
         val gone = loaded ?: return
         loaded = null
         key = null
-        scope.launch { runCatching { gone.hearing.await().close() } }
-        scope.launch { runCatching { gone.speaking.await()?.close() } }
+        scope.launch { val _ = runCatching { gone.hearing.await().close() } }
+        scope.launch { val _ = runCatching { gone.speaking.await()?.close() } }
     }
 }

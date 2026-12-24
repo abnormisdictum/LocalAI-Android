@@ -61,7 +61,7 @@ class TalkThreads(private val store: TalkStore, private val settings: TalkSettin
         val project = if (apart) null else runCatching { project(create = true) }.getOrNull()
         val chat = Chats.create(connection, agentId = target.agentId.ifEmpty { null }, model = model, projectId = project)
         if (apart) store.saveApart(server, store.apart(server) + chat.id)
-        settings.prompt.takeIf { it != ChatSettings() }?.let { prompt -> runCatching { Chats.saveSettings(connection, chat.id, prompt) } }
+        settings.prompt.takeIf { it != ChatSettings() }?.let { prompt -> val _ = runCatching { Chats.saveSettings(connection, chat.id, prompt) } }
         return chat
     }
 

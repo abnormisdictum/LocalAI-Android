@@ -48,7 +48,7 @@ class Takeout(private val context: Context, private val http: Http, private val 
         try {
             Files.save(http, parcel) { checkNotNull(context.contentResolver.openOutputStream(place, "wt")) { tr("This place can't be written to.") } }
         } catch (failure: Throwable) {
-            runCatching { DocumentsContract.deleteDocument(context.contentResolver, place) }
+            val _ = runCatching { DocumentsContract.deleteDocument(context.contentResolver, place) }
             throw failure
         }
         done = tr("Saved {}.", parcel.name)

@@ -41,7 +41,7 @@ class VoiceRecorder(context: Context, private val file: File = File(outbox(conte
     }
 
     fun discard() {
-        runCatching { recorder.stop() }
+        val _ = runCatching { recorder.stop() }
         recorder.release()
         file.delete()
     }

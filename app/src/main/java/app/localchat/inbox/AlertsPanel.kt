@@ -104,6 +104,6 @@ private fun SleepingPhone() {
         onPauseOrDispose {}
     }
     if (saving) PanelRow(tr("Late when the phone sleeps?"), tr("Set LocalAI to “Not optimised” in Android's battery list."), Icons.Outlined.BatteryAlert, onClick = {
-        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } // a few phones have no such list
+        val _ = runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } // a few phones have no such list
     })
 }

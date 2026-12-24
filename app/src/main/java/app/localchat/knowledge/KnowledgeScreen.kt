@@ -318,7 +318,7 @@ private fun TrySearch(http: Http, opened: Opened) {
     var count by rememberSaveable { mutableIntStateOf(5) }
     var hits by remember { mutableStateOf<List<Passage>?>(null) }
     val remote = rememberRemote {}
-    val search = { remote.act { hits = Knowledge.search(http, opened.name, query.trim(), count) } }
+    val search: () -> Unit = { remote.act { hits = Knowledge.search(http, opened.name, query.trim(), count) } }
     Status(remote)
     LazyColumn(contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {

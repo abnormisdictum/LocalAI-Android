@@ -179,7 +179,7 @@ class ConversationTest {
 
     /** A chat on the fake server: its record, its transcript (one reply) and its live events, held open after them. */
     private fun chat(id: String, transcript: String, transcriptDelayMs: Long = 0, events: List<String> = emptyList(), running: Boolean = false, more: String = "") {
-        listOf("/api/chats/$id", "/api/chats/$id/messages").forEach { runCatching { server.removeContext(it) } }
+        listOf("/api/chats/$id", "/api/chats/$id/messages").forEach { val _ = runCatching { server.removeContext(it) } }
         server.createContext("/api/chats/$id") { exchange ->
             reply(exchange, """{"id":"$id","title":"","model":"m","running":$running$more}""")
         }
@@ -208,7 +208,7 @@ class ConversationTest {
     /** Sends [events] as they come, with heartbeats between, as LocalAI keeps a chat's stream open. */
     private fun stream(exchange: com.sun.net.httpserver.HttpExchange, events: LinkedBlockingQueue<String>) {
         exchange.sendResponseHeaders(200, 0)
-        runCatching {
+        val _ = runCatching {
             exchange.responseBody.use { out ->
                 repeat(300) {
                     out.write((events.poll(100, TimeUnit.MILLISECONDS)?.let { "data: $it\n\n" } ?: ": heartbeat\n\n").toByteArray())

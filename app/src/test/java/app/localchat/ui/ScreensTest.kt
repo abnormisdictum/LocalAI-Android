@@ -106,7 +106,7 @@ class ScreensTest {
     /** An event stream that says [events], open until the test ends. The app follows several at once, so each has its own. */
     private fun stream(exchange: HttpExchange, events: LinkedBlockingQueue<String>) {
         exchange.sendResponseHeaders(200, 0)
-        runCatching { while (true) exchange.responseBody.apply { write(((events.poll(100, TimeUnit.MILLISECONDS)?.let { "data: $it" } ?: ": heartbeat") + "\n\n").toByteArray()); flush() } }
+        val _ = runCatching { while (true) exchange.responseBody.apply { write(((events.poll(100, TimeUnit.MILLISECONDS)?.let { "data: $it" } ?: ": heartbeat") + "\n\n").toByteArray()); flush() } }
     }
 
     private var app: ActivityScenario<MainActivity>? = null
@@ -633,7 +633,7 @@ class ScreensTest {
         answers["GET /models/available"] = """[{"name":"phi","gallery":{"name":"localai"}}]"""
         answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"assistant","text":"Hello"}]}"""
         lateinit var app: ActivityScenario<MainActivity>
-        val model = { act: (AppViewModel) -> Unit -> app.onActivity { act(ViewModelProvider(it)[AppViewModel::class.java]) } }
+        val model: ((AppViewModel) -> Unit) -> Unit = { act -> app.onActivity { act(ViewModelProvider(it)[AppViewModel::class.java]) } }
         app = launch(chat = "c1")
         see(hasText("Hello"))
         val nameless = mutableListOf<String>()

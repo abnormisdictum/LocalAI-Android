@@ -149,7 +149,7 @@ private class Painter(private val glb: Glb) : GLSurfaceView.Renderer {
 
     private fun draw(part: Part) {
         glBindBuffer(GL_ARRAY_BUFFER, part.data)
-        listOf("corner" to 3, "normal" to 3, "spot" to 2).fold(0) { from, (name, width) ->
+        val _ = listOf("corner" to 3, "normal" to 3, "spot" to 2).fold(0) { from, (name, width) ->
             glGetAttribLocation(program, name).takeIf { it >= 0 }?.let { at ->
                 glEnableVertexAttribArray(at)
                 glVertexAttribPointer(at, width, GL_FLOAT, false, EACH * 4, from * 4)
