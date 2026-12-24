@@ -14,6 +14,8 @@ import java.io.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -137,6 +139,22 @@ fun period(updated: String, today: LocalDate): String {
         day.isAfter(today.minusDays(8)) -> tr("Previous 7 days")
         day.isAfter(today.minusDays(31)) -> tr("Previous 30 days")
         else -> tr("Older")
+    }
+}
+
+/**
+ * When a chat last changed, as short as it stays clear: the time today, then "Yesterday", the day of the week, the date; "" when the server
+ * gives no time. Under a [headed] "Yesterday" it is the time of that day.
+ */
+fun shortly(updated: String, today: LocalDate, headed: Boolean = false): String {
+    val at = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull() ?: return ""
+    val day = at.toLocalDate()
+    return when {
+        !day.isBefore(today) -> at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        day == today.minusDays(1) -> if (headed) at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) else tr("Yesterday")
+        day.isAfter(today.minusDays(7)) -> day.format(DateTimeFormatter.ofPattern("EEE"))
+        day.year == today.year -> day.format(DateTimeFormatter.ofPattern("d MMM"))
+        else -> day.format(DateTimeFormatter.ofPattern("MMM yyyy"))
     }
 }
 

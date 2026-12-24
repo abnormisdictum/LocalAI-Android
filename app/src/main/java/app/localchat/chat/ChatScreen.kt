@@ -39,7 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Edit
@@ -50,8 +49,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.DrawerState
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -60,15 +57,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -113,15 +107,13 @@ import app.localchat.settings.Reading
 import app.localchat.talk.TalkThreadList
 import app.localchat.ui.AskText
 import app.localchat.ui.BrandLogo
-import app.localchat.ui.Dock
-import app.localchat.ui.FoldedDock
 import app.localchat.ui.Group
 import app.localchat.ui.Hint
 import app.localchat.ui.Item
 import app.localchat.ui.ListHeader
+import app.localchat.ui.MenuButton
 import app.localchat.ui.PAGE_WIDTH
 import app.localchat.ui.hasPanel
-import app.localchat.ui.hasRail
 import app.localchat.ui.toggle
 import java.time.LocalTime
 import kotlinx.coroutines.flow.drop
@@ -129,19 +121,16 @@ import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.launch
 
 /**
- * The conversation. On a fresh chat the dock shows under the box while the keyboard is down; once
- * the chat has started it folds into a button beside the box, leaving the room to the messages. While
- * the keyboard is up in a started chat, that button, the title and the buttons under replies make way.
+ * The conversation. While the keyboard is up in a started chat, the title and the buttons under
+ * replies make way for the messages.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
-    val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val started = vm.conversation.lines.isNotEmpty()
     val writing = started && WindowInsets.isImeVisible
     val title = titleThatHides(writing)
-    var dockOpen by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val lines = vm.lines
     val busy = vm.conversation.busy
@@ -158,62 +147,53 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     val before = lines.take(last)
     val past = remember(before, tags) { Replies.group(before, tags) }
     val rows = remember(lines, past, asks, busy) { rows(past + Replies.group(lines.drop(last), tags, live = busy), asks, busy) }
-    WithChats(vm, drawer, onGo) {
-        Scaffold(
-            modifier = Modifier.nestedScroll(title.nestedScrollConnection),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                Column {
-                    TopAppBar(
-                        title = { ChatTitle(vm, onGo) },
-                        navigationIcon = {
-                            if (!hasPanel) IconButton(onClick = { scope.launch { drawer.open() } }) {
-                                Icon(Icons.Filled.Menu, tr("Chats"))
-                            }
-                        },
-                        actions = {
-                            Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
-                            ChatStatus(vm)
-                            if (vm.conversation.current == null && vm.conversation.agent != null) IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
-                            ChatMenu(vm)
-                        },
-                        colors = MaterialTheme.colorScheme.background.let { TopAppBarDefaults.topAppBarColors(containerColor = it, scrolledContainerColor = it) },
-                        scrollBehavior = title,
-                    )
-                    if (started) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    goal?.let { GoalBar(it, vm.conversation) }
-                }
-            },
-            bottomBar = {
-                Column(Modifier.pageBelow(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).fillMaxWidth().wrapContentWidth().widthIn(max = PAGE_WIDTH)) {
-                    WaitingMessages(vm.conversation)
-                    if (typing) Commands.rows(vm.draft.text, vm.commands.names).takeIf { it.isNotEmpty() }?.let { found -> CommandList(found) { vm.draft.write(it.insert) } }
-                    Composer(
-                        draft = vm.draft,
-                        busy = vm.conversation.busy,
-                        writing = writing,
-                        canSend = vm.session.config.model.isNotBlank() && !vm.conversation.compacting && vm.conversation.accepts,
-                        reply = vm.conversation.replying,
-                        onReply = { vm.conversation.replying = it },
-                        canAttach = vm.canAttach,
-                        error = vm.feedback.error,
-                        notice = vm.feedback.notice,
-                        dictation = vm.dictation,
-                        onTools = { tools = true },
-                        onSend = vm::send,
-                        onStop = vm::stop,
-                        onLive = { vm.live { onGo(Page(Place.LIVE, it)) } }.takeIf { vm.canAttach },
-                        trailing = { if (started && !hasRail && !writing) FoldedDock(Place.CHAT, vm.inbox.mail.count, dockOpen, { dockOpen = it }, onGo) },
-                    )
-                    if (!started && !hasRail && !WindowInsets.isImeVisible) Dock(Place.CHAT, vm.inbox.mail.count, onGo)
-                }
-            },
-        ) { padding ->
-            if (started) Reading { BoxWithConstraints { Messages(vm, rows, list, padding, buttons = !writing, side = ((maxWidth - PAGE_WIDTH) / 2).coerceAtLeast(0.dp) + 16.dp) } } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
-        }
-        if (tools) ToolsSheet(vm) { tools = false }
-        if (dockOpen && started) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)))
+    Scaffold(
+        modifier = Modifier.nestedScroll(title.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { ChatTitle(vm, onGo) },
+                    navigationIcon = { MenuButton() },
+                    actions = {
+                        Waiting(rows) { at -> scope.launch { list.animateScrollToItem(at) } }
+                        ChatStatus(vm)
+                        if (vm.conversation.current == null && vm.conversation.agent != null) IconButton(onClick = { vm.conversation.newChat() }) { Icon(Icons.Outlined.EditNote, tr("New chat")) }
+                        ChatMenu(vm)
+                    },
+                    colors = MaterialTheme.colorScheme.background.let { TopAppBarDefaults.topAppBarColors(containerColor = it, scrolledContainerColor = it) },
+                    scrollBehavior = title,
+                )
+                if (started) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                goal?.let { GoalBar(it, vm.conversation) }
+            }
+        },
+        bottomBar = {
+            Column(Modifier.pageBelow(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).fillMaxWidth().wrapContentWidth().widthIn(max = PAGE_WIDTH)) {
+                WaitingMessages(vm.conversation)
+                if (typing) Commands.rows(vm.draft.text, vm.commands.names).takeIf { it.isNotEmpty() }?.let { found -> CommandList(found) { vm.draft.write(it.insert) } }
+                Composer(
+                    draft = vm.draft,
+                    busy = vm.conversation.busy,
+                    writing = writing,
+                    canSend = vm.session.config.model.isNotBlank() && !vm.conversation.compacting && vm.conversation.accepts,
+                    reply = vm.conversation.replying,
+                    onReply = { vm.conversation.replying = it },
+                    canAttach = vm.canAttach,
+                    error = vm.feedback.error,
+                    notice = vm.feedback.notice,
+                    dictation = vm.dictation,
+                    onTools = { tools = true },
+                    onSend = vm::send,
+                    onStop = vm::stop,
+                    onLive = { vm.live { onGo(Page(Place.LIVE, it)) } }.takeIf { vm.canAttach },
+                )
+            }
+        },
+    ) { padding ->
+        if (started) Reading { BoxWithConstraints { Messages(vm, rows, list, padding, buttons = !writing, side = ((maxWidth - PAGE_WIDTH) / 2).coerceAtLeast(0.dp) + 16.dp) } } else Greeting(vm, Modifier.padding(padding), onTools = { tools = true }, onChat = vm::open)
     }
+    if (tools) ToolsSheet(vm) { tools = false }
 }
 
 /**
@@ -228,22 +208,6 @@ private fun titleThatHides(writing: Boolean): TopAppBarScrollBehavior {
     val title = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { hides })
     LaunchedEffect(hides) { animate(title.state.heightOffset, if (hides) title.state.heightOffsetLimit else 0f) { offset, _ -> title.state.heightOffset = offset } }
     return title
-}
-
-/** The [chat] with the past ones: beside it in a wide window, and otherwise in a [drawer] that opens over it. */
-@Composable
-private fun WithChats(vm: AppViewModel, drawer: DrawerState, onGo: (Page) -> Unit, chat: @Composable () -> Unit) {
-    val scope = rememberCoroutineScope()
-    if (hasPanel) return Row {
-        ChatPanel(vm, onGo)
-        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Box(Modifier.weight(1f)) { chat() }
-    }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = { ChatDrawer(vm, visible = drawer.targetValue == DrawerValue.Open, onGo = onGo, onClose = { scope.launch { drawer.close() } }) },
-        content = chat,
-    )
 }
 
 /** The size of one button in [ChatStatus]. */

@@ -3,6 +3,7 @@ package app.localchat
 import app.localchat.automations.Start
 import app.localchat.chat.Chats
 import app.localchat.chat.period
+import app.localchat.chat.shortly
 import app.localchat.core.BrowserError
 import app.localchat.core.Errors
 import app.localchat.core.ServerError
@@ -51,6 +52,16 @@ class FriendlyTest {
         val today = java.time.LocalDate.now()
         val at = { days: Long -> today.minusDays(days).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString() }
         assertEquals(listOf("Today", "Yesterday", "Previous 7 days", "Previous 30 days", "Older", "Recent"), listOf(at(0), at(1), at(5), at(20), at(90), "").map { period(it, today) })
+    }
+
+    @Test
+    fun aChatSaysShortlyWhenItWasLastUsed() {
+        val today = java.time.LocalDate.of(2026, 3, 18)
+        val at = { day: java.time.LocalDate -> shortly(day.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString(), today) }
+        assertEquals(listOf("Yesterday", "Sun", "11 Mar", "Dec 2025", ""), listOf(at(today.minusDays(1)), at(today.minusDays(3)), at(today.minusDays(7)), at(today.minusDays(90)), shortly("", today)))
+        assertTrue(at(today).startsWith("12:00"))
+        val yesterday = today.minusDays(1).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
+        assertTrue(shortly(yesterday, today, headed = true).startsWith("12:00"))
     }
 
     @Test

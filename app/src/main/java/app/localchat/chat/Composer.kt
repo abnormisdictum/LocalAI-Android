@@ -68,7 +68,7 @@ private const val WAVE_BARS = 40
  * ([onTools]), the words, the microphone to dictate, and the button that sends. The message it replies
  * to and what waits to be sent stand above. While a reply runs a button stops it, and a message sent
  * meanwhile waits for its next step. While [writing] on the keyboard, the words take the microphone's room.
- * [onLive] turns an empty box into a spoken conversation. [trailing] sits to its right (the folded dock in an open chat).
+ * [onLive] turns an empty box into a spoken conversation.
  */
 @Composable
 fun Composer(
@@ -86,7 +86,6 @@ fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onLive: (() -> Unit)?,
-    trailing: @Composable () -> Unit = {},
 ) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
     val context = LocalContext.current
     val touch = LocalHapticFeedback.current
@@ -142,7 +141,6 @@ fun Composer(
                 }
             }
         }
-        trailing()
     }
     if (attaching) AttachMenu(onAdd = draft::add, onVoice = { listen(false) }, onTools = onTools, onDismiss = { attaching = false })
     editing?.let { index ->

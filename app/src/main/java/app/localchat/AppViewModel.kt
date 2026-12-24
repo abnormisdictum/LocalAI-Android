@@ -335,6 +335,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (chat.id == conversation.current?.id) conversation.newChat()
     }
 
+    fun move(chat: Chat, projectId: String) = feedback.attempt { chatList.move(chat, projectId) }
+
     /** Copies a whole chat into a new one, and opens it. */
     fun duplicate(chat: Chat) = feedback.attempt { open(chatList.duplicate(chat)) }
 

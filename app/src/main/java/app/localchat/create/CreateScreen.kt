@@ -87,14 +87,14 @@ val Craft.icon: ImageVector
 
 /** One place for everything a server can make, and what was made with it. */
 @Composable
-fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, dock: @Composable () -> Unit, go: (Page) -> Unit) {
+fun CreateScreen(http: Http, dictate: @Composable ((String) -> Unit) -> Unit, go: (Page) -> Unit) {
     var words by rememberSaveable { mutableStateOf("") }
     val models = rememberRemote { Models.detailed(http) }
     val work = rememberRemote { Studio.work(http) }
     val makings by Workshop.makings.collectAsState()
     val going = makings.filter { it.going && it.server.config.place == http.config.place }
     LaunchedEffect(going.size) { if (going.isEmpty() && work.data != null) work.reload() }
-    Section(tr("Create"), dock = dock, remote = models) {
+    Section(tr("Create"), remote = models) {
         Stack {
             Tray {
                 TextField(

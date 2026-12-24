@@ -14,7 +14,7 @@ enum class Place(val web: String = "", val needs: String = "") {
     // Making things: the form of an order, what was made, looking into a picture or a recording, and one's own voices.
     MAKE, MADE, FIND(needs = "detection"), WHO(needs = "voice_recognition"), VOICES,
 
-    // The other places of the dock.
+    // The other main places, which the side panel leads to.
     CREATE, LIBRARY, AGENTS("/app/agents", "agents"), MORE,
 
     FILES("/app/files"), FILE,
@@ -92,7 +92,7 @@ data class Page(val place: Place, val names: List<String> = emptyList()) {
 
 /**
  * The way from the chat to the page that is shown, which Back walks. The chat is always its start,
- * and never empty of it; a place of the dock comes right after it.
+ * and never empty of it; a main place comes right after it.
  */
 data class Trail(val pages: List<Page> = listOf(HOME)) {
     val here get() = pages.last()
@@ -100,7 +100,7 @@ data class Trail(val pages: List<Page> = listOf(HOME)) {
     /** The way with [next] at its end; going to a page that is on it already returns there. */
     fun to(next: Page): Trail = when {
         next.place == Place.CHAT -> Trail()
-        next.place in DOCK -> Trail(listOf(HOME, next))
+        next.place in MAIN -> Trail(listOf(HOME, next))
         else -> Trail(pages.takeWhile { it != next }.filterNot(Page::isNew) + next)
     }
 
@@ -114,7 +114,7 @@ data class Trail(val pages: List<Page> = listOf(HOME)) {
 
     companion object {
         val HOME = Page(Place.CHAT)
-        val DOCK = listOf(Place.CHAT, Place.CREATE, Place.LIBRARY, Place.AGENTS, Place.MORE)
+        val MAIN = listOf(Place.CHAT, Place.CREATE, Place.LIBRARY, Place.AGENTS, Place.MORE)
 
         fun read(text: String) = Trail(listOf(HOME) + text.lines().drop(1).mapNotNull(Page::read))
     }

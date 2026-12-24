@@ -44,7 +44,7 @@ fun ProjectPicker(title: String, projects: List<Project>, selected: String?, non
             group(found, key = { it.id }) { project ->
                 Item(project.name, Icons.Outlined.Folder, project.description, onClick = { onPick(project) }, trailing = { tick(selected == project.id) })
             }
-            if (projects.isEmpty()) item { Hint(tr("No active projects yet. Make one under Projects in the side panel.")) }
+            if (projects.isEmpty()) item { Hint(tr("No active projects yet. Make one in Library, under Projects.")) }
         }
     }
 

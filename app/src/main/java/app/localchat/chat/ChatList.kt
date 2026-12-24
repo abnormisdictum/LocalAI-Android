@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.localchat.Session
+import app.localchat.projects.Projects
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,8 +24,11 @@ private const val POLL_MS = 3_000L
 class ChatList(private val session: Session, private val scope: CoroutineScope, private val onScreen: () -> String?) {
     var chats by mutableStateOf(emptyList<Chat>()); private set
 
-    /** Chats whose reply finished while the person was elsewhere: a green dot until they open them. */
+    /** Chats whose reply finished while the person was elsewhere: a blue dot until they open them. */
     var unread by mutableStateOf(emptySet<String>()); private set
+
+    /** Whether the server answered when it was last asked for the list. */
+    var reached by mutableStateOf(true); private set
 
     private val reading = Mutex()
     private var poll: Job? = null
@@ -35,7 +39,13 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
 
     /** Reads the list. A chat that stopped working while not on screen becomes unread; while any works, it is read again soon. */
     suspend fun load(): Unit = reading.withLock {
-        val fresh = Chats.list(session.http)
+        val fresh = try {
+            Chats.list(session.http)
+        } catch (failure: IOException) {
+            reached = false
+            throw failure
+        }
+        reached = true
         val running = fresh.filter { it.running }.map { it.id }.toSet()
         chats.filter { it.running && it.id !in running && it.id != onScreen() }.forEach { finishedElsewhere(it.id) }
         chats = fresh
@@ -95,6 +105,12 @@ class ChatList(private val session: Session, private val scope: CoroutineScope, 
 
     suspend fun delete(chat: Chat) {
         Chats.delete(session.http, chat.id)
+        load()
+    }
+
+    /** Moves [chat] to a project, or out of any with "". */
+    suspend fun move(chat: Chat, projectId: String) {
+        Projects.move(session.http, chat.id, projectId)
         load()
     }
 

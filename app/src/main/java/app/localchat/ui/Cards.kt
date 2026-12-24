@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -174,14 +175,20 @@ fun Tag(text: String, tint: Tint) {
 
 /** The first letter of a [name] on a colour of its own, which stays the same for the same [id]. */
 @Composable
-fun Initial(name: String, id: String) {
-    val (behind, front) = OWN[id.hashCode().mod(OWN.size)].pair(MaterialTheme.colorScheme.isDark)
-    Box(Modifier.size(48.dp).background(behind, MaterialTheme.shapes.medium), Alignment.Center) {
-        Text(name.trim().let { if (it.isEmpty()) "" else it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase(), Modifier.clearAndSetSemantics {}, front, style = MaterialTheme.typography.titleLarge)
-    }
+fun Initial(name: String, id: String, size: Dp = 48.dp) = Tile(ownTint(id), size) { front ->
+    Text(name.trim().let { if (it.isEmpty()) "" else it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase(), Modifier.clearAndSetSemantics {}, front, style = with(LocalDensity.current) { (size * 0.46f).toSp() }.let { MaterialTheme.typography.titleLarge.copy(fontSize = it, lineHeight = it) })
 }
 
-/** The colours that say nothing by themselves when things are only told apart by them. */
+/** A square picture of [size] in the colours of its [tint], with what is drawn on it in the colour it is given. */
+@Composable
+fun Tile(tint: Tint, size: Dp, content: @Composable (Color) -> Unit) {
+    val (behind, front) = tint.pair(MaterialTheme.colorScheme.isDark)
+    Box(Modifier.size(size).background(behind, MaterialTheme.shapes.medium), Alignment.Center) { content(front) }
+}
+
+/** The colour of the thing with this [id]: it says nothing by itself, only tells things apart. */
+fun ownTint(id: String) = OWN[id.hashCode().mod(OWN.size)]
+
 private val OWN = listOf(Tint.CLAY, Tint.GREEN, Tint.BLUE, Tint.GOLD, Tint.PLUM)
 
 /** The choice in a menu that deletes something, in the theme's alert colour. */

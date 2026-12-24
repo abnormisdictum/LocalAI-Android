@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -73,10 +74,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 
 /** How long typing has to rest before the server is asked. */
-private const val REST_MS = 300L
+const val REST_MS = 300L
 
 /** Where to look: in chats of one origin, or in [FILES] or [KNOWLEDGE]. */
-private enum class Scope(private val words: String, val origin: String = "") {
+enum class Scope(private val words: String, val origin: String = "") {
     ALL("All chats"), MINE("My chats", ChatSearch.MINE), AUTOMATED("Automated", ChatSearch.AUTOMATED), FILES("Files"), KNOWLEDGE("Knowledge");
 
     val label get() = tr(words)
@@ -102,11 +103,14 @@ private suspend fun find(http: Http, words: String, scope: Scope): Finds = when 
     else -> ChatSearch.find(http, words, scope.origin).let { Finds(it.hits, note = if (it.incomplete) tr("The server is still reading older chats, so some may be missing.") else "") }
 }
 
-/** Searches the words of every chat on the server, the person's files or their knowledge; a tapped chat opens at that message, anything else its page. */
+/**
+ * Searches the words of every chat on the server, the person's files or their knowledge; a tapped
+ * chat opens at that message, anything else its page. [start] names the words to begin with, and the [Scope].
+ */
 @Composable
-fun SearchScreen(vm: AppViewModel, start: String, go: (Page) -> Unit, onBack: () -> Unit, onOpen: (ChatHit) -> Unit) {
-    var words by rememberSaveable { mutableStateOf(start) }
-    var scope by rememberSaveable { mutableStateOf(Scope.ALL) }
+fun SearchScreen(vm: AppViewModel, start: Page, go: (Page) -> Unit, onBack: () -> Unit, onOpen: (ChatHit) -> Unit) {
+    var words by rememberSaveable { mutableStateOf(start.name) }
+    var scope by rememberSaveable { mutableStateOf(Scope.entries.find { it.name == start.names.getOrNull(1) } ?: Scope.ALL) }
     var found by remember { mutableStateOf<Finds?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -170,11 +174,17 @@ private fun Hit(hit: ChatHit, onClick: () -> Unit) = Plate(Modifier.fillMaxWidth
             }
         }
         if (hit.snippet.isNotBlank()) {
-            val mark = SpanStyle(background = MaterialTheme.colorScheme.primaryContainer, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
             Text(
-                buildAnnotatedString { append(hit.snippet); hit.marks.forEach { addStyle(mark, it.first, it.last + 1) } },
+                marked(hit),
                 style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis,
             )
         }
     }
+}
+
+/** The line that was found, with the found words marked. */
+@Composable
+fun marked(hit: ChatHit): AnnotatedString {
+    val mark = SpanStyle(background = MaterialTheme.colorScheme.primaryContainer, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
+    return buildAnnotatedString { append(hit.snippet); hit.marks.forEach { addStyle(mark, it.first, it.last + 1) } }
 }

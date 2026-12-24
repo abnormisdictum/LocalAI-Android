@@ -107,7 +107,7 @@ private data class Automated(val all: List<Automation>, val proposed: List<Ask>,
  * to the rest of the Agents place.
  */
 @Composable
-fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock: @Composable () -> Unit, tabs: @Composable () -> Unit, go: (Page) -> Unit) {
+fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, tabs: @Composable () -> Unit, go: (Page) -> Unit) {
     val http = vm.session.http
     val remote = key(runs) {
         rememberRemote {
@@ -118,7 +118,7 @@ fun AutomationsScreen(vm: AppViewModel, runs: Boolean, agents: List<Agent>, dock
     val place = key(runs) { rememberLazyListState() }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
     val data = remote.data
-    Section(tr("Agents"), remote = remote, dock = dock, button = { ActionButton(tr("New automation"), Icons.Outlined.Add) { go(Page(Place.AUTOMATION, "")) } }) {
+    Section(tr("Agents"), remote = remote, button = { ActionButton(tr("New automation"), Icons.Outlined.Add) { go(Page(Place.AUTOMATION, "")) } }) {
         tabs()
         LazyColumn(state = place, contentPadding = ListPadding) {
             if (runs) {
