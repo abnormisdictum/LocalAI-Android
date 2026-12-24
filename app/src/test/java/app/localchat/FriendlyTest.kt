@@ -60,6 +60,8 @@ class FriendlyTest {
         val at = { day: java.time.LocalDate -> shortly(day.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString(), today) }
         assertEquals(listOf("Yesterday", "Sun", "11 Mar", "Dec 2025", ""), listOf(at(today.minusDays(1)), at(today.minusDays(3)), at(today.minusDays(7)), at(today.minusDays(90)), shortly("", today)))
         assertTrue(at(today).startsWith("12:00"))
+        val yesterday = today.minusDays(1).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()
+        assertTrue(shortly(yesterday, today, headed = true).startsWith("12:00"))
     }
 
     @Test

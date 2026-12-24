@@ -142,13 +142,16 @@ fun period(updated: String, today: LocalDate): String {
     }
 }
 
-/** When a chat last changed, as short as it stays clear: the time today, then "Yesterday", the day of the week, the date; "" when the server gives no time. */
-fun shortly(updated: String, today: LocalDate): String {
+/**
+ * When a chat last changed, as short as it stays clear: the time today, then "Yesterday", the day of the week, the date; "" when the server
+ * gives no time. Under a [headed] "Yesterday" it is the time of that day.
+ */
+fun shortly(updated: String, today: LocalDate, headed: Boolean = false): String {
     val at = runCatching { OffsetDateTime.parse(updated).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull() ?: return ""
     val day = at.toLocalDate()
     return when {
         !day.isBefore(today) -> at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-        day == today.minusDays(1) -> tr("Yesterday")
+        day == today.minusDays(1) -> if (headed) at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) else tr("Yesterday")
         day.isAfter(today.minusDays(7)) -> day.format(DateTimeFormatter.ofPattern("EEE"))
         day.year == today.year -> day.format(DateTimeFormatter.ofPattern("d MMM"))
         else -> day.format(DateTimeFormatter.ofPattern("MMM yyyy"))

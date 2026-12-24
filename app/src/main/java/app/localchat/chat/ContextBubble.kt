@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Compress
@@ -25,32 +24,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import app.localchat.AppViewModel
 import app.localchat.core.tr
 import app.localchat.server.Models
+import app.localchat.ui.Bubble
+import app.localchat.ui.bubbleRoom
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -59,8 +47,6 @@ import kotlinx.coroutines.delay
 
 /** How often the bubble reads the pace of a streaming reply: often enough to feel live, not so often that it flickers. */
 private const val PACE_MS = 500L
-private val MARGIN = 12.dp
-private val POINTER = 8.dp
 
 /** What the bubble leaves of the window's height for the bars above and below it; taller figures scroll. */
 private val BARS = 160.dp
@@ -72,6 +58,15 @@ private val BARS = 160.dp
  */
 @Composable
 fun ContextBubble(vm: AppViewModel, onClose: () -> Unit) = Bubble(onClose) {
+    val room = LocalWindowInfo.current.containerSize.height
+    Column(
+        Modifier.width(bubbleRoom).heightIn(max = with(LocalDensity.current) { room.toDp() } - BARS).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) { Figures(vm, onClose) }
+}
+
+@Composable
+private fun Figures(vm: AppViewModel, onClose: () -> Unit) {
     val conversation = vm.conversation
     val here = conversation.current?.let { vm.local.isOpen(it.id) } == true
     val stats = vm.stats
@@ -167,49 +162,5 @@ fun took(time: Duration): String {
         seconds < 9.95 -> tr("%.1f s").format(seconds.coerceAtLeast(0.1))
         seconds < 59.5 -> tr("{} s", seconds.roundToInt())
         else -> seconds.roundToInt().let { tr("{} min {} s", it / 60, it % 60) }
-    }
-}
-
-/** A card just below what it is called in, pointing at it; a tap anywhere else or Back closes it. */
-@Composable
-private fun Bubble(onClose: () -> Unit, content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    val below = remember(density) { Below(density) }
-    val pointer = with(density) { POINTER.toPx() }
-    val corner = with(density) { CornerRadius(24.dp.toPx()) }
-    val shape = remember(below.pointsAt, pointer, corner) {
-        GenericShape { size, _ ->
-            addRoundRect(RoundRect(0f, pointer, size.width, size.height, corner))
-            moveTo(below.pointsAt - pointer, pointer)
-            lineTo(below.pointsAt, 0f)
-            lineTo(below.pointsAt + pointer, pointer)
-            close()
-        }
-    }
-    Popup(below, onClose, PopupProperties(focusable = true)) {
-        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
-            Column(
-                Modifier
-                    .width(min(320.dp, with(density) { LocalWindowInfo.current.containerSize.width.toDp() } - MARGIN * 2))
-                    .padding(top = POINTER)
-                    .heightIn(max = with(density) { LocalWindowInfo.current.containerSize.height.toDp() } - BARS)
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.Start,
-            ) { content() }
-        }
-    }
-}
-
-/** Places the bubble under its anchor, a [MARGIN] from the window's sides; [pointsAt] is the anchor's middle, across the bubble. */
-private class Below(private val density: Density) : PopupPositionProvider {
-    var pointsAt by mutableFloatStateOf(0f); private set
-
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val margin = with(density) { MARGIN.roundToPx() }
-        val x = anchorBounds.center.x.minus(popupContentSize.width / 2).coerceAtMost(windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
-        pointsAt = (anchorBounds.center.x - x).toFloat()
-        return IntOffset(x, anchorBounds.bottom)
     }
 }

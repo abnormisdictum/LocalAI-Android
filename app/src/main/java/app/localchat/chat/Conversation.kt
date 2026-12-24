@@ -377,7 +377,7 @@ class Conversation(
     suspend fun saveSettings(settings: ChatSettings) = current?.let { Chats.saveSettings(session.http, it.id, settings) }
 
     /** Puts the open chat in [projectId] ("" takes it out of its project); the server allows it only while no reply runs. */
-    fun moveTo(projectId: String) = current?.let { chat -> attempt { Projects.move(session.http, chat.id, projectId); list.load() } }
+    fun moveTo(projectId: String) = current?.let { chat -> attempt { list.move(chat, projectId) } }
 
     /** Sets the other projects the open chat reads from. */
     fun pull(projectIds: List<String>) = current?.let { chat -> attempt { Projects.pull(session.http, chat.id, projectIds); list.load() } }

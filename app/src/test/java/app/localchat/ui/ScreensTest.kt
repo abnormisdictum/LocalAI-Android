@@ -277,6 +277,33 @@ class ScreensTest {
         see(hasText("Hi there"))
     }
 
+    @Test fun aRowSaysWhatTheChatBelongsToAndWhatHappensInIt() {
+        answers["GET /api/chats/projects"] = """{"projects":[$GARDEN]}"""
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"},{"id":"c2","title":"Bread","model":"qwen-3"},{"id":"c3","title":"Roses","project_id":"p1"},{"id":"c4","title":"Taxes","running":true}]}"""
+        launch(chat = "c1")
+        fun row(title: String, line: String) = see(hasText(title) and hasText(line) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+        row("Bread", "qwen-3")
+        row("Roses", "Garden")
+        row("Taxes", "Thinking…")
+        app!!.onActivity { ViewModelProvider(it)[AppViewModel::class.java].chatList.finishedElsewhere("c2") }
+        row("Bread", "New message")
+    }
+
+    @Test fun holdingAChatOffersToMoveIt() {
+        answers["GET /api/chats/projects"] = """{"projects":[$GARDEN]}"""
+        answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"},{"id":"c2","title":"Bread","model":"llama-3"}]}"""
+        answers["PUT /api/chats/c2/project"] = "{}"
+        launch(chat = "c1")
+        val row = hasText("Bread") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+        see(row)
+        rule.onNode(row).performSemanticsAction(SemanticsActions.OnLongClick)
+        see(hasText("Duplicate") and hasAnyAncestor(isPopup()))
+        tap(hasText("Move"))
+        tap(hasText("Garden"))
+        rule.waitUntil(WAIT) { sent["PUT /api/chats/c2/project"]?.contains("p1") == true }
+        assertFalse(shown(hasText("Duplicate")))
+    }
+
     @Test fun theChatsCanBeNarrowedToAnAgents() {
         answers["GET /api/chats"] = """{"conversations":[{"id":"c1","title":"Trip","model":"llama-3"},{"id":"c2","title":"Bread","model":"llama-3","agent_id":"a1"}]}"""
         launch(chat = "c1")

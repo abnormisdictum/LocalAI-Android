@@ -173,6 +173,9 @@ internal fun colours(accentLight: Color?, accentDark: Color?, dark: Boolean): Co
 }
 
 /** Whether these are the dark colours. */
+/** What is new: the dot beside a chat with a message not seen yet, whatever the accent colour is. */
+val ColorScheme.news get() = if (isDark) Color(0xFF8AB4F8) else Color(0xFF1967D2)
+
 val ColorScheme.isDark get() = background.luminance() < 0.5f
 
 /** Whether black reads better on it than white. */
