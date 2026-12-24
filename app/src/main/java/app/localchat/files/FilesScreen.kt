@@ -281,8 +281,8 @@ private fun EntryMenu(http: Http, entry: Entry, listing: Remote<Listing>, undoin
     var asking by rememberSaveable { mutableStateOf("") }
     val here = listing.data ?: return
     val loss = Files.loss(entry)
-    val delete = { listing.act { undoing.offer(tr("Moved “{}” to the Trash.", entry.name), Files.delete(http, entry.path)) } }
-    val move = { to: String, text: String -> listing.act { undoing.offer(text, Files.move(http, entry.path, to)) } }
+    val delete: () -> Unit = { listing.act { undoing.offer(tr("Moved “{}” to the Trash.", entry.name), Files.delete(http, entry.path)) } }
+    val move: (String, String) -> Unit = { to, text -> listing.act { undoing.offer(text, Files.move(http, entry.path, to)) } }
     @Composable fun choice(label: String, icon: ImageVector, onClick: () -> Unit) =
         DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = { menu = false; onClick() })
     Box {

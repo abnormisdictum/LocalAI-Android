@@ -211,7 +211,7 @@ private fun Grid(columns: Int, modifier: Modifier, line: @Composable () -> Unit,
     layout(widths.sum(), heights.sum() + lines.sumOf { it.height }) {
         var y = 0
         placed.forEachIndexed { index, row ->
-            row.foldIndexed(0) { at, x, cell -> cell.placeRelative(x, y); x + widths[at] }
+            val _ = row.foldIndexed(0) { at, x, cell -> cell.placeRelative(x, y); x + widths[at] }
             y += heights[index]
             lines.getOrNull(index)?.let { it.placeRelative(0, y); y += it.height }
         }

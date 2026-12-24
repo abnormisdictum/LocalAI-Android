@@ -27,7 +27,7 @@ class Offer(val name: String, val size: Long, val host: String, private val resp
     fun open() = checkNotNull(response.body) { "The file is empty." }
 
     fun drop() {
-        runCatching { response.body?.close() }
+        val _ = runCatching { response.body?.close() }
     }
 }
 

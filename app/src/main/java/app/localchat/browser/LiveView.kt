@@ -271,7 +271,7 @@ private fun PageMenu(tab: Tab, onFind: () -> Unit, end: () -> Unit) = Box {
         item(tr("Forward"), tab.canGoForward) { tab.session.goForward(true) }
         item(tr("Find on this page"), tab.address.isNotEmpty(), onFind)
         item(tr("Copy address"), tab.address.isNotEmpty()) { copy(tab.address) }
-        item(tr("Open in your own browser"), tab.address.isNotEmpty()) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, tab.address.toUri())) } }
+        item(tr("Open in your own browser"), tab.address.isNotEmpty()) { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, tab.address.toUri())) } }
         HorizontalDivider()
         item(tr("Close the browser"), true, end)
     }

@@ -262,7 +262,7 @@ private fun MemoryTab(vm: AppViewModel, project: Project) {
     val memory = rememberRemote { Projects.memory(http, project.id) }
     var editing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var naming by remember { mutableStateOf(false) }
-    val open = { file: String -> memory.act { editing = file to Projects.memoryText(http, project, file) } }
+    val open: (String) -> Unit = { file -> memory.act { editing = file to Projects.memoryText(http, project, file) } }
     Hint(tr("A short index that every chat in the project reads, and topic files it reads when needed. Changes apply to every chat in this project."))
     Status(memory)
     val data = memory.data ?: return

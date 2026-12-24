@@ -49,7 +49,7 @@ class InboxTest {
             asked += "${call.requestMethod} $path " + call.requestBody.reader().readText()
             if (path.endsWith("/events")) {
                 call.sendResponseHeaders(200, 0)
-                runCatching {
+                val _ = runCatching {
                     while (true) {
                         val event = events.poll(100, TimeUnit.MILLISECONDS)
                         if (event == "") break

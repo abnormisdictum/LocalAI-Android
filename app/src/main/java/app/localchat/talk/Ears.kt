@@ -125,7 +125,7 @@ class OverTalk(private val detector: VoiceDetector, private val aboveNoise: Bool
         return speech.size >= SECOND && speech.size % HALF_SECOND == 0 && VoicePrint.same(prints.print(speech.flatten()), mine)
     }
 
-    private fun List<FloatArray>.flatten() = FloatArray(sumOf { it.size }).also { all -> fold(0) { at, part -> part.copyInto(all, at); at + part.size } }
+    private fun List<FloatArray>.flatten() = FloatArray(sumOf { it.size }).also { all -> val _ = fold(0) { at, part -> part.copyInto(all, at); at + part.size } }
 
     private companion object {
         /** Microphone frames are a tenth of a second. */

@@ -151,7 +151,7 @@ abstract class BundlePinned : DefaultTask() {
 
 val bundlePinned = tasks.register<BundlePinned>("bundlePinned") {
     // The in-chat browser's ad blockers.
-    files.put("ublock", "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi 5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a extension")
+    files.put("ublock", "https://github.com/gorhill/uBlock/releases/download/1.78.2/uBlock0_1.78.2.firefox.signed.xpi 8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe extension")
     files.put("decentraleyes", "https://addons.mozilla.org/firefox/downloads/file/5366947/decentraleyes-3.0.3.xpi 08e61692f6efa3cbaa786c87f47e3c0633ccc68b8bc36999ae2dc77545bacca0 extension")
     // LocalAI's logo from its repository, pinned to one commit: the launcher icon and the fallback logo in the app.
     files.put("logo", "https://raw.githubusercontent.com/mudler/LocalAI/b231ec0ec3618ffc32981df1731eefc9628cae5c/core/http/static/logo.png 37a6fee1f472d71ff53aa04acbf621e805c89ab179933c1015663a5af84ebe19 drawable-nodpi/brand_logo.png")
@@ -206,13 +206,13 @@ dependencies {
     implementation("io.github.huarangmeng:latex-fonts-katex:1.9.1")
     // Draws the QR code that pairs a device.
     implementation("com.google.zxing:core:3.6.0")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // Firefox's engine for the in-chat browser (arm64 phones only, to keep the app small).
     // Google Play services (used only for passkeys) is left out: the browser never talks to Google's services.
     // The speech engine for talk mode (wake phrase, voice detection, speech to text, voice), fetched and pinned by bundlePinned.
     implementation(files(bundlePinned.flatMap { it.libsDir.file("sherpa-onnx.aar") }))
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261214154921") {
+    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261218144139") {
         exclude(group = "com.google.android.gms")
     }
 

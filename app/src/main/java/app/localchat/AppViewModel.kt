@@ -414,7 +414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) feedback.report {
             val now = runCatching { saveLocal(chat.id) }
             if (session.background && words != null && !visible) alerts.local(now.getOrNull() ?: chat, words, needsYou = false)
-            now.getOrThrow()
+            val _ = now.getOrThrow()
         }
     }
 
