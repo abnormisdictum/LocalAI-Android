@@ -53,6 +53,8 @@ import app.localchat.projects.Project
 import app.localchat.projects.ProjectList
 import app.localchat.projects.Projects
 import app.localchat.projects.ToolLists
+import app.localchat.ratings.RatingBook
+import app.localchat.ratings.Ratings
 import app.localchat.settings.Settings
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -87,6 +89,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onClose = ::closeBrowser,
     )
     val conversation = Conversation(session, chatList, feedback, viewModelScope, local = local::unsaved, localWork = local::working, usual = { setups.default })
+
+    /** What the person thinks of the open chat's replies. */
+    val ratings = RatingBook(session, feedback)
 
     /** What the open chat shows: its lines, and the answer being written on this phone. */
     val lines get() = conversation.lines + conversation.current?.let { local.writing(it.id) }.orEmpty()
@@ -333,6 +338,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         local.close(chat.id)
         chatList.delete(chat)
         if (chat.id == conversation.current?.id) conversation.newChat()
+        Ratings.forget(session.http, chat.id)
     }
 
     fun move(chat: Chat, projectId: String) = feedback.attempt { chatList.move(chat, projectId) }
@@ -433,6 +439,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chatList.replaced(chat, saved.id)
         chatList.load()
         if (chatList.chats.any { it.id == chat }) feedback.notice = tr("What was said with this phone's help is its own chat now, “{}”. The one you started from is unchanged.", saved.title)
+        else feedback.report {
+            Ratings.move(session.http, chat, saved.id)
+            if (conversation.current?.id == saved.id) ratings.open(saved.id)
+        }
     }
 
     override fun onCleared() {

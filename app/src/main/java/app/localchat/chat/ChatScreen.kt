@@ -102,6 +102,9 @@ import app.localchat.core.webPage
 import app.localchat.inbox.Ask
 import app.localchat.projects.ProjectPicker
 import app.localchat.projects.ago
+import app.localchat.ratings.Rating
+import app.localchat.ratings.RatingSheet
+import app.localchat.ratings.Said
 import app.localchat.server.ModelPicker
 import app.localchat.settings.Reading
 import app.localchat.talk.TalkThreadList
@@ -139,6 +142,7 @@ fun ChatScreen(vm: AppViewModel, onGo: (Page) -> Unit) {
     var tools by remember { mutableStateOf(false) }
     // The voice and the microphone belong to the chat on screen.
     DisposableEffect(vm.conversation.current?.id) { onDispose { vm.readAloud.stop(); vm.dictation.finish() } }
+    LaunchedEffect(vm.conversation.current?.id) { vm.ratings.open(vm.conversation.current?.id) }
     val typing = Commands.looksLike(vm.draft.text) && vm.canAttach
     LaunchedEffect(typing, vm.conversation.current?.id) { if (typing) vm.feedback.report { vm.commands.load() } }
     // Everything before the last message of yours stays as it is while a reply is written, so it isn't grouped again.
@@ -348,6 +352,9 @@ private fun Messages(vm: AppViewModel, rows: List<ChatRow>, list: LazyListState,
     if (!following && list.canScrollForward) Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding() + 12.dp), contentAlignment = Alignment.BottomCenter) {
         ElevatedAssistChip(onClick = { following = true }, label = { Text(tr("Newest")) }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(AssistChipDefaults.IconSize)) })
     }
+    vm.ratings.asked?.let { rating ->
+        vm.conversation.current?.let { RatingSheet(vm, it, rating, again = !busy && draft(vm, shown, shown.lastIndex)?.sameReply(rating) == true) }
+    }
     lines.firstOrNull { it.seq == editing }?.let { line ->
         AskText(
             tr("Edit message"), tr("Message"), Icons.Outlined.Edit, initial = Quotes.split(line.text).second, action = tr("Send"), lines = 4,
@@ -379,7 +386,7 @@ private fun Thinking(vm: AppViewModel, turns: List<Turn>, busy: Boolean, opened:
 
 /**
  * What one message or reply offers. Everyone can copy; editing, writing again and forking need it to be
- * saved on the server and no reply running; replying needs it saved. A reply forks from its last saved
+ * saved on the server and no reply running; replying and rating need it saved. A reply forks from its last saved
  * line. Chats that run on this phone keep their new lines here until they are saved, so they offer copy only.
  * [onShow] scrolls to a turn, for a quote to show where it came from; [onThinking] opens or folds a
  * reply's steps, [thinkingOpen] while they show.
@@ -393,6 +400,7 @@ private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, thinking
     val quoted = (turn as? Turn.Asked)?.let { Quotes.split(it.line.text).first }
     val answer = (turn as? Turn.Answered)?.text?.trim().orEmpty()
     val last = onServer && turn is Turn.Answered && index == shown.lastIndex
+    val draft = if (saved) draft(vm, shown, index) else null
     return MessageActions(
         readAloud = { vm.readAloud.toggle(answer) }.takeIf { answer.isNotEmpty() },
         reading = answer.isNotEmpty() && vm.readAloud.reading == answer,
@@ -401,11 +409,34 @@ private fun actionsFor(vm: AppViewModel, shown: List<Turn>, index: Int, thinking
         goOn = vm.conversation::goOn.takeIf { last },
         fork = { vm.conversation.fork(line); Unit }.takeIf { onServer },
         reply = replyTo(shown, index)?.let { reply -> { vm.conversation.replying = reply } }.takeIf { saved },
+        rate = draft?.let { { good -> rate(vm, it, good) } },
+        rated = draft?.let(vm.ratings::of)?.good,
         showQuoted = quoted?.let { quote -> shown.take(index).indexOfLast { Quotes.matches(quote, words(it)) } }?.takeIf { it >= 0 }?.let { at -> { onShow(at) } },
         thinking = onThinking.takeIf { turn is Turn.Answered && turn.steps.isNotEmpty() },
         thinkingOpen = thinkingOpen,
     )
 }
+
+/** A thumb was tapped: it rates the reply. The same one again takes that back, or for a bad reply asks once more what was wrong. */
+private fun rate(vm: AppViewModel, draft: Rating, good: Boolean) {
+    val chat = vm.conversation.current ?: return
+    val before = vm.ratings.of(draft)
+    when {
+        before?.good != good -> draft.copy(good = good).let { vm.ratings.rate(chat, it); if (!good) vm.ratings.asked = it }
+        good -> vm.ratings.takeBack(chat, before)
+        else -> vm.ratings.asked = before
+    }
+}
+
+/** A rating of the reply at [index], still to be given; null for anything that isn't a finished answer. */
+private fun draft(vm: AppViewModel, shown: List<Turn>, index: Int): Rating? {
+    val answer = (shown.getOrNull(index) as? Turn.Answered)?.answer?.text?.trim()?.ifEmpty { null } ?: return null
+    val before = shown.take(index).filter { it is Turn.Asked || it is Turn.Answered }.map { Said(if (it is Turn.Asked) "user" else "assistant", words(it).trim()) }
+    return Rating(good = true, before.filter { it.text.isNotEmpty() }.takeLast(SAID_BEFORE), answer, vm.conversation.current?.model.orEmpty())
+}
+
+/** How many messages before a reply its rating keeps, to tell what it was about. */
+private const val SAID_BEFORE = 7
 
 /** The line a turn is saved up to on the server: a message itself, or a reply's last saved line (seq 0 while none is). */
 private fun savedLine(turn: Turn) = when (turn) {

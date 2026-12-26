@@ -6,6 +6,7 @@ import app.localchat.core.Body
 import app.localchat.core.Http
 import app.localchat.core.ServerError
 import app.localchat.core.Upload
+import app.localchat.core.all
 import app.localchat.core.changes
 import app.localchat.core.objects
 import app.localchat.core.optional
@@ -25,7 +26,7 @@ import org.json.JSONObject
 /**
  * A file or [folder] of the person's on the server. [path] starts at their home, which is "/".
  * [managed] names what LocalAI keeps there ("" for the person's own); [conflict] is the file it
- * is another version of, when two were saved at once.
+ * is another version of, when two were saved at once; [version] counts its changes.
  */
 data class Entry(
     val path: String,
@@ -35,6 +36,7 @@ data class Entry(
     val modified: String = "",
     val managed: String = "",
     val conflict: String = "",
+    val version: Long = 0,
 )
 
 /** What a folder holds; [limit] is the largest file the server takes, in bytes (0 for any). */
@@ -250,6 +252,46 @@ object Files {
         return bytes.decodeToString(0, minOf(bytes.size, TEXT_LIMIT)).let { if (cut) it.trimEnd('\uFFFD') else it } to cut
     }
 
+    /** What [folder] holds; null when there is none. */
+    suspend fun find(http: Http, folder: String): Listing? = try {
+        list(http, folder)
+    } catch (refused: ServerError) {
+        if (refused.code == 404) null else throw refused
+    }
+
+    suspend fun has(http: Http, path: String) = entry(http, path) != null
+
+    private suspend fun entry(http: Http, path: String) = find(http, parent(path))?.entries?.find { it.path == path }
+
+    /** The whole text of a file the app keeps itself; null when there is none. */
+    suspend fun read(http: Http, path: String): String? = try {
+        http.call("GET", at("/content", path)) { it.all(OWN_LIMIT).decodeToString() }
+    } catch (refused: ServerError) {
+        if (refused.code == 404) null else throw refused
+    }
+
+    /**
+     * Writes what [change] makes of the text file at [path] ("" while there is none). The server keeps both
+     * when it was changed on the way, by a model or another phone: ours then goes, and is made again from the newest.
+     */
+    suspend fun change(http: Http, path: String, change: (String) -> String) {
+        repeat(TRIES) {
+            val base = entry(http, path)?.version // before the text, so a change between the two is noticed
+            val text = if (base == null) "" else read(http, path).orEmpty()
+            val next = change(text)
+            if (next == text) return
+            val saved = http.call("PUT", at("/content", path) + base?.let { "&base=$it" }.orEmpty(), Body.Text(next, "application/octet-stream")) { JSONObject(it.bufferedReader().readText()) }
+            if (saved.text("conflict_of").isEmpty()) return
+            http.delete(at("", saved.getString("path")))
+        }
+        error(tr("“{}” is being changed by something else on your server. Please try again.", name(path)))
+    }
+
+    private const val TRIES = 3
+
+    /** The largest file the app keeps itself. */
+    private const val OWN_LIMIT = 25 shl 20
+
     /** An office document's words and tables. */
     suspend fun paper(http: Http, path: String): Paper = paper(http.get(at("/preview", path)))
 
@@ -296,7 +338,7 @@ object Files {
 
     private fun entry(json: JSONObject) = Entry(
         json.getString("path"), json.text("name"), json.text("kind") == "dir", json.optLong("size"),
-        json.text("modified"), json.text("managed"), json.text("conflict_of"),
+        json.text("modified"), json.text("managed"), json.text("conflict_of"), json.optLong("version"),
     )
 
     private fun hit(json: JSONObject) = FileHit(

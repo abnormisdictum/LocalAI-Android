@@ -618,6 +618,35 @@ class ScreensTest {
         assertTrue(end())
     }
 
+    @Test fun aThumbRatesAReplyAndAsksOnlyWhenItWasBad() {
+        answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Hi there"},{"seq":2,"role":"assistant","text":"Hello Sam"}]}"""
+        answers["GET /api/chats/c1/tools"] = """{"memory":{"on":true}}"""
+        answers["GET /api/chats/memory"] = """{"provider":"builtin"}"""
+        answers["PUT /api/chats/files/content"] = "{}"
+        launch(chat = "c1")
+        tap(hasContentDescription("Good reply"))
+        written { "\"label\": true" in it }
+        assertFalse(shown(hasText("What was wrong?")))
+        tap(hasContentDescription("Bad reply"))
+        see(hasText("What was wrong?"))
+        written { "\"label\": false" in it }
+        tap(hasText("Too long"))
+        see(hasText("Remember this"))
+        assertFalse(shown(hasText("Keep answers short.")))
+        rule.onNode(hasText("Remember this") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).performSemanticsAction(SemanticsActions.OnClick)
+        see(hasText("Keep answers short."))
+        tap(hasText("Done"))
+        written { it == "- replies: Keep answers short.\n" }
+        rule.waitUntil(WAIT) { !shown(hasText("What was wrong?")) }
+    }
+
+    @Test fun ratingsAreInTheLibrary() {
+        launch()
+        tap(hasText("Library"))
+        tap(hasText("Ratings"))
+        see(hasText("Nothing yet. Tap a thumb under a reply to rate it."))
+    }
+
     @Test fun codeHasItsOwnCopyButton() {
         answers["GET /api/chats/c1/messages"] = """{"messages":[{"seq":1,"role":"user","text":"Sort"},{"seq":2,"role":"assistant","text":"Use this:\n\n```python\npeople.sort()\n```\n\nDone."}]}"""
         launch(chat = "c1")
@@ -884,6 +913,9 @@ class ScreensTest {
     private fun shown(what: SemanticsMatcher) = rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
 
     private fun see(what: SemanticsMatcher) = rule.waitUntil(WAIT) { shown(what) }
+
+    /** Waits until a file as [right] is saved; that takes several calls, and between them the app needs its turn. */
+    private fun written(right: (String) -> Boolean) = rule.waitUntil(WAIT) { rule.waitForIdle(); sent["PUT /api/chats/files/content"]?.let(right) == true }
 
     private fun tap(what: SemanticsMatcher) {
         val button = what and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and !hasSetTextAction()
