@@ -85,6 +85,16 @@ fun AlertsPanel(alerts: Alerts) = Panel(tr("Notifications"), Icons.Outlined.Noti
     }
 }
 
+/** Shown with something that needs notifications, while they are off: the switch for them and what it means. */
+@Composable
+fun NeedsAlerts(alerts: Alerts) {
+    val switch = rememberAlertSwitch(alerts)
+    if (switch.refused) return BlockedByAndroid()
+    if (alerts.on) return
+    SwitchRow(tr("Notify me on this phone"), tr("It needs notifications, which are off."), Icons.Outlined.NotificationsOff, on = false, onSet = switch.set)
+    Hint(ALERTS_COST)
+}
+
 /** The way to Android's own switch for the app's notifications, which is off. */
 @Composable
 fun BlockedByAndroid() {

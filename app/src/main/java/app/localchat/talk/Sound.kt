@@ -57,6 +57,8 @@ object Mic {
     /** True while a talk or the speech service listens. */
     val busy: Flow<Boolean> = users.map { it > 0 }.distinctUntilChanged()
 
+    val held get() = users.value > 0
+
     /** Runs [block] with the microphone held. */
     suspend fun <T> use(block: suspend () -> T): T {
         users.update { it + 1 }

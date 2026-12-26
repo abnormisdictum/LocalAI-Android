@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import app.localchat.agents.Agents
 import app.localchat.chat.Chat
 import app.localchat.chat.Chats
+import app.localchat.chat.ReadAloud
 import app.localchat.chat.Standing
 import app.localchat.chat.Thinking
 import app.localchat.chat.Titles
@@ -36,6 +37,9 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,9 +60,10 @@ private const val TICK_MS = 3_000L
  * by talking over it or tapping, as they chose. Whoever they talked with last answers. A talk opened
  * on a thread ([threadId]) carries on there; otherwise it carries on in the last thread with whoever
  * answers while that is recent, or starts a new one. With [live] settings it is held in the app's own chat
- * [threadId] instead, and leaves Talk's settings and threads alone. Nothing of the conversation is kept on the phone.
+ * [threadId] instead, and leaves Talk's settings and threads alone. When it [speaksFirst], it begins by
+ * reading that chat's last answer aloud. Nothing of the conversation is kept on the phone.
  */
-class Talk(private val context: Context, private val scope: CoroutineScope, private val threadId: String? = null, private val live: TalkSettings? = null) {
+class Talk(private val context: Context, private val scope: CoroutineScope, private val threadId: String? = null, private val live: TalkSettings? = null, private val speaksFirst: Boolean = false) {
     enum class Phase { STARTING, LISTENING, THINKING, ANSWERING, DONE }
 
     /** How a reply ended: in full, in full with the model ending the talk (a goodbye), or stopped by the person's voice or a tap. */
@@ -99,6 +104,15 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     /** The model said goodbye and it was read aloud: the talk is over, and its window closes by itself. */
     var saidGoodbye by mutableStateOf(false); private set
 
+    /** Whether the answer the talk began with was read aloud to its end. */
+    private var begunAloud by mutableStateOf(false)
+
+    /** Whether nothing is left to see or say, so that the window closes by itself (hands-free, as when driving): a goodbye was heard, or nobody said anything and nothing went wrong or stayed unread. */
+    val over get() = phase == Phase.DONE && problem == null && (saidGoodbye || heard.isEmpty() && (reply.isEmpty() || begunAloud))
+
+    /** Whether it is held in a chat of the app, with whoever that chat talks to. */
+    val inChat get() = live != null
+
     /** The thread this talk is in, once known. */
     var thread by mutableStateOf<Chat?>(null); private set
 
@@ -121,6 +135,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     /** Goes with what is said next. */
     private var pictures = emptyList<Upload>()
 
+    /** Whether the talk has said what it [speaksFirst] about; it says it once. */
+    private var begun = false
+
     private var job: Job? = null
     private var speaking: Job? = null
     private var ticking: Job? = null
@@ -140,6 +157,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
             problem = null
             note = null
             saidGoodbye = false
+            begunAloud = false
             phase = Phase.STARTING
             run()
         }
@@ -217,8 +235,9 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         val engines = Engines.get(context, settings)
         val mine = if (settings.onlyMyVoice) VoicePrint.load(context) else null
         val prints = mine?.let { VoicePrint.Maker(VoiceModels.folder(context, Stage.SPEAKER)) }
+        fun overTalk() = if (settings.talkOver) OverTalk(detector, settings.ignoreBackground, mine, prints) else null
         try {
-            var fresh = true
+            var fresh = begin(mic, engines, overTalk()) != Ending.VOICE
             while (true) {
                 phase = Phase.LISTENING
                 val speech = listen(mic, detector, fresh) ?: break
@@ -227,8 +246,7 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
                 heard = engines.hearing.await().text(speech)
                 fresh = true
                 if (heard.isBlank()) continue // a cough or a door: keep listening
-                val overTalk = if (settings.talkOver) OverTalk(detector, settings.ignoreBackground, mine, prints) else null
-                val ending = answer(heard, mic, engines, overTalk)
+                val ending = answer(heard, mic, engines, overTalk())
                 // Something that waits on a spoken answer keeps the talk listening.
                 if (ending == Ending.GOODBYE || (ending == Ending.FULL && !settings.keepGoing && asks.none { it.open && !it.web })) break
                 fresh = ending != Ending.VOICE // talked over: their words are already being heard
@@ -241,6 +259,33 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
                 Engines.idle(keep = settings.alwaysListen)
             }
         }
+    }
+
+    /**
+     * Reads the chat's last answer aloud, for a talk that [speaksFirst]; the person stops it as they stop
+     * a reply. A chat that an automation started has no instructions yet for being spoken with, so it gets Talk's.
+     */
+    private suspend fun begin(mic: ReceiveChannel<FloatArray>, engines: Engines.Loaded, overTalk: OverTalk?): Ending = coroutineScope {
+        val chat = thread?.takeIf { speaksFirst && !begun } ?: return@coroutineScope Ending.FULL
+        begun = true
+        phase = Phase.ANSWERING
+        model = Doing.Thinking
+        val answer = Chats.lines(connection, chat.id).lastOrNull { it.role == "assistant" }?.text.orEmpty()
+        reply = visible(answer)
+        model = null
+        if (chat.automated) launch { val _ = runCatching { prepare(chat) } }
+        voice = Doing.Voicing.takeIf { settings.readAloud } // it may still have to load
+        val speaker = speaker(engines).also { if (it == null) voice = null }
+        untilStopped(speaker, mic, overTalk) {
+            speaker?.let { voice -> launch { say(voice, answer, ReadAloud::pieces) }.also { speaking = it }.run { join(); begunAloud = !isCancelled } }
+            waiting(chat, speaker)
+        }
+    }
+
+    /** Sets [chat] to Talk's instructions, unless it has its own. */
+    private suspend fun prepare(chat: Chat) {
+        val now = Chats.settings(connection, chat.id)
+        if (now.systemPrompt.isBlank()) Chats.saveSettings(connection, chat.id, now.copy(systemPrompt = settings.prompt.systemPrompt))
     }
 
     /** [hear] what is said next; a [fresh] listen forgets what the microphone heard meanwhile. */
@@ -272,25 +317,15 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         val settles = settling(text)
         phase = Phase.ANSWERING
         val speaker = speaker(engines)
-        while (taps.tryReceive().isSuccess) continue // a tap before this reply doesn't stop it
         val ending = untilEnded(chat) {
-            val stopped = CompletableDeferred<Ending>()
-            ticking = if (settings.thinkingSound && speaker != null) launch { tickWhileWaiting() } else null
-            val jobs = listOfNotNull(
-                ticking,
-                launch {
-                    if (settles == null) follow(Reply.to(connection, chat.id, text, pictures.also { pictures = emptyList() }), speaker)
-                    else {
-                        settles()
-                        follow(Reply.after(connection, chat.id), speaker, said = tr("Okay."))
-                    }
-                    waiting(chat, speaker)
-                    stopped.complete(if (Spoken.ends(reply)) Ending.GOODBYE else Ending.FULL)
-                },
-                overTalk?.takeIf { speaker != null }?.let { launch { while (!it.heard(mic.receive())) continue; stopped.complete(Ending.VOICE) } },
-                if (settings.tapToInterrupt) launch { taps.receive(); stopped.complete(Ending.TAP) } else null,
-            )
-            stopped.await().also { jobs.forEach(Job::cancel) }
+            untilStopped(speaker, mic, overTalk) {
+                if (settles == null) follow(Reply.to(connection, chat.id, text, pictures.also { pictures = emptyList() }), speaker)
+                else {
+                    settles()
+                    follow(Reply.after(connection, chat.id), speaker, said = tr("Okay."))
+                }
+                waiting(chat, speaker)
+            }.let { if (it == Ending.FULL && Spoken.ends(reply)) Ending.GOODBYE else it }
         }
         if (ending != Ending.FULL) { val _ = runCatching { Chats.stop(connection, chat.id) } }
         if (ending == Ending.VOICE) note = tr("Stopped: it heard you talk.")
@@ -299,6 +334,20 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         if (live == null) threads.remember(target, chat)
         if (isNew) name(chat)
         return ending
+    }
+
+    /** Runs [reading], which shows something and reads it with [speaker], until it is done or the person stops it: [overTalk] hears them, or they tap. */
+    private suspend fun untilStopped(speaker: Voice?, mic: ReceiveChannel<FloatArray>, overTalk: OverTalk?, reading: suspend CoroutineScope.() -> Unit): Ending = coroutineScope {
+        while (taps.tryReceive().isSuccess) continue // a tap before this doesn't stop it
+        val stopped = CompletableDeferred<Ending>()
+        ticking = if (settings.thinkingSound && speaker != null) launch { tickWhileWaiting() } else null
+        val jobs = listOfNotNull(
+            ticking,
+            launch { coroutineScope(reading); stopped.complete(Ending.FULL) },
+            overTalk?.takeIf { speaker != null }?.let { launch { while (!it.heard(mic.receive())) continue; stopped.complete(Ending.VOICE) } },
+            if (settings.tapToInterrupt) launch { taps.receive(); stopped.complete(Ending.TAP) } else null,
+        )
+        stopped.await().also { jobs.forEach(Job::cancel) }
     }
 
     /**
@@ -310,24 +359,26 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
         if (isLocked(context)) return null
         val ask = asks.firstOrNull { it.open && !it.web && (it.reply != null || it.voice) } ?: return null
         ask.reply?.let { call -> return { connection.answer(call, heard); settled(ask) } }
-        val call = saysYes(heard)?.let { if (it) ask.yes else ask.no } ?: return null
-        return { connection.answer(call); settled(ask) }
+        val yes = saysYes(heard) ?: return null
+        val call = (if (yes) ask.yes else ask.no) ?: return null
+        return { connection.answer(call); settled(ask, yes) }
     }
 
     /** Answers [ask] with yes or no, from a tap on the talk sheet. */
-    fun decide(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle(ask) { connection.answer(call) } }
+    fun decide(ask: Ask, yes: Boolean) = (if (yes) ask.yes else ask.no)?.let { call -> settle(ask, yes) { connection.answer(call) } }
 
     /** Answers [ask], a question, with typed [words]. */
     fun decide(ask: Ask, words: String) = ask.reply?.let { call -> settle(ask) { connection.answer(call, words) } }
 
-    /** [ask] no longer waits; a tap and a voice may say so at the same time. */
-    @Synchronized private fun settled(ask: Ask) {
+    /** [ask] no longer waits; a tap and a voice may say so at the same time. An automation it said [yes] to calls back, when the person chose that. */
+    @Synchronized private fun settled(ask: Ask, yes: Boolean = false) {
         asks = asks - ask
+        if (yes && settings.callBack) ask.automation?.let { store.saveCaller(TalkStore.server(settings), it, may = true) }
     }
 
-    private fun settle(ask: Ask, call: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
+    private fun settle(ask: Ask, yes: Boolean = false, call: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
         runCatching { check(!isLocked(context)) { UNLOCK }; call() }
-            .onSuccess { settled(ask) }
+            .onSuccess { settled(ask, yes) }
             .onFailure { problem = Errors.describe(it, settings.advanced) }
     }
 
@@ -390,14 +441,15 @@ class Talk(private val context: Context, private val scope: CoroutineScope, priv
     /** [text] without its thinking, as shown. */
     private fun visible(text: String) = Thinking.split(text, settings.thinkTags).filterNot { it.thinking }.joinToString("\n\n") { it.text.trim() }.trim()
 
-    /** Reads [text] aloud (its thinking, Markdown and the end marker left out). If the voice fails, the text stays and says why. */
-    private suspend fun say(voice: Voice, text: String) {
+    /** Reads [text] aloud (its thinking, Markdown and the end marker left out), [cut] into pieces of which the next is made while one is heard. If the voice fails, the text stays and says why. */
+    private suspend fun say(voice: Voice, text: String, cut: (String) -> List<String> = ::listOf) {
         val words = Spoken.text(visible(text)).ifEmpty { return }
         try {
             this.voice = Doing.Voicing
-            val speech = voice.speech(words)
-            this.voice = Doing.Reading
-            play(speech)
+            cut(words).asFlow().map(voice::speech).buffer(1).collect {
+                this.voice = Doing.Reading
+                play(it)
+            }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {

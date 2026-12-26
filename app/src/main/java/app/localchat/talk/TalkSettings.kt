@@ -64,6 +64,10 @@ data class TalkSettings(
     val tapToInterrupt: Boolean = true,
     /** A talk started within this many minutes of a thread's last message carries on in it; 0 always starts a new one. */
     val continueMinutes: Int = 30,
+    /** Whether an agent that starts a talk begins to speak by itself when it can; otherwise it rings and waits for a tap. */
+    val speakAtOnce: Boolean = false,
+    /** Whether an automation that the person agrees to in a talk starts a talk when it has run. */
+    val callBack: Boolean = true,
     val advanced: Boolean = false,
     val serverStt: String = "",
     val serverTts: String = "",
@@ -97,7 +101,7 @@ data class TalkSettings(
         .put("onPhone", onPhone).put("readAloud", readAloud).put("thinkingSound", thinkingSound).put("phoneVoice", phoneVoice).put("serverVoice", serverVoice).put("speed", speed.toDouble())
         .put("alwaysListen", alwaysListen).put("wakePhrase", wakePhrase).put("onLockScreen", onLockScreen)
         .put("talkOver", talkOver).put("ignoreBackground", ignoreBackground).put("onlyMyVoice", onlyMyVoice).put("tapToInterrupt", tapToInterrupt)
-        .put("continueMinutes", continueMinutes)
+        .put("continueMinutes", continueMinutes).put("speakAtOnce", speakAtOnce).put("callBack", callBack)
         .put("advanced", advanced).put("serverStt", serverStt).put("serverTts", serverTts).put("sources", JSONObject(sources.mapKeys { it.key.folder }))
         .put("pauseMs", pauseMs).put("sensitivity", sensitivity.toDouble()).put("keepGoing", keepGoing)
         .put("thinkOpen", thinkOpen).put("thinkClose", thinkClose)
@@ -145,6 +149,8 @@ data class TalkSettings(
                 onlyMyVoice = json.optBoolean("onlyMyVoice", d.onlyMyVoice),
                 tapToInterrupt = json.optBoolean("tapToInterrupt", d.tapToInterrupt),
                 continueMinutes = json.optInt("continueMinutes", d.continueMinutes).coerceIn(0, 120),
+                speakAtOnce = json.optBoolean("speakAtOnce", d.speakAtOnce),
+                callBack = json.optBoolean("callBack", d.callBack),
                 advanced = json.optBoolean("advanced", d.advanced),
                 serverStt = json.text("serverStt"),
                 serverTts = json.text("serverTts"),

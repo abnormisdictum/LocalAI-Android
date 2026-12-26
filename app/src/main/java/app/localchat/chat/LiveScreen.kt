@@ -72,7 +72,7 @@ fun LiveScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val talk = remember(id) {
-        Talk(context.applicationContext, scope, id, chatSpeech(TalkStore.of(context).load(), vm.session.config).copy(serverUrl = vm.session.config.baseUrl, apiKey = vm.session.config.apiKey, headers = vm.session.config.headers, awayUrl = vm.session.config.away, model = "", agentId = "", keepGoing = true))
+        Talk(context.applicationContext, scope, id, chatTalk(TalkStore.of(context).load(), vm.session.config))
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) talk.start() else onBack() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { talk.show(context.contentResolver.pending(it).upload(context.contentResolver)) } }

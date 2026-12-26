@@ -28,7 +28,7 @@ import org.json.JSONObject
  * A conversation kept on the server. [updated] is its last change as ISO-8601 text, when the server
  * says; [agentId] is set when it talks to a saved agent; [projectId] when it is in one of the person's
  * projects, and [pulled] the other projects it reads from; [origin] says what started it when that wasn't
- * the person (trigger, connector, job, page or addon); [running] while a reply is being written; [window] is the context window it runs with, in
+ * the person (trigger, connector, job, page or addon), and [originId] which one; [running] while a reply is being written; [window] is the context window it runs with, in
  * tokens (0 when unknown, and in the chat list).
  */
 data class Chat(
@@ -42,6 +42,7 @@ data class Chat(
     val projectId: String = "",
     val pulled: List<String> = emptyList(),
     val origin: String = "",
+    val originId: String = "",
 ) {
     /** Started by an automation or another app rather than by the person. */
     val automated get() = origin.isNotEmpty() && origin != "person"
@@ -188,6 +189,9 @@ object Chats {
 
     /** The chats of one of the person's projects, newest first. */
     suspend fun inProject(http: Http, projectId: String) = conversations(http, Http.path("$BASE/projects", projectId) + "/chats?limit=200")
+
+    /** The latest chats that automations started. */
+    suspend fun ofAutomations(http: Http) = conversations(http, "$BASE?origin=trigger&limit=50")
 
     private suspend fun conversations(http: Http, path: String) = http.get(path).objects("conversations").map(::chat)
 
@@ -347,5 +351,6 @@ object Chats {
         projectId = json.text("project_id"),
         pulled = json.texts("pulled_projects"),
         origin = json.text("origin"),
+        originId = json.text("origin_id"),
     )
 }

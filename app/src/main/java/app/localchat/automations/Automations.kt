@@ -57,6 +57,9 @@ data class Automation(
     val last: Run? = null,
     val flow: Flow? = null,
 ) {
+    /** Whether its answers come to the inbox with a chat of their own, so that a talk can start with one. */
+    val canTalk get() = id.isNotEmpty() && flow == null && !reminds && place.inbox && report != Report.PROBLEM
+
     /** What tells it apart from every other one. */
     val key get() = id.ifEmpty { flow?.id.orEmpty() }
 }
@@ -105,7 +108,7 @@ enum class Report(val value: String, private val words: String) {
     val label get() = tr(words)
 }
 
-/** An automation as its form holds it. [id] is "" for a new one, which [start] says the kind of; [steps] when a flow does the work. */
+/** An automation as its form holds it. [id] is "" for a new one, which [start] says the kind of; [steps] when a flow does the work. [talks], whether it may start a talk, is kept on this phone alone. */
 data class AutomationDraft(
     val id: String = "",
     val name: String = "",
@@ -124,7 +127,11 @@ data class AutomationDraft(
     val on: Boolean = true,
     val steps: Boolean = false,
     val reminds: Boolean = false,
+    val talks: Boolean = false,
 ) : Serializable {
+    /** Whether its answers come in a way that a talk can start with (see [Automation.canTalk]). */
+    val canTalk get() = !steps && !reminds && place.inbox && report != Report.PROBLEM
+
     /** What is missing about when it runs; null when nothing is. */
     val whenProblem
         get() = when {

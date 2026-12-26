@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"Mudou para “{}”",
 "Turning to another page":"Mudando para outra página",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"Até {} páginas podem ficar abertas. Todas se fecham, e são esquecidas, com o navegador.",
-"{} pages open":"{} páginas abertas"
+"{} pages open":"{} páginas abertas",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"Dica: peça uma resposta curta em frases simples. Ela é lida em voz alta.",
+"Wants to talk":"Quer conversar",
+"Agents that want to talk":"Agentes que querem conversar",
+"It needs notifications, which are off.":"Isso precisa das notificações, que estão desativadas.",
+"When an agent starts a talk":"Quando um agente inicia uma conversa",
+"Speak at once":"Falar na hora",
+"Ring and wait for me":"Tocar e esperar por mim",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"Uma notificação com um botão Falar. Nada é dito em voz alta até você tocar nele.",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"Ele começa a ler sozinho enquanto você usa o telefone. Se o telefone estiver bloqueado, em uma chamada ou em Não perturbe, ele toca.",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"O Android só permite isso ao assistente do telefone. Até você tornar o LocalAI o assistente, acima, ele toca.",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"As respostas não são lidas em voz alta agora, então ele toca. Ative isso em Fala.",
+"Call back what I set up in a talk":"Retornar o que eu preparar em uma conversa",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"“Daqui a dez minutos, me diga para olhar o forno” volta como uma conversa, quando o Talk usa o servidor do app.",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"Você escolhe na página de cada automação se ela pode iniciar uma conversa. As configurações de notificação do Android decidem o som.",
+"Start a talk":"Iniciar uma conversa",
+"This phone rings once, reads the answer aloud and listens for yours.":"Este telefone toca uma vez, lê a resposta em voz alta e ouve a sua."
 }

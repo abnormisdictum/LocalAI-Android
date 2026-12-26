@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.localchat.core.Route
+import app.localchat.core.ServerConfig
 import app.localchat.core.text
 import app.localchat.core.texts
 import app.localchat.settings.Settings
@@ -13,7 +14,7 @@ import org.json.JSONObject
 /**
  * The Talk assistant's own storage on this phone, a file apart from the app's settings: its
  * [TalkSettings], the thread each target last talked in, the Voice project's id, whether the
- * side panel's Talk threads list is open, and until when listening for the wake phrase is paused. Thread and project ids are kept per server.
+ * side panel's Talk threads list is open, and until when listening for the wake phrase is paused. Thread, project and automation ids are kept per server.
  */
 class TalkStore(private val prefs: SharedPreferences) {
     fun load() = TalkSettings.fromJson(prefs.getString(KEY_SETTINGS, "").orEmpty())
@@ -38,6 +39,12 @@ class TalkStore(private val prefs: SharedPreferences) {
 
     fun saveApart(server: String, ids: List<String>) = prefs.edit { putString(KEY_APART, map(KEY_APART).put(server, JSONArray(ids)).toString()) }
 
+    /** The automations on [server] that may start a talk on this phone, by their ids. Only the person adds one: the server knows nothing of it. */
+    fun callers(server: String): List<String> = map(KEY_CALLERS).texts(server)
+
+    fun saveCaller(server: String, id: String, may: Boolean) =
+        prefs.edit { putString(KEY_CALLERS, map(KEY_CALLERS).put(server, JSONArray(callers(server) - id + listOfNotNull(id.takeIf { may }))).toString()) }
+
     /** When listening for the wake phrase starts again after a pause, in the phone's clock time; 0 when it isn't paused. Never more than [PAUSE_MS] away, also when the clock was set back. */
     var pausedUntil: Long
         get() = prefs.getLong(KEY_PAUSED, 0).takeIf { it - System.currentTimeMillis() in 1..PAUSE_MS } ?: 0
@@ -61,6 +68,7 @@ class TalkStore(private val prefs: SharedPreferences) {
         private const val KEY_THREADS = "threads"
         private const val KEY_PROJECTS = "projects"
         private const val KEY_APART = "apart"
+        private const val KEY_CALLERS = "callers"
         private const val KEY_THREADS_OPEN = "threads_open"
         private const val KEY_PAUSED = "paused_until"
 
@@ -74,6 +82,8 @@ class TalkStore(private val prefs: SharedPreferences) {
         }
 
         /** The server a store key is kept under: its address without a trailing slash. */
-        fun server(settings: TalkSettings) = settings.connection.baseUrl.trimEnd('/')
+        fun server(settings: TalkSettings) = server(settings.connection)
+
+        fun server(connection: ServerConfig) = connection.baseUrl.trimEnd('/')
     }
 }

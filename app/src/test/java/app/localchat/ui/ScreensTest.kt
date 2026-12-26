@@ -42,6 +42,7 @@ import app.localchat.settings.Accent
 import app.localchat.settings.Look
 import app.localchat.settings.Settings
 import app.localchat.settings.Shade
+import app.localchat.talk.TalkStore
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.File
@@ -767,6 +768,9 @@ class ScreensTest {
         see(hasText("The model is gone", substring = true))
         tap(hasContentDescription("Run now"))
         rule.waitUntil(WAIT) { sent.containsKey("POST /api/chats/triggers/t1/run") }
+        tap(hasText("Start a talk"))
+        see(hasText("It needs notifications, which are off."))
+        assertEquals(listOf("t1"), callers())
         tap(hasContentDescription("Edit Morning plan"))
         see(hasSetTextAction() and hasText("Plan my day"))
         rule.onNode(hasSetTextAction() and hasText("Plan my day")).performTextReplacement("Plan my week")
@@ -774,7 +778,8 @@ class ScreensTest {
         rule.waitUntil(WAIT) { sent.containsKey("PUT /api/chats/triggers/t1") }
         val saved = JSONObject(sent.getValue("PUT /api/chats/triggers/t1"))
         assertEquals("Plan my week|daily 08:00|a1|c7", listOf("prompt", "schedule", "agent_id", "source_chat_id").joinToString("|", transform = saved::getString))
-        assertFalse(saved.has("acts"))
+        assertFalse(saved.has("acts") || saved.toString().contains("talk")) // that is this phone's own matter
+        assertEquals(listOf("t1"), callers())
     }
 
     @Test fun aNewAutomationIsAskedOneQuestionAtATime() {
@@ -793,6 +798,8 @@ class ScreensTest {
         see(hasText("Answer the request"))
         tap(hasText("Next"))
         see(hasText("Your inbox"))
+        tap(hasText("Start a talk"))
+        see(hasText("Tip: ask for a short answer", substring = true))
         tap(hasText("Next"))
         see(hasText("Without an agent it can only read and answer."))
         answers["GET /api/chats/automations"] = """{"automations":[{"id":"t2","name":"Answer the request","kind":"event","source":"webhook","hook_path":"/api/hooks/t2","enabled":true,"summary":"When a call arrives"}]}"""
@@ -800,6 +807,7 @@ class ScreensTest {
         see(hasText("s3cret-of-the-call"))
         see(hasText("/api/hooks/t2", substring = true))
         val made = JSONObject(sent.getValue("POST /api/chats/triggers"))
+        assertEquals(listOf("t2"), callers())
         assertEquals("event webhook llama-3 true", listOf("kind", "source", "model", "enabled").joinToString(" ") { made.get(it).toString() })
     }
 
@@ -860,6 +868,9 @@ class ScreensTest {
         }
         return ActivityScenario.launch(MainActivity::class.java).also { app = it }
     }
+
+    /** The automations that may start a talk on this phone. */
+    private fun callers() = TalkStore.of(ApplicationProvider.getApplicationContext()).callers("http://127.0.0.1:${server.address.port}")
 
     /** Opens the Helper agent's settings and changes its instructions, once its choices are read. */
     private fun editHelper() {
