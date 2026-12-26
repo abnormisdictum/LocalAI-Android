@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"Bytte till ”{}”",
 "Turning to another page":"Byter till en annan sida",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"Upp till {} sidor kan vara öppna. Alla stängs och glöms med webbläsaren.",
-"{} pages open":"{} sidor öppna"
+"{} pages open":"{} sidor öppna",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"Tips: be om ett kort svar i enkla meningar. Det läses upp.",
+"Wants to talk":"Vill prata",
+"Agents that want to talk":"Agenter som vill prata",
+"It needs notifications, which are off.":"Det kräver aviseringar, som är av.",
+"When an agent starts a talk":"När en agent startar ett samtal",
+"Speak at once":"Prata direkt",
+"Ring and wait for me":"Ring och vänta på mig",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"En avisering med knappen Prata. Inget sägs högt förrän du trycker på den.",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"Den börjar läsa av sig själv medan du använder mobilen. Är mobilen låst, i ett samtal eller på Stör ej ringer den i stället.",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"Android tillåter det bara för mobilens assistent. Tills du gör LocalAI till den, ovan, ringer det.",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"Svar läses inte upp nu, så det ringer. Slå på det under Tal.",
+"Call back what I set up in a talk":"Ring tillbaka om det jag ordnar i ett samtal",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"”Säg åt mig om tio minuter att kolla ugnen” kommer tillbaka som ett samtal, när Talk använder appens server.",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"Du väljer på varje automatiserings sida om den får starta ett samtal. Androids aviseringsinställningar avgör ljudet.",
+"Start a talk":"Starta ett samtal",
+"This phone rings once, reads the answer aloud and listens for yours.":"Mobilen ringer en gång, läser upp svaret och lyssnar på ditt."
 }

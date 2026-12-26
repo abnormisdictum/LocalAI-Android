@@ -46,6 +46,9 @@ data class Ask(
     val voice: Boolean = true,
     val chat: String = "",
 ) {
+    /** The id of the automation it proposes, which stays the same once it is agreed to; null when it is about something else. */
+    val automation get() = id.substringAfter(PROPOSAL, "").ifEmpty { null }
+
     /** How it is said aloud: what it is, and how to answer. */
     val spoken
         get() = "$title. $text " + when {
@@ -117,6 +120,7 @@ private val YES = setOf("yes", "yeah", "yep", "approve", "approved", "allow")
 private val NO = setOf("no", "nope", "reject", "rejected", "deny")
 
 private const val CHANGES = "/api/chats/changes"
+private const val PROPOSAL = "trigger_proposal:"
 private const val PROPOSALS = "/api/chats/triggers/proposals"
 private const val EDITS = "/api/chats/triggers/changes"
 
@@ -185,7 +189,7 @@ private fun trigger(json: JSONObject, state: String, seq: Long): Ask {
     val id = json.getString("id")
     val path = Http.path(PROPOSALS, id)
     return Ask(
-        id = "trigger_proposal:$id",
+        id = PROPOSAL + id,
         title = tr("New automation"),
         text = automation(json),
         seq = seq,

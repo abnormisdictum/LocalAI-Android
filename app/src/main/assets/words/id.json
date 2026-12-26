@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"Beralih ke “{}”",
 "Turning to another page":"Beralih ke halaman lain",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"Hingga {} halaman bisa terbuka. Semuanya tertutup dan dilupakan bersama browser.",
-"{} pages open":"{} halaman terbuka"
+"{} pages open":"{} halaman terbuka",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"Tips: minta jawaban singkat dengan kalimat sederhana. Jawaban itu dibacakan.",
+"Wants to talk":"Ingin bicara",
+"Agents that want to talk":"Agen yang ingin bicara",
+"It needs notifications, which are off.":"Ini memerlukan notifikasi, yang sedang mati.",
+"When an agent starts a talk":"Saat agen memulai percakapan",
+"Speak at once":"Langsung bicara",
+"Ring and wait for me":"Berdering dan tunggu saya",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"Notifikasi dengan tombol Bicara. Tidak ada yang diucapkan sebelum Anda mengetuknya.",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"Agen mulai membaca sendiri saat Anda memakai ponsel. Saat ponsel terkunci, dalam panggilan, atau pada mode Jangan Ganggu, ponsel berdering saja.",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"Android hanya mengizinkan ini untuk asisten ponsel. Sampai Anda menjadikan LocalAI asistennya, di atas, ponsel berdering.",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"Balasan sekarang tidak dibacakan, jadi ponsel berdering. Nyalakan itu di bagian Ucapan.",
+"Call back what I set up in a talk":"Hubungi saya lagi untuk yang saya atur saat bicara",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"“Sepuluh menit lagi, ingatkan saya memeriksa oven” kembali sebagai percakapan, jika Talk memakai server aplikasi.",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"Anda memilih otomatisasi mana yang boleh memulai percakapan di halaman tiap otomatisasi. Pengaturan notifikasi Android menentukan bunyinya.",
+"Start a talk":"Mulai percakapan",
+"This phone rings once, reads the answer aloud and listens for yours.":"Ponsel ini berdering sekali, membacakan jawaban, lalu mendengarkan jawaban Anda."
 }

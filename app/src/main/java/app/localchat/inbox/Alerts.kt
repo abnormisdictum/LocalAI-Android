@@ -24,7 +24,12 @@ import app.localchat.core.Place
 import app.localchat.core.tr
 import app.localchat.phone.Widget
 import app.localchat.settings.AppLock
+import app.localchat.talk.About
+import app.localchat.talk.AssistantService
 import app.localchat.talk.Spoken
+import app.localchat.talk.TalkActivity
+import app.localchat.talk.isLate
+import app.localchat.talk.maySpeakNow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -118,19 +123,31 @@ class Alerts private constructor(val context: Context) {
 
     /** Forgets everything about this server, for another one. */
     fun clear() {
-        prefs.edit { remove(LAST); remove(ASKS) }
+        prefs.edit { remove(LAST); remove(ASKS); remove(HEARD) }
         await(emptySet())
         shown { true }.forEach(::cancel)
     }
 
-    /** The server's inbox now holds [mail]: shows what is new in it, unless the app is on screen. */
-    fun arrived(mail: Mail) {
+    /**
+     * What in [mail] an agent may still want to talk about; each is given once. It is counted apart from
+     * what was [told], for a talk starts also while the app is on screen and shows the inbox itself.
+     */
+    fun unheard(mail: Mail): List<News> {
+        val last = if (prefs.contains(HEARD)) prefs.getLong(HEARD, 0) else told?.last
+        val now = Told(last ?: 0)
+        prefs.edit { putLong(HEARD, now.and(mail).last) }
+        return if (last == null) emptyList() else now.news(mail).take(MOST)
+    }
+
+    /** The server's inbox now holds [mail]: shows what is new in it, unless the app is on screen. An agent that wants to talk about news in it (its [calls]) starts a talk in any case. */
+    fun arrived(mail: Mail, calls: Map<News, Chat> = emptyMap()) {
         Widget.refresh(context)
         val before = told
         if (!onScreen && before != null) { // the first look at a server only learns what is there
             before.asks(mail).forEach(::tell)
-            before.news(mail).take(MOST).forEach(::tell)
+            before.news(mail).filter { it !in calls }.take(MOST).forEach(::tell)
         }
+        calls.keys.forEachIndexed { index, news -> call(news, first = index == 0) }
         seen(mail)
     }
 
@@ -156,12 +173,31 @@ class Alerts private constructor(val context: Context) {
         addAction(button(tr("Mark read"), AlertReceiver.read(context, NEWS + news.id, news.id), locked = false))
     }
 
+    /** An agent wants to talk about [news]: it begins at once when it may, and otherwise rings. The notification stays, silent, until the talk has begun. */
+    private fun call(news: News, first: Boolean) {
+        val about = About(news.chat ?: return, NEWS + news.id)
+        val speaks = first && !isLate(news) && maySpeakNow(context)
+        post(about.tag, TALKS, tr("Wants to talk"), news.title.removeSuffix(" finished"), Spoken.text(news.body), Opened(chat = about.chat)) {
+            setSilent(speaks)
+            addAction(talk(about))
+            addAction(button(tr("Not now"), AlertReceiver.dismiss(context, about.tag), locked = false))
+        }
+        if (speaks) AssistantService.talk(about)
+    }
+
+    /** The button that opens a talk [about] an answer, once the phone is unlocked. */
+    private fun talk(about: About) =
+        button(tr("Talk"), PendingIntent.getActivity(context, 0, TalkActivity.intent(context, about).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT), locked = true)
+
     private fun tell(chat: Chat, answer: String) = post(CHAT + chat.id, REPLIES, tr("Reply ready"), chat.title.ifBlank { tr("Your chat") }, answer, Opened(chat = chat.id)) {
-        if (chat.id.isNotEmpty()) addAction(
-            NotificationCompat.Action.Builder(0, tr("Reply"), AlertReceiver.reply(context, CHAT + chat.id, chat.id))
-                .addRemoteInput(RemoteInput.Builder(AlertReceiver.WORDS).setLabel(tr("Message")).build())
-                .setAuthenticationRequired(true).build(),
-        )
+        if (chat.id.isNotEmpty()) {
+            addAction(talk(About(chat.id, CHAT + chat.id)))
+            addAction(
+                NotificationCompat.Action.Builder(0, tr("Reply"), AlertReceiver.reply(context, CHAT + chat.id, chat.id))
+                    .addRemoteInput(RemoteInput.Builder(AlertReceiver.WORDS).setLabel(tr("Message")).build())
+                    .setAuthenticationRequired(true).build(),
+            )
+        }
     }
 
     /** Something the person asked for is made, and is at [path]; or it isn't, and [why]. */
@@ -182,7 +218,7 @@ class Alerts private constructor(val context: Context) {
     private fun post(tag: String, channel: Pair<String, String>, kind: String, title: String, text: String, opened: Opened, more: NotificationCompat.Builder.() -> Unit) {
         if (!allowed) return
         val closed = AppLock.of(context).closed
-        manager.createNotificationChannel(NotificationChannel(channel.first, channel.second, if (channel == NEEDS_YOU) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(channel.first, channel.second, if (channel == NEEDS_YOU || channel == TALKS) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT))
         val tap = Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN).setData(Uri.fromParts("alert", tag, null)).putExtra(MainActivity.CHAT, opened.chat).putExtra(MainActivity.PAGE, opened.page?.write())
         fun plain() = NotificationCompat.Builder(context, channel.first).setSmallIcon(R.drawable.ic_notification).setSubText(kind)
         manager.notify(
@@ -224,12 +260,14 @@ class Alerts private constructor(val context: Context) {
         private const val RESULT_MS = 60_000L
 
         private val NEEDS_YOU = "needs_you" to tr("Needs you")
+        private val TALKS = "talks" to tr("Agents that want to talk")
         private val REPLIES = "replies" to tr("Replies")
         private val UPDATES = "news" to tr("News from your server")
 
         private const val ON = "on"
         private const val LOCK = "lock_screen"
         private const val LAST = "last"
+        private const val HEARD = "heard"
         private const val ASKS = "asks"
         private const val AWAITED = "awaited"
     }

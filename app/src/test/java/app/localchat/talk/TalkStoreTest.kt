@@ -26,6 +26,17 @@ class TalkStoreTest {
     }
 
     @Test
+    fun remembersPerServerWhichAutomationsMayStartATalk() {
+        val store = TalkStore(Prefs())
+        store.saveCaller("https://a", "t1", may = true)
+        store.saveCaller("https://a", "t2", may = true)
+        store.saveCaller("https://a", "t2", may = true)
+        store.saveCaller("https://a", "t1", may = false)
+        assertEquals(listOf("t2"), store.callers("https://a"))
+        assertEquals(emptyList<String>(), store.callers("https://b"))
+    }
+
+    @Test
     fun aChangeShowsAtOnceAndIsSaved() {
         val store = TalkStore(Prefs())
         val prefs = TalkPrefs(store)

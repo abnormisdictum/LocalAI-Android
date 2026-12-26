@@ -84,9 +84,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun TalkSheet(talk: Talk, onClose: () -> Unit) {
-    // Nothing was said and nothing went wrong: there is nothing to show, so the sheet goes away.
-    // Also when the model said goodbye and it was heard: the talk is over (hands-free, as when driving).
-    LaunchedEffect(talk.phase) { if (talk.phase == Phase.DONE && talk.problem == null && (talk.heard.isEmpty() || talk.saidGoodbye)) onClose() }
+    LaunchedEffect(talk.over) { if (talk.over) onClose() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose),
         contentAlignment = Alignment.BottomCenter,
@@ -121,16 +119,17 @@ private fun Header(talk: Talk) = Row(verticalAlignment = Alignment.CenterVertica
     TargetPicker(talk)
 }
 
-/** Who answers, as a chip; the list holds the saved agents, then the models, and a pick answers from the next thing said, in this talk and the next ones. */
+/** Who answers, as a chip; the list holds the saved agents, then the models, and a pick answers from the next thing said, in this talk and the next ones. In a chat of the app it stays who that chat talks to. */
 @Composable
 private fun TargetPicker(talk: Talk) = Box {
     var open by remember { mutableStateOf(false) }
     val targets by produceState(emptyList<Target>(), open) { if (open && value.isEmpty()) value = runCatching { talk.targets() }.getOrDefault(emptyList()) }
     AssistChip(
         onClick = { open = true },
+        enabled = !talk.inChat,
         label = { Text(talk.target.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
         leadingIcon = { Icon(if (talk.target.isAgent) Icons.Outlined.SmartToy else Icons.Outlined.Hexagon, null, Modifier.size(16.dp)) },
-        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, tr("Choose who answers"), Modifier.size(18.dp)) },
+        trailingIcon = { if (!talk.inChat) Icon(Icons.Filled.ArrowDropDown, tr("Choose who answers"), Modifier.size(18.dp)) },
     )
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         if (targets.isEmpty()) DropdownMenuItem(text = { Text(tr("Loading…")) }, onClick = {}, enabled = false)
