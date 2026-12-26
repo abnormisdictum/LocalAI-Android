@@ -41,7 +41,8 @@ The app is a remote control: your chats, agents, documents and models all stay o
   - **Stop** a reply while it's being written.
   - **Copy** any message. Replies are copied without their thinking.
   - **Edit** one of your messages and send it again. The chat continues from there.
-  - **Regenerate** the last reply.
+  - **Regenerate** the last reply, from its ⋯ menu.
+  - **Rate** a reply with a thumb up or down. A thumb down asks what was wrong, if you want to say, and can have the model remember what you want instead. You see the note word for word, and can change it, before it is saved.
   - **Fork** the chat from any message into a new chat, leaving the original as it was.
   - **Read aloud** a reply with the voice you chose for the Talk assistant, or **share** it with another app.
   - Tap or hold your own message for its options. A reply has its buttons underneath it.
@@ -146,6 +147,11 @@ When fetching a page isn't enough, the assistant can use a real web browser on y
 - **Try a search** to see what the assistant would find, with match scores.
 - Empty or delete a collection, and get a warning when the server's search model needs attention.
 
+### Ratings
+- Open **Ratings** in **Library** for the replies you rated and what the model remembers from them. Tap a rating to open its chat, or delete a rating or a note.
+- Ratings are files on your server, in the folder **Ratings**, one for each chat. Each keeps a copy of the reply and up to seven messages before it, so they could train a model later. Deleting a chat in the app moves its ratings to the Trash.
+- The notes are lines in LocalAI's own memory, for every chat or for one agent, and follow its memory switches.
+
 ### Skills
 - Open **Skills** in **Library**: instructions the model opens when a task fits them, by where they come from (yours, your agents', your server's).
 - Read one, use it in a new chat, write your own, or import a `.md` or `.zip` file from this phone. Your own can be saved to the phone as a `.zip`. Scripts in a skill are only stored on the server; the app runs nothing.
@@ -210,7 +216,7 @@ Both are in **More**.
 - The app's home-screen icon and name come from LocalAI itself: the build takes the llama logo from LocalAI's GitHub repository (pinned and checked), and the app is called "LocalAI".
 
 ### Made for everyone
-- **One side panel for everything:** ☰ on every main page, or a swipe from the left edge, opens New chat, Create, Library (projects, files, knowledge and skills), Agents (with automations), More (inbox, connections, add-ons, app settings, and for administrators everything about the server) and your chats. At its foot are your name, your server and whether it answers, and the settings. The number on ☰ says how much is new. While you type in a running chat, the title and the buttons under replies hide; pull the messages down to see the title. On a tablet the panel always stays beside the page.
+- **One side panel for everything:** ☰ on every main page, or a swipe from the left edge, opens New chat, Create, Library (projects, files, knowledge, skills and ratings), Agents (with automations), More (inbox, connections, add-ons, app settings, and for administrators everything about the server) and your chats. At its foot are your name, your server and whether it answers, and the settings. The number on ☰ says how much is new. While you type in a running chat, the title and the buttons under replies hide; pull the messages down to see the title. On a tablet the panel always stays beside the page.
 - **Appearance** (More > App settings > Appearance): light, dark or as the phone; the main colour, which can follow your wallpaper (Android 12 and newer) and otherwise is your server's; and the text size in chats. It is kept on the phone only.
 - **Shows only what you may use.** The app asks the server who is signed in and shows only the sections that person has access to. Administrators see everything, and a server without user accounts shows everything.
 - **Plain-language messages.** Problems are explained in everyday words instead of error codes.
@@ -256,7 +262,7 @@ Your phone needs to reach the server, on the same Wi-Fi or through a VPN. Chats 
 
 Built with Kotlin and Jetpack Compose (Material 3), plus a few well-known libraries: the CommonMark parser for rich text, ZXing to draw QR codes, GeckoView for the browser and sherpa-onnx for the Talk assistant. Networking uses Android's own `HttpURLConnection` and `org.json`. The code favours small, single-purpose pieces:
 - `core/` holds what every part needs: `Http` is the only way to the server (every request goes to the configured one, and every name in a path is encoded), `Route` chooses between its address at home and the one for away, `Live` keeps an event stream going, `Server` is one object per server, `Pages` lists the app's pages and the way back, and `Words` has the texts in other languages.
-- Each part of the app has a package with its data and its screens together: `chat`, `create`, `projects`, `files`, `knowledge`, `skills`, `agents`, `automations`, `connections`, `inbox`, `server`, `routing`, `training`, `phone` and `settings`. `ui/` holds the pieces they share.
+- Each part of the app has a package with its data and its screens together: `chat`, `create`, `projects`, `files`, `knowledge`, `skills`, `agents`, `automations`, `connections`, `inbox`, `server`, `routing`, `training`, `ratings`, `phone` and `settings`. `ui/` holds the pieces they share.
 - `AppViewModel` only does what spans several parts, and `Feedback` shows every failure in plain words.
 - **Texts** are written in English in the code, as `tr("Moved {} to the Trash.", name)`. `app/src/main/assets/words/` has one file per language; a test fails when a text is missing, left over, or has other gaps than the English one.
 - `browser/` holds the in-chat browser, which runs in its own process.

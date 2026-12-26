@@ -19,6 +19,7 @@ enum class Place(val web: String = "", val needs: String = "") {
 
     FILES("/app/files"), FILE,
     KNOWLEDGE("/app/collections", "collections"), COLLECTION("/app/collections/{}", "collections"),
+    RATINGS,
     SKILLS("/app/skills"), SKILL("/app/skills/edit/{}/{}"),
     PROJECTS("/app/projects"), PROJECT("/app/projects/{}"), SHARED_PROJECT("/app/projects/shared/{}"),
     AGENT("/app/agents/{}", "agents"),

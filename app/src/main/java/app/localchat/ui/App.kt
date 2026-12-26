@@ -78,6 +78,7 @@ import app.localchat.phone.PhoneToolsScreen
 import app.localchat.projects.ProjectScreen
 import app.localchat.projects.ProjectsScreen
 import app.localchat.projects.SharedProjectScreen
+import app.localchat.ratings.RatingsScreen
 import app.localchat.routing.PrivacyScreen
 import app.localchat.routing.RouterScreen
 import app.localchat.server.AddByLinkScreen
@@ -231,6 +232,7 @@ private fun Screen(vm: AppViewModel, trail: Trail, pages: SaveableStateHolder, g
             Place.FILE -> FileScreen(http, here.name, onAsk = { vm.askAbout(it, newChat = true) }, onBack = back)
             Place.KNOWLEDGE -> KnowledgeScreen(http, go, back)
             Place.COLLECTION -> CollectionScreen(http, here, vm.uploads, back)
+            Place.RATINGS -> RatingsScreen(vm, back)
             Place.SKILLS -> SkillsScreen(http, go, back)
             Place.SKILL -> SkillPage(vm, here, back)
             Place.AGENT -> AgentPage(http, here, back)

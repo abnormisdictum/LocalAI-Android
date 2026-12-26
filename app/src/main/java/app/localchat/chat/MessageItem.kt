@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Extension
@@ -23,11 +25,14 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.localchat.core.Http
@@ -55,6 +61,9 @@ class MessageActions(
     /** Goes on with a reply that failed. */
     val goOn: (() -> Unit)? = null,
     val fork: (() -> Unit)? = null,
+    /** Says the reply is good (true) or bad; [rated] is what was said of it already. */
+    val rate: ((good: Boolean) -> Unit)? = null,
+    val rated: Boolean? = null,
     val reply: (() -> Unit)? = null,
     /** Reads the answer aloud, or stops; [reading] while it does. */
     val readAloud: (() -> Unit)? = null,
@@ -135,18 +144,26 @@ private fun Reply(reply: Turn.Answered, actions: MessageActions?, buttons: Boole
     actions?.takeIf { buttons || it.reading || reply.answer == null }?.let { ReplyActions(reply, it) }
 }
 
-/** Small buttons under a reply: copy its answer, hear it, write it again; the rest is behind ⋯: reply to it, fork from here, share it. A light bulb with its thinking time opens its steps. */
+/** Small buttons under a reply: copy its answer, rate it, hear it; the rest is behind ⋯: write it again, reply to it, fork from here, share it. A light bulb with its thinking time opens its steps. */
 @Composable
 private fun ReplyActions(reply: Turn.Answered, actions: MessageActions) = Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
     val answer = reply.text.trim()
     val copy = rememberCopy()
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     if (answer.isNotEmpty()) IconButton(onClick = { copy(answer) }) { Icon(Icons.Outlined.ContentCopy, tr("Copy"), Modifier.size(20.dp), tint = tint) }
+    actions.rate?.let { rate ->
+        Thumb(actions.rated == true, Icons.Filled.ThumbUp, Icons.Outlined.ThumbUp, tr("Good reply"), tint) { rate(true) }
+        Thumb(actions.rated == false, Icons.Filled.ThumbDown, Icons.Outlined.ThumbDown, tr("Bad reply"), tint) { rate(false) }
+    }
     actions.readAloud?.takeIf { answer.isNotEmpty() }?.let { IconButton(onClick = it) { Icon(if (actions.reading) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, if (actions.reading) tr("Stop reading aloud") else tr("Read aloud"), Modifier.size(20.dp), tint = if (actions.reading) MaterialTheme.colorScheme.primary else tint) } }
-    actions.regenerate?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Refresh, tr("Write this reply again"), Modifier.size(20.dp), tint = tint) } }
-    if (answer.isNotEmpty() || actions.reply != null || actions.fork != null) MoreActions(answer, actions, tint)
+    if (answer.isNotEmpty() || actions.regenerate != null || actions.reply != null || actions.fork != null) MoreActions(answer, actions, tint)
     actions.thinking?.let { ThinkingChip(Replies.thought(reply.steps), actions.thinkingOpen, it) }
 }
+
+/** One of the two thumbs, filled once it is [on]. */
+@Composable
+private fun Thumb(on: Boolean, filled: ImageVector, empty: ImageVector, label: String, tint: Color, onTap: () -> Unit) =
+    IconToggleButton(on, onCheckedChange = { onTap() }) { Icon(if (on) filled else empty, label, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.primary else tint) }
 
 /** The ⋯ button under a reply and its menu. */
 @Composable
@@ -156,6 +173,7 @@ private fun MoreActions(answer: String, actions: MessageActions, tint: Color) {
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, tr("More"), Modifier.size(20.dp), tint = tint) }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            actions.regenerate?.let { DropdownMenuItem({ Text(tr("Write this reply again")) }, { menu = false; it() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }) }
             actions.reply?.let { DropdownMenuItem({ Text(tr("Reply to this")) }, { menu = false; it() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Reply, null) }) }
             actions.fork?.let { DropdownMenuItem({ Text(tr("Fork from here")) }, { menu = false; it() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, null) }) }
             if (answer.isNotEmpty()) DropdownMenuItem({ Text(tr("Share")) }, { menu = false; share(answer) }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
