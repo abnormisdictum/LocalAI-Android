@@ -67,6 +67,7 @@ import app.localchat.ui.Stack
 import app.localchat.ui.SwitchRow
 import app.localchat.ui.Tray
 import app.localchat.ui.rememberCopy
+import app.localchat.updates.UpdatesPanel
 
 /** The first screen: which server to use. The chat opens once it is saved. */
 @Composable
@@ -108,6 +109,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Page) -> Unit)
                 Field(thinkClose, { thinkClose = it }, tr("Thinking end tag, e.g. </think>"), Icons.Outlined.Code)
                 Hint(tr("How replies mark the model's thinking, which the app folds away. Leave empty to detect {} automatically. Never sent to the server.", Thinking.known.joinToString { it.open }))
             }
+            UpdatesPanel()
             AboutPanel(onLicenses = { onOpen(Page(Place.LICENSES)) })
         }
     }

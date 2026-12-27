@@ -43,6 +43,8 @@ import app.localchat.settings.Look
 import app.localchat.settings.Settings
 import app.localchat.settings.Shade
 import app.localchat.talk.TalkStore
+import app.localchat.updates.Every
+import app.localchat.updates.Updates
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.File
@@ -890,6 +892,21 @@ class ScreensTest {
     }
 
     /** Opens the app on this test's server, on chat [chat] when given. */
+    @Test fun theAppChecksForUpdatesOnlyWhenTold() {
+        val app = launch()
+        app.onActivity { ViewModelProvider(it)[AppViewModel::class.java].goTo = Page(Place.SETTINGS) }
+        val updates = Updates(ApplicationProvider.getApplicationContext<Context>())
+        see(hasText("not running and cannot start", substring = true))
+        tap(hasText("Never"))
+        tap(hasText("Every 3 days"))
+        see(hasText("Checks go to GitHub", substring = true))
+        assertEquals(Every.DAYS_3, updates.every)
+        tap(hasText("Every 3 days"))
+        tap(hasText("Never"))
+        see(hasText("not running and cannot start", substring = true))
+        assertEquals(Every.NEVER, updates.every)
+    }
+
     private fun launch(chat: String? = null): ActivityScenario<MainActivity> {
         Settings(ApplicationProvider.getApplicationContext<Context>()).apply {
             save(ServerConfig("http://127.0.0.1:${server.address.port}", "", "llama-3"))
