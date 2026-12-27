@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material.icons.outlined.ThumbsUpDown
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Badge
@@ -63,7 +64,7 @@ import app.localchat.server.Room
 import app.localchat.server.Updates
 import kotlinx.coroutines.flow.filter
 
-/** What your chats and agents work with: projects, files, knowledge and skills. */
+/** What your chats and agents work with: projects, files, knowledge, skills and what you think of their replies. */
 @Composable
 fun LibraryScreen(onOpen: (Page) -> Unit) = Places(tr("Library")) {
     Group {
@@ -71,6 +72,7 @@ fun LibraryScreen(onOpen: (Page) -> Unit) = Places(tr("Library")) {
         Entry(Place.FILES, tr("Files"), tr("Everything you and your chats keep on your server."), Icons.Outlined.Folder, Tint.GOLD, onOpen)
         Entry(Place.KNOWLEDGE, tr("Knowledge"), tr("Documents and web pages your chats can search."), Icons.AutoMirrored.Outlined.MenuBook, Tint.BLUE, onOpen)
         Entry(Place.SKILLS, tr("Skills"), tr("Instructions your chats and agents open when they fit."), Icons.Outlined.AutoStories, Tint.PLUM, onOpen)
+        Entry(Place.RATINGS, tr("Ratings"), tr("Replies you rated, and what the model remembers from them."), Icons.Outlined.ThumbsUpDown, Tint.CLAY, onOpen)
     }
 }
 

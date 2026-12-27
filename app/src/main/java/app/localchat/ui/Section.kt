@@ -234,7 +234,7 @@ fun NoticeBanner(text: String, action: String = "", onAction: (() -> Unit)? = nu
     ) { Text(text, style = MaterialTheme.typography.bodyMedium) }
 }
 
-/** One entry of a list: an icon in a [tint]ed circle, a title, an optional detail line and trailing controls. In a [Group] it shares the card with its neighbours. */
+/** One entry of a list: an icon in a [tint]ed circle, a title of at most so many [lines], an optional detail line and trailing controls. In a [Group] it shares the card with its neighbours. */
 @Composable
 fun Item(
     title: String,
@@ -244,6 +244,7 @@ fun Item(
     onHold: (() -> Unit)? = null,
     picked: Boolean = false,
     tint: Tint = meaning(icon),
+    lines: Int = 1,
     trailing: @Composable () -> Unit = {},
 ) = ListItem(
     supportingContent = detail.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
@@ -255,7 +256,7 @@ fun Item(
         .tile(if (picked) MaterialTheme.colorScheme.secondaryContainer else Color.Unspecified)
         .then(onClick?.let { Modifier.combinedClickable(onLongClickLabel = tr("Choose several").takeIf { onHold != null }, onLongClick = onHold, onClick = it) } ?: Modifier)
         .then(if (picked) Modifier.semantics { selected = true } else Modifier),
-) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
 
 /** A card with a header that folds its [content] away when tapped. [summary] says what is inside. */
 @Composable
