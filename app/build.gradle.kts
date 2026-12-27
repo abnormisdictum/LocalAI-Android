@@ -26,8 +26,9 @@ android {
         applicationId = "app.localchat"
         minSdk = 26
         targetSdk = 37
-        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.0"
+        // 2.3.6 -> 20306: one number to raise for a release, and Android sees each one as newer than the last.
+        versionName = providers.gradleProperty("appVersion").get()
+        versionCode = versionName!!.split(".").map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
         // The browser engine and the speech engine are built for 64-bit ARM phones only, to keep the app small.
         ndk { abiFilters += "arm64-v8a" }
     }
