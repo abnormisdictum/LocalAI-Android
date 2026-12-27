@@ -14,6 +14,7 @@ import app.localchat.settings.Locked
 import app.localchat.talk.WakeService
 import app.localchat.ui.App
 import app.localchat.ui.AppTheme
+import app.localchat.updates.Updates
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openFrom(intent)
         WakeService.sync(applicationContext) // starts always-listening if Android refused it earlier (after a restart)
         NewsService.sync(applicationContext) // likewise the connection for notifications
+        Updates(applicationContext).sync() // and the checks for a new version, or their end
     }
 
     override fun onStart() {
