@@ -52,8 +52,8 @@ class AssistantService : VoiceInteractionService() {
 
         fun isDefault(context: Context) = isActiveService(context, ComponentName(context, AssistantService::class.java))
 
-        /** Opens a talk, as the assistant gesture does; false when the app is not the phone's assistant. */
-        fun talk(): Boolean = current?.run { showSession(Bundle(), 0); true } ?: false
+        /** Opens a talk, as the assistant gesture does, or the one [about] a chat of the app; false when the app is not the phone's assistant. */
+        fun talk(about: About? = null): Boolean = current?.run { showSession(about?.bundle() ?: Bundle(), 0); true } ?: false
     }
 }
 
@@ -67,7 +67,7 @@ class AssistantSessionService : VoiceInteractionSessionService() {
 
         override fun onShow(args: Bundle?, showFlags: Int) {
             super.onShow(args, showFlags)
-            startAssistantActivity(Intent(context, TalkActivity::class.java))
+            startAssistantActivity(About.of(args)?.let { TalkActivity.intent(context, it) } ?: TalkActivity.intent(context))
             hide()
         }
     }

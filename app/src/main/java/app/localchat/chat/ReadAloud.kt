@@ -34,6 +34,10 @@ fun chatSpeech(talk: TalkSettings, app: ServerConfig): TalkSettings = when {
     else -> talk.copy(serverStt = "", serverTts = "", serverVoice = "")
 }.let { if (it.onPhone) it else it.copy(serverUrl = app.baseUrl, apiKey = app.apiKey, headers = app.headers, awayUrl = app.away) }
 
+/** How a talk in one of the app's own chats is held: on the [app]'s server, with whoever that chat talks to, for as long as the person answers. */
+fun chatTalk(talk: TalkSettings, app: ServerConfig) =
+    chatSpeech(talk, app).copy(serverUrl = app.baseUrl, apiKey = app.apiKey, headers = app.headers, awayUrl = app.away, model = "", agentId = "", keepGoing = true)
+
 /** Reads one answer at a time aloud; asking for the same one again, or for another, stops it. */
 class ReadAloud(private val context: Context, private val session: Session, private val feedback: Feedback, private val scope: CoroutineScope) {
     /** The answer being read (or whose voice is loading); null when silent. */

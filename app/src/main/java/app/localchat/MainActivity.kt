@@ -1,5 +1,6 @@
 package app.localchat
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -57,6 +58,10 @@ class MainActivity : ComponentActivity() {
         /** Action of a tapped notification: opens the page in [PAGE], the chat named in [CHAT], or the inbox. */
         const val OPEN = "app.localchat.action.OPEN"
         const val CHAT = "chat"
+
+        /** Opens the app on [chat]. */
+        fun open(context: Context, chat: String): Intent = Intent(context, MainActivity::class.java).setAction(OPEN).putExtra(CHAT, chat)
+
         const val PAGE = "page"
 
         /** With [NEW_CHAT]: the agent to talk to. */

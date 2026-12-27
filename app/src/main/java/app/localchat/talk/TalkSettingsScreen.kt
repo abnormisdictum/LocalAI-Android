@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -81,10 +82,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.localchat.agents.Agents
+import app.localchat.agents.Choices
 import app.localchat.chat.Thinking
 import app.localchat.core.Errors
 import app.localchat.core.models
 import app.localchat.core.tr
+import app.localchat.inbox.Alerts
+import app.localchat.inbox.NeedsAlerts
 import app.localchat.server.InstalledModel
 import app.localchat.settings.AddressField
 import app.localchat.ui.EffortChoice
@@ -128,6 +132,7 @@ fun TalkSettingsScreen(prefs: TalkPrefs, onBack: () -> Unit) = Section(tr("Talk 
             PromptPanel(prefs)
             SpeechPanel(prefs)
         }
+        CallingPanel(prefs)
         InterruptPanel(prefs)
         ThreadsPanel(prefs)
         AdvancedPanel(prefs)
@@ -319,6 +324,28 @@ private fun Speed(prefs: TalkPrefs) {
     Text(tr("Speed · %.1f×").format(talk.speed), style = MaterialTheme.typography.titleSmall, color = if (takes) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
     SettingSlider(talk.speed, TalkSettings.SPEEDS, onChange = { speed -> prefs.update { it.copy(speed = (speed * 10).roundToInt() / 10f) } }, steps = 14, enabled = takes)
     if (!takes) Hint(server?.let { tr("The server's {} model “{}” can't change speed. Choose a kokoro or mlx-audio voice for this.", it.backend.ifBlank { "voice" }, it.id) } ?: tr("The server's voice model can't change speed."))
+}
+
+/** How an agent starts a talk: it rings, or speaks at once when it may, and whether what was set up in a talk comes back as one. */
+@Composable
+private fun CallingPanel(prefs: TalkPrefs) {
+    val context = LocalContext.current
+    val talk = prefs.settings
+    Panel(tr("When an agent starts a talk"), Icons.Outlined.Campaign, if (talk.speakAtOnce) tr("Speak at once") else tr("Ring and wait for me")) {
+        Choices(
+            listOf(
+                false to (tr("Ring and wait for me") to tr("A notification with a Talk button. Nothing is said aloud until you tap it.")),
+                true to (tr("Speak at once") to tr("It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.")),
+            ),
+            talk.speakAtOnce,
+        ) { atOnce -> prefs.update { it.copy(speakAtOnce = atOnce) } }
+        if (talk.speakAtOnce && !AssistantService.isDefault(context)) Hint(tr("Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings."))
+        if (talk.speakAtOnce && !talk.readAloud) Hint(tr("Replies aren't read aloud now, so it rings. Turn that on under Speech."))
+        HorizontalDivider()
+        SwitchRow(tr("Call back what I set up in a talk"), tr("“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server."), Icons.Outlined.Schedule, on = talk.callBack, onSet = { on -> prefs.update { it.copy(callBack = on) } })
+        NeedsAlerts(Alerts.of(context))
+        Hint(tr("You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound."))
+    }
 }
 
 /** How a reply being read is stopped (mockup I): talking over it, tapping, and the guards against other voices. */
