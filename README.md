@@ -277,7 +277,9 @@ Building needs JDK 21 and the Android SDK.
 ./gradlew assembleRelease                 # builds the app
 ```
 
-Everything from outside (the browser's ad blockers, LocalAI's logo, the speech engine and its models, and ONNX Runtime's license notices) is downloaded once at build time, checked against a pinned SHA-256 fingerprint and packed into the app; the phone never downloads them. GitHub Actions tests every pull request and attaches a built app to each release.
+Everything from outside (the browser's ad blockers, LocalAI's logo, the speech engine and its models, and ONNX Runtime's license notices) is downloaded once at build time, checked against a pinned SHA-256 fingerprint and packed into the app; the phone never downloads them. GitHub Actions tests every pull request.
+
+**Releasing:** raise `appVersion` in `gradle.properties`, in a pull request or directly on `main`. Once it is on `main`, GitHub Actions signs the app and publishes it as a release with that version. Don't create the release or its tag by hand: a version that already has a tag is skipped.
 
 ## License
 

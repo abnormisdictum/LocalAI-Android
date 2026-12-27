@@ -1,13 +1,18 @@
-# Tests and lints every pull request, once: main only takes changes that passed here.
-# A version tag such as v1.0.0 (pushed, or made by creating a release on GitHub) builds a signed
-# release APK from that already-checked code and attaches it to that tag's GitHub Release.
+# Every version of the code is tested, linted and built once.
+# A pull request that raises appVersion (gradle.properties) also builds that version's APK. Once merged, the
+# same APK is signed and published as release v<appVersion>. It is only built again if main holds code
+# that no pull request checked, such as when another change was merged in between.
 name: Android
 
 on:
-  push:
-    tags: ["v*"]
   pull_request:
-  workflow_dispatch:
+  push:
+    branches: [main]
+
+# A newer push to a pull request replaces its running check; runs on main wait for each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,34 +24,75 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
-  check:
-    if: "!startsWith(github.ref, 'refs/tags/v')"
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to find an APK that was already built
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      new: ${{ steps.plan.outputs.new }}
+      apk: ${{ steps.plan.outputs.apk }}
+      run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Plan
+        id: plan
+        # tag: this version's release; new: it is not released yet; apk: named after the exact source (git tree);
+        # run: the earlier run that built it, never one from a fork, whose files can't be trusted.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -n 's/^appVersion=//p' gradle.properties)"
+          released="$(git ls-remote --tags origin "refs/tags/$tag")"
+          new="$([ -z "$released" ] && echo true || echo false)"
+          apk="apk-$(git rev-parse 'HEAD^{tree}')"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$apk" --jq '[.artifacts[]
+            | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)
+            | .workflow_run.id][0] // empty')"
+          printf '%s\n' "tag=$tag" "new=$new" "apk=$apk" "run=$run" | tee -a "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$new" = true -a -z "$run" ]; then
+            echo "build=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+      - if: steps.plan.outputs.build
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - if: steps.plan.outputs.build
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Test and lint
-        run: ./gradlew --no-daemon testDebugUnitTest lintRelease
+      - name: Test, lint and, for a new version, build
+        if: steps.plan.outputs.build
+        run: ./gradlew --no-daemon testDebugUnitTest lintRelease ${{ steps.plan.outputs.new == 'true' && 'assembleRelease' || '' }}
+      - name: Keep the APK for the release
+        if: steps.plan.outputs.build && steps.plan.outputs.new == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.plan.outputs.apk }}
+          path: app/build/outputs/apk/release/app-release.apk
+          compression-level: 0 # an APK is already compressed
+          retention-days: 14
 
+  # Signs and publishes; the signing key is only ever here, where no code from the repository runs.
   release:
-    # Only for version tags in this repository; secrets never reach pull requests from forks.
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    if: github.event_name == 'push' && needs.build.outputs.new == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write # to publish the GitHub Release
+      actions: read # to fetch the APK from the pull request's run
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - name: Restore signing key
+      - name: Fetch the built APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ needs.build.outputs.apk }}
+          RUN: ${{ needs.build.outputs.run || github.run_id }}
+        run: gh run download "$RUN" --name "$APK"
+      - name: Sign APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -55,32 +101,14 @@ jobs:
         run: |
           test -n "$KEYSTORE_BASE64" -a -n "$KEYSTORE_PASSWORD" -a -n "$KEY_ALIAS" -a -n "$KEY_PASSWORD" \
             || { echo "::error::Signing secrets are missing. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD in the repository's Actions secrets."; exit 1; }
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
-      - name: Build signed APK
-        # The tag (v1.2.0 -> 1.2.0) names the version; the run number keeps version codes rising so updates install.
-        run: ./gradlew --no-daemon assembleRelease -PversionName="${GITHUB_REF_NAME#v}" -PversionCode="$GITHUB_RUN_NUMBER"
-      - name: Verify signature
-        run: |
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | head -n 3
-      - name: Rename APK
-        run: mv app/build/outputs/apk/release/app-release.apk "LocalAI-Chat-${GITHUB_REF_NAME}.apk"
-      - name: Remove signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks" keystore.properties
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: LocalAI-Chat-${{ github.ref_name }}
-          path: LocalAI-Chat-*.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
+          "$apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "LocalAI-Chat-$TAG.apk" app-release.apk
+          "$apksigner" verify --print-certs "LocalAI-Chat-$TAG.apk"
       - name: Publish GitHub Release
-        # A release made on GitHub first (which also makes the tag) gets the APK added;
-        # a tag pushed on its own gets a new release.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" LocalAI-Chat-*.apk --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" LocalAI-Chat-*.apk --title "$GITHUB_REF_NAME" --generate-notes
-          fi
+        # The release shows up only once its APK is attached: gh uploads to a draft, then publishes it.
+        run: gh release create "$TAG" "LocalAI-Chat-$TAG.apk" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
