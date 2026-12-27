@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"已切换到“{}”",
 "Turning to another page":"正在切换到另一个页面",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"最多可打开 {} 个页面。关闭浏览器时，它们会全部关闭并被清除。",
-"{} pages open":"已打开 {} 个页面"
+"{} pages open":"已打开 {} 个页面",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"提示：让它用简单的句子简短回答，答案会朗读出来。",
+"Wants to talk":"想和你说话",
+"Agents that want to talk":"想说话的智能体",
+"It needs notifications, which are off.":"这需要通知，而通知现在是关闭的。",
+"When an agent starts a talk":"当智能体发起对话时",
+"Speak at once":"立即说话",
+"Ring and wait for me":"响铃并等我",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"一条带有“说话”按钮的通知。在你点按之前不会出声。",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"你在使用手机时，它会自动开始朗读。手机锁定、通话中或处于勿扰模式时，则改为响铃。",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"Android 只允许手机助手这样做。在你于上方将 LocalAI 设为助手之前，它会响铃。",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"现在不朗读回复，所以它会响铃。请在“语音”中打开。",
+"Call back what I set up in a talk":"把我在对话中安排的事回叫给我",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"“十分钟后提醒我看看烤箱”会以对话的形式回来，前提是 Talk 使用应用的服务器。",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"哪些自动化可以发起对话，在每个自动化的页面上选择。声音由 Android 的通知设置决定。",
+"Start a talk":"发起对话",
+"This phone rings once, reads the answer aloud and listens for yours.":"这部手机响一次，朗读答案，然后听你说话。"
 }

@@ -202,6 +202,7 @@ fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () 
     var editing by rememberSaveable { mutableStateOf<AutomationDraft?>(null) }
     var changing by rememberSaveable { mutableStateOf(false) }
     val named = rememberRemote { optional(emptyList()) { Agents.list(http) } }.data.orEmpty()
+    val callers = rememberCallers(http)
     val remote = rememberRemote { Automations.find(http, page.name)?.let { it to optional(emptyList()) { Automations.runs(http, it) } } to true }
     LaunchedEffect(vm.inbox.mail.news) { if (remote.data != null) remote.reload() }
     val automation = remote.data?.first?.first
@@ -212,8 +213,8 @@ fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () 
         if (automation != null) {
             PinButton(automation.name, page)
             IconButton(onClick = { remote.reload() }) { Icon(Icons.Outlined.Refresh, tr("Refresh")) }
-            if (automation.id.isNotEmpty()) IconButton(onClick = { remote.act { editing = Automations.edit(http, automation) } }) { Icon(Icons.Outlined.Edit, tr("Edit {}", automation.name)) }
-            DeleteButton(automation.name) { remote.finish { Automations.delete(http, automation); onBack() } }
+            if (automation.id.isNotEmpty()) IconButton(onClick = { remote.act { editing = Automations.edit(http, automation).copy(talks = automation.id in callers) } }) { Icon(Icons.Outlined.Edit, tr("Edit {}", automation.name)) }
+            DeleteButton(automation.name) { remote.finish { Automations.delete(http, automation); callers.set(automation.id, false); onBack() } }
         }
     }, button = {
         if (automation != null) ActionButton(tr("Run now"), Icons.Outlined.PlayArrow) { remote.act { Automations.run(http, automation)?.let { go(Page(Place.RUN, it.id, automation.key)) } } }
@@ -225,6 +226,7 @@ fun AutomationPage(vm: AppViewModel, page: Page, go: (Page) -> Unit, onBack: () 
             if (automation.start != Start.HAND) item {
                 SwitchRow(tr("On"), if (automation.on) moment(automation.next).let { if (it.isEmpty()) "" else tr("Next: {}", it) } else tr("It doesn't start by itself."), on = automation.on) { on -> remote.act { Automations.turn(http, automation, on) } }
             }
+            if (automation.canTalk) item { Column { TalkSwitch(automation.id in callers) { callers.set(automation.id, it) } } }
             if (automation.address.isNotEmpty()) item { WebCall(http, automation, secret, onNew = { remote.act { secret = Automations.newSecret(http, automation.id) } }) }
             item {
                 Panel(tr("What it does"), Icons.Outlined.AutoAwesome, automation.flow?.let(::count) ?: automation.worker(named)) {

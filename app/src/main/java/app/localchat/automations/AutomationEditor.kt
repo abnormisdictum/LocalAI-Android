@@ -107,6 +107,7 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
     var draft by rememberSaveable { mutableStateOf(original) }
     var step by rememberSaveable { mutableIntStateOf(0) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val callers = rememberCallers(http)
     val choices = rememberRemote {
         AutomationChoices(true, Agents.list(http), http.models(), optional(emptyList()) { Agents.grants(http) })
     }
@@ -114,7 +115,7 @@ fun AutomationEditor(http: Http, original: AutomationDraft, onSaved: (Saved) -> 
     val change = { new: AutomationDraft -> draft = new; problem = null }
     val save = { ready: AutomationDraft ->
         problem = ready.whenProblem ?: ready.whatProblem
-        if (problem == null) choices.finish { onSaved(Automations.save(http, ready)) }
+        if (problem == null) choices.finish { onSaved(Automations.save(http, ready).also { callers.set(it.id, ready.talks && ready.canTalk) }) }
     }
     val form = Modifier.verticalScroll(key(step) { rememberScrollState() }).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp)
     if (original.id.isNotEmpty()) return Section(original.name, onBack, choices, edited = draft != original, button = { ActionButton(tr("Save"), Icons.Outlined.Save) { save(draft) } }) {
@@ -294,6 +295,8 @@ private fun WherePart(http: Http, draft: AutomationDraft, onChange: (AutomationD
     Choices(offered.map { it to if (it.inbox) tr("Your inbox") to tr("And your phone, when notifications are on.") else it.label to "" }, draft.place) { onChange(draft.copy(place = it)) }
     if (places.data?.isEmpty() == true && kept.inbox) Hint(tr("A chat app can be a place too, once one is connected on LocalAI's web page and has a channel it may write in."))
     Picker(tr("Tell me about"), Icons.Outlined.Inbox, draft.report, Report.entries.associateWith(Report::label)) { onChange(draft.copy(report = it)) }
+    if (draft.canTalk) TalkSwitch(draft.talks) { onChange(draft.copy(talks = it)) }
+    if (draft.canTalk && draft.talks) Hint(tr("Tip: ask for a short answer in plain sentences. It is read aloud."))
 }
 
 /** What [agent] may do in a run that nobody watches, by the names of its abilities. */

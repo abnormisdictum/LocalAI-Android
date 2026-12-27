@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import app.localchat.MainActivity
 import app.localchat.R
+import app.localchat.chat.Chat
 import app.localchat.chat.ChatEvent
 import app.localchat.chat.ChatFeed
 import app.localchat.chat.Chats
@@ -19,13 +20,17 @@ import app.localchat.core.LastingService
 import app.localchat.core.Route
 import app.localchat.core.ServerConfig
 import app.localchat.core.ServerError
+import app.localchat.core.optional
 import app.localchat.core.tr
 import app.localchat.settings.Settings
+import app.localchat.talk.TalkStore
+import app.localchat.talk.calls
 import java.io.IOException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.json.JSONException
 
 /**
  * Keeps one connection to the server's inbox open while the app is away, so the server's news arrives
@@ -70,7 +75,7 @@ class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connec
             MailSignal.Reading -> awake.acquire(AWAKE_MS)
             is MailSignal.Now -> {
                 say(tr("Connected to your server"))
-                alerts.arrived(signal.mail)
+                alerts.arrived(signal.mail, calls(config, signal.mail))
                 awake.release()
             }
             is MailSignal.Down -> {
@@ -78,6 +83,15 @@ class NewsService : LastingService(3, R.drawable.ic_notification, Triple("connec
                 awake.release()
             }
         }
+    }
+
+    /** What in [mail] an agent wants to talk about. When the server can't say, it is told as any other news. */
+    private suspend fun calls(config: ServerConfig, mail: Mail): Map<News, Chat> = try {
+        optional(emptyMap()) { Http(config).calls(alerts.unheard(mail), TalkStore.of(this).callers(TalkStore.server(config))) }
+    } catch (_: IOException) {
+        emptyMap()
+    } catch (_: JSONException) {
+        emptyMap()
     }
 
     /** Follows chat [id] until its reply is done, then shows it. */

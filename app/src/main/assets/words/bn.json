@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"“{}” পাতায় গেছে",
 "Turning to another page":"অন্য পাতায় যাচ্ছে",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"{}টি পর্যন্ত পাতা খোলা থাকতে পারে। ব্রাউজারের সঙ্গে সবগুলো বন্ধ হয় ও মুছে যায়।",
-"{} pages open":"{}টি পাতা খোলা"
+"{} pages open":"{}টি পাতা খোলা",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"পরামর্শ: সহজ বাক্যে ছোট উত্তর চান। এটি পড়ে শোনানো হয়।",
+"Wants to talk":"কথা বলতে চায়",
+"Agents that want to talk":"যেসব এজেন্ট কথা বলতে চায়",
+"It needs notifications, which are off.":"এর জন্য নোটিফিকেশন দরকার, যা এখন বন্ধ।",
+"When an agent starts a talk":"যখন কোনো এজেন্ট কথা শুরু করে",
+"Speak at once":"সঙ্গে সঙ্গে বলুক",
+"Ring and wait for me":"রিং করে আমার জন্য অপেক্ষা করুক",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"“কথা বলুন” বোতামসহ একটি নোটিফিকেশন। আপনি ট্যাপ না করা পর্যন্ত কিছুই জোরে বলা হয় না।",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"আপনি ফোন ব্যবহার করার সময় এটি নিজে থেকেই পড়া শুরু করে। ফোন লক থাকলে, কল চললে বা “বিরক্ত করবেন না” চালু থাকলে এটি বদলে রিং করে।",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"Android শুধু ফোনের সহকারীকে এটি করতে দেয়। উপরে LocalAI-কে সহকারী না করা পর্যন্ত এটি রিং করে।",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"এখন উত্তর পড়ে শোনানো হয় না, তাই এটি রিং করে। “কথা” অংশে এটি চালু করুন।",
+"Call back what I set up in a talk":"কথা বলার সময় যা ঠিক করি তা নিয়ে আবার ডাকুক",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"“দশ মিনিট পরে আমাকে ওভেন দেখতে বলো” কথা হিসেবে ফিরে আসে, যদি Talk অ্যাপের সার্ভার ব্যবহার করে।",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"কোন অটোমেশন কথা শুরু করতে পারবে তা প্রতিটি অটোমেশনের পাতায় বেছে নিন। শব্দ ঠিক করে Android-এর নোটিফিকেশন সেটিংস।",
+"Start a talk":"কথা শুরু করুক",
+"This phone rings once, reads the answer aloud and listens for yours.":"এই ফোন একবার রিং করে, উত্তর পড়ে শোনায় এবং আপনার উত্তর শোনে।"
 }

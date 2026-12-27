@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"“{}” sayfasına geçildi",
 "Turning to another page":"Başka bir sayfaya geçiliyor",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"En fazla {} sayfa açık olabilir. Tarayıcıyla birlikte hepsi kapanır ve unutulur.",
-"{} pages open":"{} sayfa açık"
+"{} pages open":"{} sayfa açık",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"İpucu: sade cümlelerle kısa bir yanıt isteyin. Yanıt sesli okunur.",
+"Wants to talk":"Konuşmak istiyor",
+"Agents that want to talk":"Konuşmak isteyen ajanlar",
+"It needs notifications, which are off.":"Bunun için bildirimler gerekir, şu anda kapalı.",
+"When an agent starts a talk":"Bir ajan konuşma başlattığında",
+"Speak at once":"Hemen konuş",
+"Ring and wait for me":"Çal ve beni bekle",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"Konuş düğmesi olan bir bildirim. Siz dokunana kadar hiçbir şey sesli söylenmez.",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"Siz telefonu kullanırken kendiliğinden okumaya başlar. Telefon kilitliyken, bir aramadayken veya Rahatsız Etmeyin açıkken bunun yerine çalar.",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"Android buna yalnızca telefonun asistanı için izin verir. Yukarıdan LocalAI'ı asistan yapana kadar çalar.",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"Yanıtlar şu anda sesli okunmuyor, bu yüzden çalar. Bunu Konuşma bölümünden açın.",
+"Call back what I set up in a talk":"Konuşurken ayarladıklarım için beni geri ara",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"“On dakika sonra bana fırına bakmamı söyle” isteği, Talk uygulamanın sunucusunu kullanıyorsa konuşma olarak geri gelir.",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"Hangi otomasyonların konuşma başlatabileceğini her otomasyonun sayfasında seçersiniz. Sesi Android'in bildirim ayarları belirler.",
+"Start a talk":"Konuşma başlat",
+"This phone rings once, reads the answer aloud and listens for yours.":"Bu telefon bir kez çalar, yanıtı sesli okur ve sizinkini dinler."
 }

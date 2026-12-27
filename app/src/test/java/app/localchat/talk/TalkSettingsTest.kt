@@ -12,7 +12,7 @@ class TalkSettingsTest {
             serverUrl = "https://talk.example", apiKey = "k", headers = "X-A: 1", agentId = "a1", agentName = "Planner",
             instructions = "Be brief.", temperature = 0.4, topP = 0.8, reasoningEffort = "low", contextSize = 4096,
             onPhone = false, thinkingSound = false, phoneVoice = 3, serverVoice = "af", speed = 1.3f, alwaysListen = true, wakePhrase = "Okay Server", onLockScreen = true,
-            talkOver = false, ignoreBackground = false, onlyMyVoice = true, tapToInterrupt = false, continueMinutes = 45,
+            talkOver = false, ignoreBackground = false, onlyMyVoice = true, tapToInterrupt = false, continueMinutes = 45, speakAtOnce = true, callBack = false,
             advanced = true, serverStt = "whisper", sources = mapOf(Stage.STT to "/models/stt.zip"), pauseMs = 1200, sensitivity = 0.8f,
             keepGoing = false, thinkOpen = "<t>", thinkClose = "</t>",
         )

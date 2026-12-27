@@ -2235,5 +2235,21 @@
 "Turned to “{}”":"“{}”(으)로 이동함",
 "Turning to another page":"다른 페이지로 이동 중",
 "Up to {} pages can be open. They all close, and are forgotten, with the browser.":"페이지를 {}개까지 열 수 있어요. 브라우저를 닫으면 모두 닫히고 기록이 사라져요.",
-"{} pages open":"페이지 {}개 열림"
+"{} pages open":"페이지 {}개 열림",
+"Tip: ask for a short answer in plain sentences. It is read aloud.":"팁: 쉬운 문장으로 짧게 답해 달라고 하세요. 답은 소리 내어 읽어 줍니다.",
+"Wants to talk":"대화하고 싶어 합니다",
+"Agents that want to talk":"대화하려는 에이전트",
+"It needs notifications, which are off.":"알림이 필요한데 지금 꺼져 있습니다.",
+"When an agent starts a talk":"에이전트가 대화를 시작할 때",
+"Speak at once":"바로 말하기",
+"Ring and wait for me":"울리고 기다리기",
+"A notification with a Talk button. Nothing is said aloud until you tap it.":"말하기 버튼이 있는 알림입니다. 누르기 전에는 아무것도 소리 내어 말하지 않습니다.",
+"It starts reading by itself while you use the phone. While the phone is locked, in a call or on Do Not Disturb, it rings instead.":"휴대전화를 쓰는 동안 스스로 읽기 시작합니다. 잠겨 있거나 통화 중이거나 방해 금지 모드이면 대신 울립니다.",
+"Android allows this only for the phone's assistant. Until you make LocalAI that, above, it rings.":"Android는 휴대전화의 어시스턴트에만 이것을 허용합니다. 위에서 LocalAI를 어시스턴트로 정할 때까지는 울립니다.",
+"Replies aren't read aloud now, so it rings. Turn that on under Speech.":"지금은 답을 소리 내어 읽지 않으므로 울립니다. 음성에서 켜세요.",
+"Call back what I set up in a talk":"대화에서 정한 일을 다시 알려 주기",
+"“In ten minutes, tell me to check the oven” comes back as a talk, when Talk uses the app's server.":"“10분 뒤에 오븐을 확인하라고 말해 줘”가 대화로 돌아옵니다. Talk가 앱의 서버를 쓸 때만 됩니다.",
+"You choose which automations may start a talk on each automation's page. Android's notification settings decide the sound.":"대화를 시작해도 되는 자동화는 각 자동화 페이지에서 고릅니다. 소리는 Android의 알림 설정이 정합니다.",
+"Start a talk":"대화 시작",
+"This phone rings once, reads the answer aloud and listens for yours.":"이 휴대전화가 한 번 울리고, 답을 소리 내어 읽은 뒤 내 말을 듣습니다."
 }
